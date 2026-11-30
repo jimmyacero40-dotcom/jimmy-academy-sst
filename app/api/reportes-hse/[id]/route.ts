@@ -7,6 +7,8 @@ import { tienePermiso } from '@/lib/permisos'
 // aquí: su reporte queda tal como lo envió.
 const CAMPOS_GESTION = [
   'estado', 'responsable_id', 'fecha_asignacion', 'observaciones_sst',
+  // «Para cuándo»: sin eso el Radar no puede decir si algo va tarde.
+  'fecha_compromiso',
   'accion_intervencion', 'fecha_gestion', 'fecha_cierre', 'observaciones_cierre',
   'seguimiento', 'recibe_nombre', 'matriz_mejoras_num',
 ] as const
@@ -24,6 +26,7 @@ const ETIQUETAS: Record<string, string> = {
   otra_accion: 'Otra acción o sugerencia', sugerencia_mejora: 'Sugerencia de mejora',
   estado: 'Estado', responsable_id: 'Responsable', fecha_asignacion: 'Fecha de asignación',
   observaciones_sst: 'Observaciones de SST', accion_intervencion: 'Acción o intervención',
+  fecha_compromiso: 'Fecha comprometida',
   fecha_gestion: 'Fecha de gestión', fecha_cierre: 'Fecha de cierre',
   observaciones_cierre: 'Observaciones de cierre', seguimiento: 'Seguimiento',
   recibe_nombre: 'Quien recibe la solicitud', matriz_mejoras_num: 'N.º en Matriz de Mejoras',

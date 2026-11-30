@@ -27,6 +27,8 @@ export interface ReporteHSE {
   responsable_id?: string | null
   responsable_nombre?: string | null
   fecha_asignacion?: string | null
+  /** Para cuándo se comprometió. Es lo que permite decir si va tarde. */
+  fecha_compromiso?: string | null
   observaciones_sst?: string | null
   accion_intervencion?: string | null
   fecha_gestion?: string | null

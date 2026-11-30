@@ -12,7 +12,7 @@ import {
   CalendarDays, GraduationCap, TrendingUp,
   Home, Activity, FileCheck2,
   HardHat, FileText, ArrowLeftRight, AlertTriangle, MessageSquare, Package,
-  Bell, Shield, Leaf, LogIn, DoorOpen, UserX, MapPin, Wrench
+  Bell, Shield, Leaf, LogIn, DoorOpen, UserX, MapPin, Wrench, Radar as RadarIcon
 } from 'lucide-react'
 import { CommandPalette } from '@/components/CommandPalette'
 import { useTheme, THEMES, type ThemeId } from '@/components/ThemeProvider'
@@ -43,6 +43,7 @@ const ALL_NAV_HREFS = [
   '/dashboard/my-plan',
   '/dashboard/my-profile',
   '/dashboard/gestion-sst/participacion',
+  '/dashboard/gestion-sst/radar',
   '/dashboard/gestion-sst/reportal',
   '/dashboard/tu-cuentas/peligros',
   '/dashboard/reportal/nuevo',
@@ -133,6 +134,10 @@ const ADMIN_NAV: NavEntry[] = [
     label: 'Gestión SST',
     items: [
       { href: '/dashboard/gestion-sst/reportal',       icon: FileText,      label: 'RePortal' },
+      // El seguimiento de lo que sale de los reportes y de la matriz de
+      // mejoras. Es la pantalla donde se ve quién no ha hecho lo suyo, así
+      // que la maneja el superadministrador antes de enseñarla.
+      { href: '/dashboard/gestion-sst/radar',         icon: RadarIcon,     label: 'Radar', superadminOnly: true },
       // Una sola entrada: dentro vive la identificación de peligros y los
       // módulos que arme la empresa, igual que los ve el trabajador.
       { href: '/dashboard/gestion-sst/tu-cuentas',    icon: MessageSquare, label: 'Tú Cuentas' },

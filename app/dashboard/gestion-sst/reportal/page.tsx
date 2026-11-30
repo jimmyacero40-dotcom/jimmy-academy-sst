@@ -89,6 +89,7 @@ export default function BandejaReportalPage() {
       responsable_id: r.responsable_id ?? '',
       fecha_asignacion: soloFecha(r.fecha_asignacion),
       observaciones_sst: r.observaciones_sst ?? '',
+      fecha_compromiso: soloFecha(r.fecha_compromiso),
       accion_intervencion: r.accion_intervencion ?? '',
       fecha_gestion: soloFecha(r.fecha_gestion),
       fecha_cierre: soloFecha(r.fecha_cierre),
@@ -546,6 +547,7 @@ export default function BandejaReportalPage() {
                 </div>
                 {([
                   ['fecha_asignacion', 'Fecha de asignación'],
+                  ['fecha_compromiso', 'Fecha comprometida (para cuándo)'],
                   ['fecha_gestion', 'Fecha de gestión'],
                   ['fecha_cierre', 'Fecha de cierre'],
                   ['recibe_nombre', 'Nombre de quien recibe la solicitud'],
