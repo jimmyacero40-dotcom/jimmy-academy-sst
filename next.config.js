@@ -1,6 +1,11 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  experimental: {},
+  experimental: {
+    // pdfjs se carga tal cual desde node_modules y no empaquetado: empaquetado
+    // pierde de vista su propio «worker» y no puede abrir ningún PDF. Es la
+    // librería con la que se lee la Matriz de Mejoras.
+    serverComponentsExternalPackages: ['pdfjs-dist'],
+  },
   webpack: (config) => {
     config.resolve.alias.canvas = false
     return config
