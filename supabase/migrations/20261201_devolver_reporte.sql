@@ -20,3 +20,8 @@ comment on column hse_reports.motivo_devolucion is
   'Lo que SST necesita saber para poder gestionar el reporte.';
 comment on column hse_reports.ampliacion is
   'La respuesta del trabajador a esa pregunta. Se suma a la tarjeta, no la reemplaza.';
+
+-- La restricción de estados no conocía «devuelto», y guardar fallaba.
+alter table hse_reports drop constraint if exists hse_reports_estado_check;
+alter table hse_reports add constraint hse_reports_estado_check
+  check (estado in ('borrador', 'nuevo', 'en_revision', 'devuelto', 'en_gestion', 'cerrado'));
