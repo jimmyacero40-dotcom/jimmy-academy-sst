@@ -114,10 +114,18 @@ export async function POST(req: NextRequest) {
   const paraGuardar = filas.map(f => {
     const p = previo.get(f.numero)
     const cambio = !p || p.huella !== f.huella
+
+    // La primera vez que entra un registro, su movimiento no es «hoy»: es la
+    // fecha que él mismo trae. Si no, al cargar la matriz por primera vez
+    // todo parecería recién movido y el Radar nacería mintiendo.
+    const primeraVez = !p
+    const suyo = f.fecha_ejecucion || f.fecha_solicitud || f.fecha
+    const cuando = primeraVez && suyo ? `${suyo}T12:00:00-05:00` : ahora
+
     return {
       ...f,
       // Solo se mueve la fecha de movimiento cuando de verdad cambió algo.
-      ...(cambio ? { movido_at: ahora } : {}),
+      ...(cambio ? { movido_at: cuando } : {}),
       visto_at: ahora,
       updated_at: ahora,
       importado_por: user.id,

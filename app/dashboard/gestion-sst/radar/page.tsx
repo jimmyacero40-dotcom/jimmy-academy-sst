@@ -1,140 +1,131 @@
 'use client'
 
 /**
- * Radar: qué está pendiente, desde cuándo, de quién es y en qué va.
+ * Radar: qué asuntos hay abiertos, desde cuándo, de quién son y en qué van.
  *
- * Es la pregunta que hace gerencia y que hasta ahora había que armar a mano
- * cruzando el Excel de la matriz con los reportes. Aquí se ve de una vez, sin
- * fotos: lo que pesa en la matriz es la evidencia fotográfica, y eso se queda
- * donde está.
+ * Está al nivel en que decide gerencia. Un asunto —«protección contra caídas
+ * en reservorios»— agrupa los registros de la Matriz de Mejoras y los reportes
+ * de RePortal que le pertenecen; nadie decide sobre R-115 suelto.
  *
- * Lo que nació de un reporte se lee de RePortal en vivo; lo demás —inspecciones,
- * auditorías, COPASST, accidentes, la matriz— se registra aquí.
+ * El movimiento no se escribe, se calcula: se compara la matriz cada vez que
+ * se sube y el registro que cambió deja su fecha. Así «lleva 20 días quieto»
+ * significa que no pasó nada, y no que no hubo tiempo de redactar el informe.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import Link from 'next/link'
 import {
   Radar as RadarIcon, Loader2, AlertTriangle, Plus, X, Search, FileDown,
-  ChevronRight, Clock, Trash2, ExternalLink,
+  Upload, Trash2, CheckCircle, Clock, Link2, Presentation,
 } from 'lucide-react'
 import {
-  ORIGENES, NOMBRE_ORIGEN, ESTADOS, PRIORIDADES, TRAMOS, tramoDe,
-  diasAbierta, estaVencida, diasDeVencida, venceEstaSemana, hoyCol,
-  type AccionRadar, type EstadoAccion,
-} from '@/lib/radar'
+  NIVELES, ESTADOS_ASUNTO, PRIORIDADES_ASUNTO, DIAS_QUIETO,
+  alertasDe, ordenGerencial, dia, hoyCol,
+  type Asunto, type Nivel, type EstadoAsunto, type Prioridad,
+} from '@/lib/radar-asuntos'
 import { Bloque, BarrasH, ColumnasAgrupadas, Circular, Cifra, TINTA, pct } from '@/components/panel/Graficos'
 import { exportarRadarPDF } from './export-pdf'
+import { exportarRadarPPTX } from './export-pptx'
 
-interface Responsable { id: string; nombre: string; cargo: string | null }
+interface Suelto {
+  numero: string; descripcion: string | null; zona: string | null
+  origen: string | null; prioridad: string | null; responsable: string | null
+  estado: string | null; fecha: string | null; fecha_compromiso: string | null
+}
 
 const inp = 'w-full px-3 py-2 rounded-lg text-sm outline-none'
 const estilo = { background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text)' }
 
-function dia(iso?: string | null): string {
-  if (!iso) return '—'
-  const d = new Date(iso.length <= 10 ? iso + 'T12:00:00' : iso)
-  return isNaN(d.getTime()) ? '—' : d.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' })
-}
-
 export default function RadarPage() {
-  const [acciones, setAcciones] = useState<AccionRadar[]>([])
-  const [responsables, setResponsables] = useState<Responsable[]>([])
+  const [asuntos, setAsuntos] = useState<Asunto[]>([])
+  const [sueltos, setSueltos] = useState<Suelto[]>([])
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [busca, setBusca] = useState('')
-  const [filtro, setFiltro] = useState<'pendientes' | 'vencidas' | 'sin_responsable' | 'sin_plazo' | 'todas'>('pendientes')
-  const [abierta, setAbierta] = useState<AccionRadar | null>(null)
+  const [filtro, setFiltro] = useState<'abiertos' | 'decision' | 'quietos' | 'vencidos' | 'todos'>('abiertos')
+  const [abierto, setAbierto] = useState<Asunto | null>(null)
   const [creando, setCreando] = useState(false)
-  const [empresa, setEmpresa] = useState({ nombre: '', logo: '' })
+  const [subiendo, setSubiendo] = useState(false)
+  const [empresa, setEmpresa] = useState('')
 
   const cargar = useCallback(async () => {
     try {
-      const r = await fetch('/api/radar')
+      const r = await fetch('/api/radar/asuntos')
       const d = await r.json()
       if (!r.ok) throw new Error(d.error || 'No se pudo cargar')
-      setAcciones(d.acciones ?? [])
-      setResponsables(d.responsables ?? [])
+      setAsuntos(d.asuntos ?? [])
+      setSueltos(d.sueltos ?? [])
       setError(null)
-    } catch (e: any) {
-      setError(e.message)
-    }
+    } catch (e: any) { setError(e.message) }
     setCargando(false)
   }, [])
 
   useEffect(() => {
     cargar()
     fetch('/api/companies').then(r => r.ok ? r.json() : [])
-      .then((d: any[]) => setEmpresa({ nombre: d?.[0]?.name ?? '', logo: d?.[0]?.logo_url ?? '' }))
-      .catch(() => {})
+      .then((d: any[]) => setEmpresa(d?.[0]?.name ?? '')).catch(() => {})
   }, [cargar])
 
   // ── Lo que mide el radar ──
-  const pendientes = useMemo(() => acciones.filter(a => a.estado !== 'cerrada'), [acciones])
-  const vencidas = useMemo(() => pendientes.filter(estaVencida), [pendientes])
-  const porVencer = useMemo(() => pendientes.filter(venceEstaSemana), [pendientes])
-  const sinResponsable = useMemo(() => pendientes.filter(a => !a.responsable_nombre), [pendientes])
-  const sinPlazo = useMemo(() => pendientes.filter(a => !a.fecha_compromiso), [pendientes])
-  const cerradas = useMemo(() => acciones.filter(a => a.estado === 'cerrada'), [acciones])
+  const vivos = useMemo(() => asuntos.filter(a => a.estado !== 'cerrado'), [asuntos])
+  const cerrados = useMemo(() => asuntos.filter(a => a.estado === 'cerrado'), [asuntos])
+  const porDecidir = useMemo(() => vivos.filter(a => a.nivel === 'decision'), [vivos])
+  const quietos = useMemo(() => vivos.filter(a => (a.dias_sin_movimiento ?? 0) >= DIAS_QUIETO), [vivos])
+  const conVencidas = useMemo(() => vivos.filter(a => a.registros_vencidos > 0), [vivos])
+  const criticos = useMemo(() => vivos.filter(a => a.prioridad === 'inmediata'), [vivos])
 
-  const porTramo = useMemo(() => TRAMOS.map(t => ({
-    nombre: t.label,
-    valor: pendientes.filter(a => tramoDe(diasAbierta(a)) === t.label).length,
-  })), [pendientes])
+  const porNivel = useMemo(() => (Object.keys(NIVELES) as Nivel[]).map(n => ({
+    nombre: NIVELES[n].corto,
+    valor: vivos.filter(a => a.nivel === n).length,
+  })), [vivos])
 
   const porResponsable = useMemo(() => {
-    const m = new Map<string, { pend: number; venc: number }>()
-    for (const a of pendientes) {
-      const k = a.responsable_nombre ?? 'Sin asignar'
-      const v = m.get(k) ?? { pend: 0, venc: 0 }
-      v.pend++
-      if (estaVencida(a)) v.venc++
+    const m = new Map<string, { abiertos: number; quietos: number }>()
+    for (const a of vivos) {
+      const k = (a.responsable || 'Sin asignar').toUpperCase()
+      const v = m.get(k) ?? { abiertos: 0, quietos: 0 }
+      v.abiertos++
+      if ((a.dias_sin_movimiento ?? 0) >= DIAS_QUIETO) v.quietos++
       m.set(k, v)
     }
-    return [...m.entries()]
-      .map(([nombre, v]) => ({ nombre, ...v }))
-      .sort((a, b) => b.pend - a.pend)
-  }, [pendientes])
+    return [...m.entries()].map(([nombre, v]) => ({ nombre, ...v })).sort((x, y) => y.abiertos - x.abiertos)
+  }, [vivos])
 
-  const porOrigen = useMemo(() => {
-    const m = new Map<string, number>()
-    for (const a of pendientes) m.set(a.origen, (m.get(a.origen) ?? 0) + 1)
-    return [...m.entries()]
-      .map(([o, n]) => ({ nombre: NOMBRE_ORIGEN(o), valor: n }))
-      .sort((a, b) => b.valor - a.valor)
-  }, [pendientes])
+  const esperaMedia = useMemo(() => {
+    const d = porDecidir.map(a => a.dias_esperando ?? 0).filter(Boolean)
+    return d.length ? Math.round(d.reduce((s, x) => s + x, 0) / d.length) : 0
+  }, [porDecidir])
 
   const visibles = useMemo(() => {
     const q = busca.trim().toLowerCase()
-    let lista = acciones
-    if (filtro === 'pendientes') lista = pendientes
-    else if (filtro === 'vencidas') lista = vencidas
-    else if (filtro === 'sin_responsable') lista = sinResponsable
-    else if (filtro === 'sin_plazo') lista = sinPlazo
-    if (q) {
-      lista = lista.filter(a => [a.titulo, a.codigo, a.area, a.responsable_nombre, a.lugar]
-        .some(x => (x ?? '').toLowerCase().includes(q)))
-    }
-    // Lo más atrasado primero: es lo que hay que mirar.
-    return [...lista].sort((a, b) => diasAbierta(b) - diasAbierta(a))
-  }, [acciones, pendientes, vencidas, sinResponsable, sinPlazo, filtro, busca])
+    let lista = asuntos
+    if (filtro === 'abiertos') lista = vivos
+    else if (filtro === 'decision') lista = porDecidir
+    else if (filtro === 'quietos') lista = quietos
+    else if (filtro === 'vencidos') lista = conVencidas
+    if (q) lista = lista.filter(a => [a.titulo, a.codigo, a.responsable, a.decision_requerida]
+      .some(x => (x ?? '').toLowerCase().includes(q)))
+    return [...lista].sort(ordenGerencial)
+  }, [asuntos, vivos, porDecidir, quietos, conVencidas, filtro, busca])
 
-  async function guardar(cambios: Record<string, any>) {
-    const r = await fetch('/api/radar', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(cambios),
-    })
-    const d = await r.json().catch(() => ({}))
-    if (!r.ok) { setError(d.error || 'No se pudo guardar'); return false }
-    await cargar()
-    return true
+  async function subirMatriz(archivo: File) {
+    setSubiendo(true); setError(null)
+    try {
+      const fd = new FormData()
+      fd.append('archivo', archivo)
+      const r = await fetch('/api/radar/matriz', { method: 'POST', body: fd })
+      const d = await r.json()
+      if (!r.ok) throw new Error(d.error || 'No se pudo leer')
+      const dice = `Matriz leída: ${d.leidos} registros · ${d.nuevos} nuevos · ${d.movidos} con cambios · ${d.abiertos} abiertos.`
+      window.alert(dice)
+      await cargar()
+    } catch (e: any) { setError(e.message) }
+    setSubiendo(false)
   }
 
   if (cargando) return (
     <div className="flex flex-col items-center justify-center py-32 gap-3">
       <Loader2 size={26} className="animate-spin" style={{ color: 'var(--primary)' }} />
-      <p className="text-sm" style={{ color: 'var(--text-dim)' }}>Reuniendo las acciones…</p>
+      <p className="text-sm" style={{ color: 'var(--text-dim)' }}>Reuniendo los asuntos…</p>
     </div>
   )
 
@@ -152,20 +143,32 @@ export default function RadarPage() {
               Radar
             </h1>
             <p className="text-sm" style={{ color: 'var(--text-dim)' }}>
-              Acciones de mejora: qué está pendiente, desde cuándo, de quién es y en qué va
+              Qué asuntos hay abiertos, desde cuándo, de quién son y en qué van
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <button onClick={() => exportarRadarPDF(acciones, empresa.nombre)}
+        <div className="flex items-center gap-2 flex-wrap">
+          <label className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold cursor-pointer"
+            style={{ border: '1px solid var(--border)', color: 'var(--text-dim)', background: 'var(--bg-card)' }}>
+            {subiendo ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
+            {subiendo ? 'Leyendo…' : 'Subir matriz (PDF)'}
+            <input type="file" accept="application/pdf" className="hidden" disabled={subiendo}
+              onChange={e => { const f = e.target.files?.[0]; if (f) subirMatriz(f); e.currentTarget.value = '' }} />
+          </label>
+          <button onClick={() => exportarRadarPDF(asuntos, empresa)}
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold"
             style={{ border: '1px solid var(--border)', color: 'var(--text-dim)', background: 'var(--bg-card)' }}>
-            <FileDown size={13} /> Informe para gerencia
+            <FileDown size={13} /> PDF
+          </button>
+          <button onClick={() => exportarRadarPPTX(asuntos, empresa)}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold"
+            style={{ border: '1px solid var(--border)', color: 'var(--text-dim)', background: 'var(--bg-card)' }}>
+            <Presentation size={13} /> Informe a gerencia
           </button>
           <button onClick={() => setCreando(true)}
             className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-bold"
             style={{ background: '#6366F1', color: '#fff' }}>
-            <Plus size={14} /> Registrar acción
+            <Plus size={14} /> Nuevo asunto
           </button>
         </div>
       </div>
@@ -177,298 +180,402 @@ export default function RadarPage() {
         </div>
       )}
 
-      {/* ── Lo que se pregunta primero ── */}
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-        <Cifra valor={pendientes.length} de={acciones.length} color={TINTA.dato}
-          titulo="Acciones pendientes"
-          pie={`${cerradas.length} cerradas · ${pct(cerradas.length, acciones.length)} % del total`} />
-        <Cifra valor={vencidas.length} color={vencidas.length ? TINTA.vencido : TINTA.hecho}
-          titulo="Vencidas"
-          pie={vencidas.length ? 'Se pasaron de la fecha comprometida' : 'Ninguna se pasó del plazo'} />
-        <Cifra valor={sinResponsable.length} color={sinResponsable.length ? TINTA.curso : TINTA.hecho}
-          titulo="Sin responsable"
-          pie={sinResponsable.length ? 'Nadie respondería por ellas' : 'Todas tienen quién responda'} />
-        <Cifra valor={sinPlazo.length} color={sinPlazo.length ? TINTA.curso : TINTA.hecho}
-          titulo="Sin fecha comprometida"
-          pie={sinPlazo.length ? 'No se puede decir si van tarde' : 'Todas tienen plazo'} />
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <Bloque titulo="Cuánto llevan esperando"
-          pregunta="Acciones pendientes por antigüedad, desde que se detectaron">
-          <ColumnasAgrupadas alto={170}
-            series={[{ nombre: 'Pendientes', color: TINTA.curso }]}
-            grupos={porTramo.map(t => ({ nombre: t.nombre, valores: [t.valor] }))} />
-        </Bloque>
-
-        <Bloque titulo="De quién son" pregunta="Pendientes por responsable, y cuántas van vencidas">
-          <ColumnasAgrupadas alto={170}
-            series={[
-              { nombre: 'Pendientes', color: TINTA.dato },
-              { nombre: 'De esas, vencidas', color: TINTA.vencido },
-            ]}
-            grupos={porResponsable.slice(0, 6).map(r => ({
-              nombre: r.nombre.split(' ').slice(0, 2).join(' '),
-              valores: [r.pend, r.venc],
-            }))} />
-        </Bloque>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <Bloque titulo="De dónde salieron" pregunta="Origen de las acciones pendientes">
-          <BarrasH color={TINTA.dato} filas={porOrigen} />
-        </Bloque>
-        <Bloque titulo="Cómo va el cumplimiento" pregunta="Sobre el total registrado en el Radar">
-          <Circular centro={`${pct(cerradas.length, acciones.length)} %`}
-            pie={`${acciones.length} acciones en total · ${porVencer.length} vencen esta semana`}
-            partes={[
-              { etiqueta: 'cerradas', valor: cerradas.length, color: TINTA.hecho },
-              { etiqueta: 'en gestión o ejecutadas', valor: pendientes.filter(a => a.estado !== 'abierta').length, color: TINTA.curso },
-              { etiqueta: 'sin empezar', valor: pendientes.filter(a => a.estado === 'abierta').length, color: TINTA.vencido },
-            ]} />
-        </Bloque>
-      </div>
-
-      {/* ── La lista ── */}
-      <div className="terra-card overflow-hidden">
-        <div className="p-4 flex items-center gap-3 flex-wrap" style={{ borderBottom: '1px solid var(--border)' }}>
-          <div className="relative flex-1" style={{ minWidth: 220 }}>
-            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-faint)' }} />
-            <input value={busca} onChange={e => setBusca(e.target.value)}
-              placeholder="Buscar por acción, código, área o responsable…"
-              className={`${inp} pl-8`} style={estilo} />
-          </div>
-          <div className="flex gap-1 p-1 rounded-xl flex-wrap" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-            {([
-              ['pendientes', `Pendientes (${pendientes.length})`],
-              ['vencidas', `Vencidas (${vencidas.length})`],
-              ['sin_responsable', `Sin responsable (${sinResponsable.length})`],
-              ['sin_plazo', `Sin plazo (${sinPlazo.length})`],
-              ['todas', 'Todas'],
-            ] as const).map(([k, l]) => (
-              <button key={k} onClick={() => setFiltro(k)}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold"
-                style={{ background: filtro === k ? 'var(--primary)' : 'transparent', color: filtro === k ? '#fff' : 'var(--text-dim)' }}>
-                {l}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {visibles.length === 0 ? (
-          <p className="text-sm text-center py-12" style={{ color: 'var(--text-faint)' }}>
-            No hay acciones que mostrar con ese filtro.
+      {asuntos.length === 0 && (
+        <div className="terra-card p-8 text-center">
+          <RadarIcon size={30} className="mx-auto mb-3" style={{ color: 'var(--text-faint)' }} />
+          <p className="font-bold" style={{ color: 'var(--text)' }}>Todavía no hay asuntos</p>
+          <p className="text-xs mt-1 max-w-lg mx-auto" style={{ color: 'var(--text-dim)' }}>
+            Suba la Matriz de Mejoras en PDF —se leen los registros y se descarta el archivo, las fotos
+            ni se miran— y después agrupe los hallazgos en asuntos: lo que es el mismo tema va junto,
+            porque gerencia decide sobre el tema y no sobre un registro suelto.
           </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="terra-table w-full">
-              <thead>
-                <tr>
-                  <th>Acción</th>
-                  <th>Origen</th>
-                  <th>Responsable</th>
-                  <th>Detectada</th>
-                  <th>Lleva</th>
-                  <th>Compromiso</th>
-                  <th>Estado</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibles.map(a => {
-                  const dias = diasAbierta(a)
-                  const venc = estaVencida(a)
-                  const meta = ESTADOS[a.estado]
-                  return (
-                    <tr key={a.id}>
-                      <td>
-                        <div className="max-w-[320px]">
-                          <p className="text-xs font-semibold truncate" style={{ color: 'var(--text)' }}>{a.titulo}</p>
-                          <p className="text-[10px]" style={{ color: 'var(--text-faint)' }}>
-                            {a.codigo ?? 'Sin código'}{a.area ? ` · ${a.area}` : ''}
-                          </p>
-                        </div>
-                      </td>
-                      <td>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full"
-                          style={{ background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
-                          {a.fuente === 'reportal' ? 'RePortal' : NOMBRE_ORIGEN(a.origen)}
-                        </span>
-                      </td>
-                      <td>
-                        <span className="text-xs" style={{ color: a.responsable_nombre ? 'var(--text)' : '#F59E0B' }}>
-                          {a.responsable_nombre ?? 'Sin asignar'}
-                        </span>
-                      </td>
-                      <td><span className="text-xs" style={{ color: 'var(--text-dim)' }}>{dia(a.fecha_deteccion)}</span></td>
-                      <td>
-                        <span className="text-xs font-bold tabular-nums"
-                          style={{ color: dias > 60 ? '#EF4444' : dias > 30 ? '#F59E0B' : 'var(--text-dim)' }}>
-                          {dias} {dias === 1 ? 'día' : 'días'}
-                        </span>
-                      </td>
-                      <td>
-                        {a.fecha_compromiso ? (
-                          <span className="text-xs" style={{ color: venc ? '#EF4444' : 'var(--text-dim)' }}>
-                            {dia(a.fecha_compromiso)}
-                            {venc && <strong> · {diasDeVencida(a)} d tarde</strong>}
-                          </span>
-                        ) : (
-                          <span className="text-xs" style={{ color: '#F59E0B' }}>sin plazo</span>
-                        )}
-                      </td>
-                      <td>
-                        <span className="text-[10px] font-black px-2 py-1 rounded-full"
-                          style={{ background: `${meta.color}1A`, color: meta.color }}>
-                          {meta.label.toUpperCase()}
-                        </span>
-                      </td>
-                      <td>
-                        <button onClick={() => setAbierta(a)} className="p-1.5 rounded-lg" title="Abrir"
-                          style={{ color: 'var(--primary)' }}>
-                          <ChevronRight size={15} />
-                        </button>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      {abierta && (
-        <Detalle accion={abierta} responsables={responsables}
-          onCerrar={() => setAbierta(null)}
-          onGuardar={async cambios => {
-            const ok = await guardar({ id: abierta.id, ...cambios })
-            if (ok) setAbierta(null)
-          }}
-          onBorrar={async () => {
-            if (!window.confirm('¿Borrar esta acción del Radar? No se puede deshacer.')) return
-            const r = await fetch(`/api/radar?id=${abierta.id}`, { method: 'DELETE' })
-            if (r.ok) { setAbierta(null); cargar() }
-            else setError((await r.json().catch(() => ({}))).error ?? 'No se pudo borrar')
-          }} />
+        </div>
       )}
 
+      {asuntos.length > 0 && (
+        <>
+          <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+            <Cifra valor={vivos.length} de={asuntos.length} color={TINTA.dato}
+              titulo="Asuntos abiertos"
+              pie={`${cerrados.length} cerrados · ${pct(cerrados.length, asuntos.length)} % del total`} />
+            <Cifra valor={porDecidir.length} color={porDecidir.length ? TINTA.vencido : TINTA.hecho}
+              titulo="Esperando decisión de gerencia"
+              pie={esperaMedia ? `${esperaMedia} días de espera en promedio` : 'Ninguno esperando'} />
+            <Cifra valor={quietos.length} color={quietos.length ? TINTA.curso : TINTA.hecho}
+              titulo={`Sin movimiento (${DIAS_QUIETO}+ días)`}
+              pie="Medido por hechos, no por informes" />
+            <Cifra valor={criticos.length} color={criticos.length ? TINTA.vencido : TINTA.hecho}
+              titulo="Críticos abiertos"
+              pie={`${conVencidas.length} con acciones vencidas`} />
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <Bloque titulo="Qué espera cada asunto de gerencia"
+              pregunta="Asuntos abiertos por nivel de atención">
+              <ColumnasAgrupadas alto={170}
+                series={[{ nombre: 'Asuntos abiertos', color: TINTA.dato }]}
+                grupos={porNivel.map(n => ({ nombre: n.nombre, valores: [n.valor] }))} />
+            </Bloque>
+
+            <Bloque titulo="De quién son" pregunta="Abiertos por responsable, y cuántos están quietos">
+              <ColumnasAgrupadas alto={170}
+                series={[
+                  { nombre: 'Abiertos', color: TINTA.dato },
+                  { nombre: `Quietos ${DIAS_QUIETO}+ días`, color: TINTA.curso },
+                ]}
+                grupos={porResponsable.slice(0, 6).map(r => ({
+                  nombre: r.nombre.split(' ').slice(0, 2).join(' '),
+                  valores: [r.abiertos, r.quietos],
+                }))} />
+            </Bloque>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <Bloque titulo="Cuánto llevan esperando los que necesitan decisión"
+              pregunta="Días desde que se pidió la decisión a gerencia">
+              <BarrasH color={TINTA.vencido}
+                filas={porDecidir
+                  .map(a => ({ nombre: `${a.codigo ?? ''} ${a.titulo}`.trim().slice(0, 42), valor: a.dias_esperando ?? 0 }))
+                  .sort((x, y) => y.valor - x.valor).slice(0, 8)} />
+            </Bloque>
+            <Bloque titulo="Cómo va el cierre" pregunta="Sobre el total de asuntos del Radar">
+              <Circular centro={`${pct(cerrados.length, asuntos.length)} %`}
+                pie={`${asuntos.length} asuntos · corte al ${dia(hoyCol())}`}
+                partes={[
+                  { etiqueta: 'cerrados', valor: cerrados.length, color: TINTA.hecho },
+                  { etiqueta: 'en gestión o con avance', valor: vivos.filter(a => a.estado === 'en_gestion' || a.estado === 'avance').length, color: TINTA.curso },
+                  { etiqueta: 'esperando definición o decisión', valor: vivos.filter(a => a.estado.startsWith('pendiente')).length, color: TINTA.vencido },
+                ]} />
+            </Bloque>
+          </div>
+        </>
+      )}
+
+      {/* ── La lista de asuntos ── */}
+      {asuntos.length > 0 && (
+        <div className="terra-card overflow-hidden">
+          <div className="p-4 flex items-center gap-3 flex-wrap" style={{ borderBottom: '1px solid var(--border)' }}>
+            <div className="relative flex-1" style={{ minWidth: 220 }}>
+              <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-faint)' }} />
+              <input value={busca} onChange={e => setBusca(e.target.value)}
+                placeholder="Buscar por asunto, código o responsable…" className={`${inp} pl-8`} style={estilo} />
+            </div>
+            <div className="flex gap-1 p-1 rounded-xl flex-wrap" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+              {([
+                ['abiertos', `Abiertos (${vivos.length})`],
+                ['decision', `Esperando decisión (${porDecidir.length})`],
+                ['quietos', `Quietos (${quietos.length})`],
+                ['vencidos', `Con vencidas (${conVencidas.length})`],
+                ['todos', 'Todos'],
+              ] as const).map(([k, l]) => (
+                <button key={k} onClick={() => setFiltro(k)}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold"
+                  style={{ background: filtro === k ? 'var(--primary)' : 'transparent', color: filtro === k ? '#fff' : 'var(--text-dim)' }}>
+                  {l}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+            {visibles.map(a => {
+              const nivel = NIVELES[a.nivel]
+              const alertas = alertasDe(a)
+              return (
+                <button key={a.id} onClick={() => setAbierto(a)}
+                  className="w-full text-left p-4 flex items-start gap-3 hover:bg-white/[0.02]">
+                  <span className="text-base leading-none mt-0.5">{nivel.punto}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-[11px] font-black tabular-nums" style={{ color: 'var(--text-faint)' }}>
+                        {a.codigo ?? '—'}
+                      </span>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                        style={{ background: `${PRIORIDADES_ASUNTO[a.prioridad].color}1A`, color: PRIORIDADES_ASUNTO[a.prioridad].color }}>
+                        {PRIORIDADES_ASUNTO[a.prioridad].label.toUpperCase()}
+                      </span>
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
+                        style={{ background: 'var(--bg)', border: '1px solid var(--border)', color: ESTADOS_ASUNTO[a.estado].color }}>
+                        {ESTADOS_ASUNTO[a.estado].label}
+                      </span>
+                    </div>
+                    <p className="text-sm font-bold mt-1" style={{ color: 'var(--text)' }}>{a.titulo}</p>
+                    {a.decision_requerida && (
+                      <p className="text-xs mt-0.5 line-clamp-2" style={{ color: 'var(--text-dim)' }}>
+                        <strong style={{ color: nivel.color }}>{nivel.corto}:</strong> {a.decision_requerida}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5">
+                      <span className="text-[11px]" style={{ color: 'var(--text-faint)' }}>
+                        {a.responsable || 'Sin responsable'} · abierto hace {a.dias_abierto ?? 0} días
+                      </span>
+                      <span className="text-[11px]" style={{ color: 'var(--text-faint)' }}>
+                        {a.total_registros} {a.total_registros === 1 ? 'registro' : 'registros'}
+                        {a.registros_abiertos > 0 ? ` · ${a.registros_abiertos} sin cerrar` : ' · todos cerrados'}
+                        {a.reportes.length ? ` · ${a.reportes.length} de RePortal` : ''}
+                      </span>
+                      <span className="text-[11px]" style={{ color: 'var(--text-faint)' }}>
+                        último movimiento {dia(a.ultimo_movimiento_real)}
+                      </span>
+                    </div>
+                    {alertas.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 mt-2">
+                        {alertas.map(al => (
+                          <span key={al.clave} className="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                            style={{ background: `${al.color}18`, color: al.color }}>
+                            {al.label}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </button>
+              )
+            })}
+            {visibles.length === 0 && (
+              <p className="text-sm text-center py-10" style={{ color: 'var(--text-faint)' }}>
+                No hay asuntos con ese filtro.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── Lo que no pertenece a ningún asunto todavía ── */}
+      {sueltos.length > 0 && (
+        <Bloque titulo={`${sueltos.length} registros de la matriz sin asunto`}
+          pregunta="Hallazgos abiertos que no están agrupados: no aparecen en el informe a gerencia">
+          <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
+            {sueltos.slice(0, 60).map(s => (
+              <div key={s.numero} className="flex items-start gap-2 text-xs px-3 py-2 rounded-lg"
+                style={{ background: 'var(--bg)', border: '1px solid var(--border-subtle)' }}>
+                <span className="font-black tabular-nums flex-shrink-0" style={{ color: 'var(--text-faint)' }}>{s.numero}</span>
+                <span className="min-w-0 flex-1" style={{ color: 'var(--text)' }}>
+                  {(s.descripcion ?? '').slice(0, 130)}
+                  <span style={{ color: 'var(--text-faint)' }}>
+                    {s.zona ? ` · ${s.zona}` : ''}{s.responsable ? ` · ${s.responsable}` : ''}
+                  </span>
+                </span>
+              </div>
+            ))}
+          </div>
+        </Bloque>
+      )}
+
+      {abierto && (
+        <Detalle asunto={abierto} sueltos={sueltos}
+          onCerrar={() => setAbierto(null)}
+          onGuardado={() => { setAbierto(null); cargar() }}
+          onError={setError} />
+      )}
       {creando && (
-        <Nueva responsables={responsables}
-          onCerrar={() => setCreando(false)}
+        <Nuevo sueltos={sueltos} onCerrar={() => setCreando(false)}
           onListo={() => { setCreando(false); cargar() }} />
       )}
     </div>
   )
 }
 
-/** El detalle de una acción, donde se asigna y se registra el avance. */
-function Detalle({ accion, responsables, onCerrar, onGuardar, onBorrar }: {
-  accion: AccionRadar
-  responsables: Responsable[]
+/** El detalle de un asunto: lo que se presenta y lo que se le pide a gerencia. */
+function Detalle({ asunto, sueltos, onCerrar, onGuardado, onError }: {
+  asunto: Asunto
+  sueltos: Suelto[]
   onCerrar: () => void
-  onGuardar: (cambios: Record<string, any>) => void
-  onBorrar: () => void
+  onGuardado: () => void
+  onError: (e: string) => void
 }) {
-  const [responsable, setResponsable] = useState(accion.responsable_id ?? '')
-  const [compromiso, setCompromiso] = useState(accion.fecha_compromiso ?? '')
-  const [estado, setEstado] = useState<EstadoAccion>(accion.estado)
-  const [gestion, setGestion] = useState(accion.gestion ?? '')
+  const [f, setF] = useState({
+    titulo: asunto.titulo,
+    nivel: asunto.nivel as Nivel,
+    estado: asunto.estado as EstadoAsunto,
+    prioridad: asunto.prioridad as Prioridad,
+    responsable: asunto.responsable ?? '',
+    situacion: asunto.situacion ?? '',
+    decision_requerida: asunto.decision_requerida ?? '',
+    espera_desde: asunto.espera_desde ?? '',
+  })
+  const [registros, setRegistros] = useState<string[]>(asunto.registros.map(r => r.numero))
   const [guardando, setGuardando] = useState(false)
+  const [agregar, setAgregar] = useState('')
+  const set = (k: string, v: string) => setF(p => ({ ...p, [k]: v }))
+
+  const candidatos = useMemo(() => {
+    const q = agregar.trim().toLowerCase()
+    if (!q) return []
+    return sueltos.filter(s =>
+      s.numero.toLowerCase().includes(q) || (s.descripcion ?? '').toLowerCase().includes(q)
+    ).slice(0, 8)
+  }, [agregar, sueltos])
+
+  async function guardar() {
+    setGuardando(true)
+    const r = await fetch('/api/radar/asuntos', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: asunto.id, ...f, espera_desde: f.espera_desde || null, registros }),
+    })
+    setGuardando(false)
+    if (!r.ok) { onError((await r.json().catch(() => ({}))).error ?? 'No se pudo guardar'); return }
+    onGuardado()
+  }
+
+  const alertas = alertasDe(asunto)
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.55)' }}>
-      <div className="w-full max-w-xl rounded-2xl shadow-2xl p-5 space-y-4 max-h-[88vh] overflow-y-auto"
+      <div className="w-full max-w-2xl rounded-2xl shadow-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto"
         style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px] font-black" style={{ color: 'var(--text-faint)' }}>
-              {accion.codigo ?? 'Sin código'} · {accion.fuente === 'reportal' ? 'Viene de RePortal' : NOMBRE_ORIGEN(accion.origen)}
+              {asunto.codigo} · abierto hace {asunto.dias_abierto} días · último movimiento {dia(asunto.ultimo_movimiento_real)}
             </p>
-            <h3 className="text-base font-bold mt-0.5" style={{ color: 'var(--text)' }}>{accion.titulo}</h3>
-            <p className="text-[11px] mt-1" style={{ color: 'var(--text-dim)' }}>
-              Detectada el {dia(accion.fecha_deteccion)} · lleva {diasAbierta(accion)} días
-              {accion.area ? ` · ${accion.area}` : ''}{accion.lugar ? ` · ${accion.lugar}` : ''}
-            </p>
+            <input value={f.titulo} onChange={e => set('titulo', e.target.value)}
+              className="text-base font-bold mt-1 w-full bg-transparent outline-none" style={{ color: 'var(--text)' }} />
           </div>
           <button onClick={onCerrar} className="p-1.5 rounded-lg" style={{ color: 'var(--text-faint)' }}>
             <X size={15} />
           </button>
         </div>
 
-        {accion.descripcion && (
-          <div className="rounded-xl px-3 py-2.5" style={{ background: 'var(--bg)', border: '1px solid var(--border-subtle)' }}>
-            <p className="text-[10px] font-black uppercase tracking-wider mb-1" style={{ color: 'var(--text-faint)' }}>
-              Qué hay que hacer
-            </p>
-            <p className="text-xs" style={{ color: 'var(--text)' }}>{accion.descripcion}</p>
+        {alertas.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {alertas.map(a => (
+              <span key={a.clave} className="text-[11px] font-bold px-2.5 py-1 rounded-full"
+                style={{ background: `${a.color}18`, color: a.color }}>{a.label}</span>
+            ))}
           </div>
         )}
 
         <div className="grid sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>Responsable</label>
-            <select value={responsable} onChange={e => setResponsable(e.target.value)} className={inp} style={estilo}>
-              <option value="">Sin asignar</option>
-              {responsables.map(r => (
-                <option key={r.id} value={r.id}>{r.nombre}{r.cargo ? ` · ${r.cargo}` : ''}</option>
+            <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>
+              Qué espera de gerencia
+            </label>
+            <select value={f.nivel} onChange={e => set('nivel', e.target.value)} className={inp} style={estilo}>
+              {(Object.keys(NIVELES) as Nivel[]).map(n => (
+                <option key={n} value={n}>{NIVELES[n].punto} {NIVELES[n].label}</option>
               ))}
             </select>
           </div>
           <div>
-            <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>
-              Fecha comprometida
-            </label>
-            <input type="date" value={compromiso} onChange={e => setCompromiso(e.target.value)}
-              className={inp} style={estilo} />
+            <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>Estado</label>
+            <select value={f.estado} onChange={e => set('estado', e.target.value)} className={inp} style={estilo}>
+              {(Object.keys(ESTADOS_ASUNTO) as EstadoAsunto[]).map(e2 => (
+                <option key={e2} value={e2}>{ESTADOS_ASUNTO[e2].label}</option>
+              ))}
+            </select>
           </div>
-        </div>
-
-        <div>
-          <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>Estado</label>
-          <div className="flex gap-1.5 flex-wrap">
-            {(Object.keys(ESTADOS) as EstadoAccion[]).map(e => (
-              <button key={e} onClick={() => setEstado(e)}
-                className="px-3 py-1.5 rounded-lg text-xs font-bold"
-                style={estado === e
-                  ? { background: ESTADOS[e].color, color: '#fff' }
-                  : { background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
-                {ESTADOS[e].label}
-              </button>
-            ))}
+          <div>
+            <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>Prioridad</label>
+            <select value={f.prioridad} onChange={e => set('prioridad', e.target.value)} className={inp} style={estilo}>
+              {(Object.keys(PRIORIDADES_ASUNTO) as Prioridad[]).map(p => (
+                <option key={p} value={p}>{PRIORIDADES_ASUNTO[p].label}</option>
+              ))}
+            </select>
           </div>
+          <div>
+            <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>Responsable</label>
+            <input value={f.responsable} onChange={e => set('responsable', e.target.value.toUpperCase())}
+              placeholder="GERENCIA, MANTENIMIENTO, SST…" className={inp} style={estilo} />
+          </div>
+          {f.nivel === 'decision' && (
+            <div className="sm:col-span-2">
+              <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>
+                Esperando decisión desde
+              </label>
+              <input type="date" value={f.espera_desde} max={hoyCol()}
+                onChange={e => set('espera_desde', e.target.value)} className={inp} style={estilo} />
+              <p className="text-[10px] mt-1" style={{ color: 'var(--text-faint)' }}>
+                De aquí sale el cronómetro que ve gerencia. Si se deja vacío, cuenta desde que se abrió el asunto.
+              </p>
+            </div>
+          )}
         </div>
 
         <div>
           <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>
-            Gestión: qué se ha hecho
+            Situación actual
           </label>
-          <textarea rows={3} value={gestion} onChange={e => setGestion(e.target.value)}
-            placeholder="Sin fotos: lo que se hizo, en palabras."
+          <textarea rows={3} value={f.situacion} onChange={e => set('situacion', e.target.value)}
+            placeholder="Cómo está hoy el asunto. Esto solo cambia cuando cambia la situación, no cada semana."
             className={inp} style={{ ...estilo, resize: 'none' }} />
         </div>
 
-        <div className="flex items-center gap-2 pt-1">
-          {accion.fuente === 'reportal' ? (
-            <Link href="/dashboard/gestion-sst/reportal" className="text-[11px] font-bold flex items-center gap-1"
-              style={{ color: 'var(--primary)' }}>
-              <ExternalLink size={12} /> Ver el reporte
-            </Link>
-          ) : (
-            <button onClick={onBorrar} className="p-2 rounded-lg" title="Borrar" style={{ color: '#EF4444' }}>
-              <Trash2 size={14} />
-            </button>
+        <div>
+          <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>
+            Qué necesitamos de gerencia
+          </label>
+          <textarea rows={3} value={f.decision_requerida} onChange={e => set('decision_requerida', e.target.value)}
+            placeholder="La petición concreta: autorizar, ordenar, priorizar, aprobar presupuesto…"
+            className={inp} style={{ ...estilo, resize: 'none' }} />
+        </div>
+
+        {/* Los registros que lo componen: de ahí sale el movimiento. */}
+        <div>
+          <p className="text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>
+            Registros de la matriz ({registros.length})
+          </p>
+          <div className="flex flex-wrap gap-1.5 mb-2">
+            {registros.map(n => {
+              const r = asunto.registros.find(x => x.numero === n)
+              const cerrado = r?.estado === 'CERRADA'
+              return (
+                <span key={n} className="text-[11px] font-bold px-2 py-1 rounded-lg flex items-center gap-1"
+                  style={{
+                    background: cerrado ? 'rgba(16,185,129,0.1)' : 'var(--bg)',
+                    border: `1px solid ${cerrado ? 'rgba(16,185,129,0.3)' : 'var(--border)'}`,
+                    color: cerrado ? '#10B981' : 'var(--text)',
+                  }}
+                  title={r?.descripcion ?? ''}>
+                  {cerrado ? <CheckCircle size={10} /> : <Clock size={10} />} {n}
+                  <button onClick={() => setRegistros(p => p.filter(x => x !== n))} style={{ color: 'var(--text-faint)' }}>
+                    <X size={10} />
+                  </button>
+                </span>
+              )
+            })}
+            {registros.length === 0 && (
+              <span className="text-[11px]" style={{ color: 'var(--text-faint)' }}>
+                Sin registros: el movimiento no se podrá calcular solo.
+              </span>
+            )}
+          </div>
+          <input value={agregar} onChange={e => setAgregar(e.target.value)}
+            placeholder="Buscar un registro por número o texto para agregarlo…"
+            className={inp} style={estilo} />
+          {candidatos.length > 0 && (
+            <div className="mt-1.5 space-y-1">
+              {candidatos.map(c => (
+                <button key={c.numero}
+                  onClick={() => { setRegistros(p => [...new Set([...p, c.numero])]); setAgregar('') }}
+                  className="w-full text-left text-[11px] px-3 py-2 rounded-lg flex items-start gap-2"
+                  style={{ background: 'var(--bg)', border: '1px solid var(--border-subtle)' }}>
+                  <Link2 size={11} className="flex-shrink-0 mt-0.5" style={{ color: 'var(--primary)' }} />
+                  <span><strong>{c.numero}</strong> · {(c.descripcion ?? '').slice(0, 110)}</span>
+                </button>
+              ))}
+            </div>
           )}
+        </div>
+
+        <div className="flex items-center gap-2 pt-1">
+          <button
+            onClick={async () => {
+              if (!window.confirm('¿Borrar este asunto? Los registros y reportes no se borran, solo dejan de estar agrupados.')) return
+              const r = await fetch(`/api/radar/asuntos?id=${asunto.id}`, { method: 'DELETE' })
+              if (r.ok) onGuardado()
+            }}
+            className="p-2 rounded-lg" title="Borrar asunto" style={{ color: '#EF4444' }}>
+            <Trash2 size={14} />
+          </button>
           <div className="flex-1" />
           <button onClick={onCerrar} className="px-4 py-2 rounded-lg text-sm font-semibold"
             style={{ border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
             Cancelar
           </button>
-          <button disabled={guardando}
-            onClick={() => {
-              setGuardando(true)
-              onGuardar({ responsable_id: responsable || null, fecha_compromiso: compromiso || null, estado, gestion })
-            }}
+          <button onClick={guardar} disabled={guardando}
             className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-bold disabled:opacity-60"
             style={{ background: '#6366F1', color: '#fff' }}>
             {guardando && <Loader2 size={13} className="animate-spin" />} Guardar
@@ -479,29 +586,36 @@ function Detalle({ accion, responsables, onCerrar, onGuardar, onBorrar }: {
   )
 }
 
-/** Registrar una acción que no nació de un reporte. */
-function Nueva({ responsables, onCerrar, onListo }: {
-  responsables: Responsable[]
+/** Abrir un asunto nuevo. */
+function Nuevo({ sueltos, onCerrar, onListo }: {
+  sueltos: Suelto[]
   onCerrar: () => void
   onListo: () => void
 }) {
   const [f, setF] = useState({
-    titulo: '', descripcion: '', origen: 'inspeccion', origen_detalle: '',
-    area: '', lugar: '', prioridad: 'media',
-    fecha_deteccion: hoyCol(), fecha_compromiso: '', responsable_id: '',
+    titulo: '', nivel: 'seguimiento', prioridad: 'media', estado: 'en_gestion',
+    responsable: '', decision_requerida: '', situacion: '', fecha_apertura: hoyCol(),
   })
+  const [registros, setRegistros] = useState<string[]>([])
+  const [busca, setBusca] = useState('')
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const set = (k: string, v: string) => setF(p => ({ ...p, [k]: v }))
 
+  const candidatos = useMemo(() => {
+    const q = busca.trim().toLowerCase()
+    if (!q) return []
+    return sueltos.filter(s => s.numero.toLowerCase().includes(q) || (s.descripcion ?? '').toLowerCase().includes(q)).slice(0, 8)
+  }, [busca, sueltos])
+
   async function crear() {
     setGuardando(true); setError(null)
-    const r = await fetch('/api/radar', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(f),
+    const r = await fetch('/api/radar/asuntos', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...f, registros }),
     })
-    const d = await r.json().catch(() => ({}))
     setGuardando(false)
-    if (!r.ok) { setError(d.error || 'No se pudo guardar'); return }
+    if (!r.ok) { setError((await r.json().catch(() => ({}))).error ?? 'No se pudo crear'); return }
     onListo()
   }
 
@@ -511,9 +625,9 @@ function Nueva({ responsables, onCerrar, onListo }: {
         style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h3 className="text-base font-bold" style={{ color: 'var(--text)' }}>Registrar acción de mejora</h3>
+            <h3 className="text-base font-bold" style={{ color: 'var(--text)' }}>Nuevo asunto</h3>
             <p className="text-xs mt-0.5" style={{ color: 'var(--text-dim)' }}>
-              Lo que no nació de un reporte: inspecciones, auditorías, COPASST, accidentes o la matriz.
+              Un tema, no un hallazgo: lo que gerencia puede decidir de una sola vez.
             </p>
           </div>
           <button onClick={onCerrar} className="p-1.5 rounded-lg" style={{ color: 'var(--text-faint)' }}>
@@ -522,72 +636,82 @@ function Nueva({ responsables, onCerrar, onListo }: {
         </div>
 
         <div>
-          <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>
-            ¿Qué hay que hacer? *
-          </label>
+          <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>Asunto *</label>
           <input value={f.titulo} onChange={e => set('titulo', e.target.value)} autoFocus
-            placeholder="Ej.: Cambiar la guarda del motor 3 de la bomba de riego"
+            placeholder="Ej.: Protección contra caídas y seguridad en reservorios"
             className={inp} style={estilo} />
         </div>
 
         <div className="grid sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>De dónde salió</label>
-            <select value={f.origen} onChange={e => set('origen', e.target.value)} className={inp} style={estilo}>
-              {ORIGENES.filter(o => o.id !== 'reportal').map(o => (
-                <option key={o.id} value={o.id}>{o.label}</option>
+            <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>
+              Qué espera de gerencia
+            </label>
+            <select value={f.nivel} onChange={e => set('nivel', e.target.value)} className={inp} style={estilo}>
+              {(Object.keys(NIVELES) as Nivel[]).map(n => (
+                <option key={n} value={n}>{NIVELES[n].punto} {NIVELES[n].label}</option>
               ))}
             </select>
           </div>
           <div>
-            <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>
-              Cuál (opcional)
-            </label>
-            <input value={f.origen_detalle} onChange={e => set('origen_detalle', e.target.value)}
-              placeholder="Ej.: Inspección de orden y aseo del 12/11" className={inp} style={estilo} />
-          </div>
-          <div>
-            <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>Área</label>
-            <input value={f.area} onChange={e => set('area', e.target.value.toUpperCase())} className={inp} style={estilo} />
-          </div>
-          <div>
-            <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>Lugar</label>
-            <input value={f.lugar} onChange={e => set('lugar', e.target.value)} className={inp} style={estilo} />
-          </div>
-          <div>
             <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>Prioridad</label>
             <select value={f.prioridad} onChange={e => set('prioridad', e.target.value)} className={inp} style={estilo}>
-              {Object.entries(PRIORIDADES).map(([id, p]) => <option key={id} value={id}>{p.label}</option>)}
+              {(Object.keys(PRIORIDADES_ASUNTO) as Prioridad[]).map(p => (
+                <option key={p} value={p}>{PRIORIDADES_ASUNTO[p].label}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>Estado</label>
+            <select value={f.estado} onChange={e => set('estado', e.target.value)} className={inp} style={estilo}>
+              {(Object.keys(ESTADOS_ASUNTO) as EstadoAsunto[]).map(e2 => (
+                <option key={e2} value={e2}>{ESTADOS_ASUNTO[e2].label}</option>
+              ))}
             </select>
           </div>
           <div>
             <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>Responsable</label>
-            <select value={f.responsable_id} onChange={e => set('responsable_id', e.target.value)} className={inp} style={estilo}>
-              <option value="">Sin asignar</option>
-              {responsables.map(r => <option key={r.id} value={r.id}>{r.nombre}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>Se detectó el</label>
-            <input type="date" value={f.fecha_deteccion} max={hoyCol()}
-              onChange={e => set('fecha_deteccion', e.target.value)} className={inp} style={estilo} />
-          </div>
-          <div>
-            <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>
-              Para cuándo
-            </label>
-            <input type="date" value={f.fecha_compromiso}
-              onChange={e => set('fecha_compromiso', e.target.value)} className={inp} style={estilo} />
+            <input value={f.responsable} onChange={e => set('responsable', e.target.value.toUpperCase())}
+              placeholder="GERENCIA, MANTENIMIENTO…" className={inp} style={estilo} />
           </div>
         </div>
 
         <div>
           <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>
-            Detalle (opcional)
+            Qué necesitamos de gerencia
           </label>
-          <textarea rows={3} value={f.descripcion} onChange={e => set('descripcion', e.target.value)}
-            placeholder="Qué se encontró y qué se acordó hacer. Sin fotos."
+          <textarea rows={2} value={f.decision_requerida} onChange={e => set('decision_requerida', e.target.value)}
             className={inp} style={{ ...estilo, resize: 'none' }} />
+        </div>
+
+        <div>
+          <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>
+            Registros de la matriz que lo componen ({registros.length})
+          </label>
+          <div className="flex flex-wrap gap-1.5 mb-1.5">
+            {registros.map(n => (
+              <span key={n} className="text-[11px] font-bold px-2 py-1 rounded-lg flex items-center gap-1"
+                style={{ background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text)' }}>
+                {n}
+                <button onClick={() => setRegistros(p => p.filter(x => x !== n))} style={{ color: 'var(--text-faint)' }}>
+                  <X size={10} />
+                </button>
+              </span>
+            ))}
+          </div>
+          <input value={busca} onChange={e => setBusca(e.target.value)}
+            placeholder="Buscar por número o texto del hallazgo…" className={inp} style={estilo} />
+          {candidatos.length > 0 && (
+            <div className="mt-1.5 space-y-1">
+              {candidatos.map(c => (
+                <button key={c.numero} onClick={() => { setRegistros(p => [...new Set([...p, c.numero])]); setBusca('') }}
+                  className="w-full text-left text-[11px] px-3 py-2 rounded-lg"
+                  style={{ background: 'var(--bg)', border: '1px solid var(--border-subtle)' }}>
+                  <strong>{c.numero}</strong> · {(c.descripcion ?? '').slice(0, 110)}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {error && <p className="text-xs" style={{ color: '#EF4444' }}>{error}</p>}
@@ -600,7 +724,7 @@ function Nueva({ responsables, onCerrar, onListo }: {
           <button onClick={crear} disabled={guardando || !f.titulo.trim()}
             className="flex-1 flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-sm font-bold disabled:opacity-50"
             style={{ background: '#6366F1', color: '#fff' }}>
-            {guardando ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />} Registrar
+            {guardando ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />} Crear asunto
           </button>
         </div>
       </div>

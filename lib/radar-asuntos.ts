@@ -1,0 +1,130 @@
+/**
+ * Las reglas del Radar por asuntos, compartidas por la pantalla, el PDF y el
+ * PowerPoint, para que los tres digan lo mismo.
+ */
+
+export type Nivel = 'decision' | 'apoyo' | 'seguimiento' | 'informativo'
+export type EstadoAsunto = 'pendiente_definicion' | 'pendiente_decision' | 'en_gestion' | 'avance' | 'cerrado'
+export type Prioridad = 'inmediata' | 'alta' | 'media' | 'baja'
+
+export interface RegistroDeAsunto {
+  numero: string
+  descripcion: string | null
+  zona: string | null
+  estado: string | null
+  responsable: string | null
+  fecha_compromiso: string | null
+  fecha_ejecucion: string | null
+  movido_at: string | null
+}
+
+export interface Asunto {
+  id: string
+  codigo: string | null
+  titulo: string
+  prioridad: Prioridad
+  nivel: Nivel
+  estado: EstadoAsunto
+  situacion: string | null
+  decision_requerida: string | null
+  responsable: string | null
+  fecha_apertura: string
+  espera_desde: string | null
+  fecha_cierre: string | null
+  registros: RegistroDeAsunto[]
+  reportes: { id: string; codigo: string | null; descripcion: string | null; estado: string }[]
+  total_registros: number
+  registros_abiertos: number
+  registros_vencidos: number
+  reportes_abiertos: number
+  ultimo_movimiento_real: string | null
+  dias_sin_movimiento: number | null
+  dias_abierto: number | null
+  dias_esperando: number | null
+}
+
+export const NIVELES: Record<Nivel, { label: string; corto: string; color: string; punto: string }> = {
+  decision:    { label: 'Requiere decisión', corto: 'Decisión',    color: '#EF4444', punto: '🔴' },
+  apoyo:       { label: 'Requiere apoyo',    corto: 'Apoyo',       color: '#F59E0B', punto: '🟠' },
+  seguimiento: { label: 'En seguimiento',    corto: 'Seguimiento', color: '#EAB308', punto: '🟡' },
+  informativo: { label: 'Informativo',       corto: 'Informativo', color: '#10B981', punto: '🟢' },
+}
+
+export const ESTADOS_ASUNTO: Record<EstadoAsunto, { label: string; color: string }> = {
+  pendiente_definicion: { label: 'Pendiente de definición institucional', color: '#8B5CF6' },
+  pendiente_decision:   { label: 'Pendiente de decisión',                 color: '#EF4444' },
+  en_gestion:           { label: 'En gestión',                            color: '#F59E0B' },
+  avance:               { label: 'Avance significativo',                  color: '#3B82F6' },
+  cerrado:              { label: 'Cerrado',                               color: '#10B981' },
+}
+
+export const PRIORIDADES_ASUNTO: Record<Prioridad, { label: string; color: string; orden: number }> = {
+  inmediata: { label: 'Inmediata', color: '#DC2626', orden: 0 },
+  alta:      { label: 'Alta',      color: '#EA580C', orden: 1 },
+  media:     { label: 'Media',     color: '#F59E0B', orden: 2 },
+  baja:      { label: 'Baja',      color: '#64748B', orden: 3 },
+}
+
+/** Cuántos días sin movimiento se consideran «quieto». */
+export const DIAS_QUIETO = 20
+
+export interface Alerta { clave: string; label: string; color: string }
+
+/**
+ * Qué le pasa a un asunto, en orden de gravedad.
+ *
+ * Son las cuatro que pidió el profesional de SST. La de «esperando decisión»
+ * es la que no existía: pone el cronómetro donde corresponde.
+ */
+export function alertasDe(a: Asunto): Alerta[] {
+  if (a.estado === 'cerrado') return []
+  const salida: Alerta[] = []
+
+  if (a.registros_vencidos > 0) {
+    salida.push({
+      clave: 'vencidas',
+      label: `${a.registros_vencidos} ${a.registros_vencidos === 1 ? 'acción vencida' : 'acciones vencidas'}`,
+      color: '#DC2626',
+    })
+  }
+  if (a.nivel === 'decision' && (a.dias_esperando ?? 0) > 0) {
+    salida.push({
+      clave: 'esperando',
+      label: `${a.dias_esperando} días esperando decisión`,
+      color: '#EF4444',
+    })
+  }
+  if ((a.dias_sin_movimiento ?? 0) >= DIAS_QUIETO) {
+    salida.push({
+      clave: 'quieto',
+      label: `${a.dias_sin_movimiento} días sin movimiento`,
+      color: '#F59E0B',
+    })
+  }
+  if (a.prioridad === 'inmediata') {
+    salida.push({ clave: 'critico', label: 'Prioridad inmediata', color: '#DC2626' })
+  }
+  return salida
+}
+
+/** Lo más grave primero: es el orden en que se presenta a gerencia. */
+export function ordenGerencial(a: Asunto, b: Asunto): number {
+  const peso = (x: Asunto) => {
+    if (x.estado === 'cerrado') return 1000
+    const nivel = { decision: 0, apoyo: 10, seguimiento: 20, informativo: 30 }[x.nivel]
+    return nivel + PRIORIDADES_ASUNTO[x.prioridad].orden
+  }
+  const d = peso(a) - peso(b)
+  if (d !== 0) return d
+  return (b.dias_sin_movimiento ?? 0) - (a.dias_sin_movimiento ?? 0)
+}
+
+export function dia(iso?: string | null): string {
+  if (!iso) return '—'
+  const d = new Date(iso.length <= 10 ? iso + 'T12:00:00' : iso)
+  return isNaN(d.getTime()) ? '—' : d.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' })
+}
+
+export function hoyCol(): string {
+  return new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString().slice(0, 10)
+}
