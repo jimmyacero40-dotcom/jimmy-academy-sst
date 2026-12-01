@@ -10,7 +10,7 @@
  * la matriz, contada en palabras del trabajador.
  */
 
-export type PasoReporte = 'enviado' | 'recibido' | 'asignado' | 'en_gestion' | 'resuelto'
+export type PasoReporte = 'enviado' | 'recibido' | 'devuelto' | 'asignado' | 'en_gestion' | 'resuelto'
 
 export interface SeguimientoReporte {
   paso: PasoReporte
@@ -22,8 +22,17 @@ export interface SeguimientoReporte {
   fecha_compromiso?: string | null
   fecha_cierre?: string | null
   que_se_hizo?: string | null
+  /** Lo que falta para poder gestionarlo. Solo cuando se devolvió. */
+  falta?: string | null
 }
 
+/**
+ * Los pasos del camino normal.
+ *
+ * «Devuelto» no está aquí a propósito: no es una etapa más adelante, es un
+ * desvío que regresa al principio. Mostrarlo como paso haría creer que el
+ * reporte avanzó cuando en realidad se detuvo.
+ */
 export const PASOS: { id: PasoReporte; label: string }[] = [
   { id: 'enviado',    label: 'Enviado' },
   { id: 'recibido',   label: 'Recibido por SST' },
@@ -57,7 +66,29 @@ const enLetras = (f?: string | null) => {
 export function seguimientoDe(
   estadoReporte: string | null | undefined,
   hallazgo: HallazgoMinimo | null,
+  /** Lo que SST pidió aclarar, cuando el reporte se devolvió. */
+  motivoDevolucion?: string | null,
 ): SeguimientoReporte {
+  /**
+   * Devuelto manda sobre todo lo demás.
+   *
+   * Si falta información, el reporte no está «en revisión» esperando turno:
+   * está esperando a que el trabajador conteste. Decirle otra cosa haría que
+   * se quedara esperando a que alguien se mueva, cuando quien se tiene que
+   * mover es él.
+   */
+  if (estadoReporte === 'devuelto') {
+    return {
+      paso: 'devuelto',
+      titulo: 'Necesitamos que nos cuente un poco más',
+      detalle: motivoDevolucion
+        ? 'Para poder gestionarlo nos falta un dato. Responda abajo y vuelve a la bandeja de SST.'
+        : 'SST necesita más detalle para poder gestionarlo. Responda abajo con lo que sepa.',
+      falta: motivoDevolucion ?? null,
+      numero: hallazgo?.numero ?? null,
+    }
+  }
+
   if (!hallazgo) {
     return estadoReporte === 'nuevo'
       ? {
@@ -113,6 +144,7 @@ export function seguimientoDe(
 
 /** El estado que debe tener el reporte, según cómo va su hallazgo. */
 export function estadoReporteDesdeHallazgo(estadoHallazgo: string | null, tieneResponsable: boolean): string {
+  // Si está en la matriz, ya nadie le está pidiendo datos al trabajador.
   if (estadoHallazgo === 'CERRADA') return 'cerrado'
   if (estadoHallazgo === 'EN PROCESO' || tieneResponsable) return 'en_gestion'
   return 'en_revision'

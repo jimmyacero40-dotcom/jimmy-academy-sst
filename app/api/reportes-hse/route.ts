@@ -75,7 +75,7 @@ export async function GET(req: NextRequest) {
 
   const conSeguimiento = (data ?? []).map((r: any) => ({
     ...r,
-    seguimiento: seguimientoDe(r.estado, porNumero.get(numeroDe.get(r.id) ?? '') ?? null),
+    seguimiento: seguimientoDe(r.estado, porNumero.get(numeroDe.get(r.id) ?? '') ?? null, r.motivo_devolucion),
   }))
 
   const { data: perfil } = await supabase.from('worker_profiles')
@@ -146,4 +146,42 @@ export async function POST(req: NextRequest) {
   }
 
   return NextResponse.json({ error: 'No fue posible asignar el número del reporte' }, { status: 500 })
+}
+
+/**
+ * La respuesta del trabajador a un reporte que le devolvieron.
+ *
+ * No reabre la tarjeta: lo que escribió el día del hecho queda intacto, y su
+ * aclaración se suma. Al responder, el reporte vuelve solo a la bandeja de
+ * SST; nadie tiene que acordarse de moverlo.
+ */
+export async function PATCH(req: NextRequest) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
+
+  const b = await req.json().catch(() => ({}))
+  const id = String(b.id ?? '')
+  const texto = String(b.ampliacion ?? '').trim()
+  if (!id) return NextResponse.json({ error: 'Falta el reporte' }, { status: 400 })
+  if (!texto) return NextResponse.json({ error: 'Escriba lo que le preguntaron' }, { status: 400 })
+
+  // Solo sobre el reporte propio, y solo cuando se lo devolvieron.
+  const { data: actual } = await supabase.from('hse_reports')
+    .select('id, estado, ampliacion').eq('id', id).eq('user_id', user.id).maybeSingle()
+  if (!actual) return NextResponse.json({ error: 'Ese reporte no es suyo' }, { status: 403 })
+  if (actual.estado !== 'devuelto') {
+    return NextResponse.json({ error: 'Ese reporte no está esperando una aclaración' }, { status: 409 })
+  }
+
+  const ahora = new Date()
+  const linea = `${ahora.toLocaleDateString('es-CO')}: ${texto}`
+  const { error } = await supabase.from('hse_reports').update({
+    ampliacion: [actual.ampliacion, linea].filter(Boolean).join('\n'),
+    ampliacion_at: ahora.toISOString(),
+    estado: 'nuevo',
+    updated_at: ahora.toISOString(),
+  }).eq('id', id)
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+  return NextResponse.json({ ok: true })
 }

@@ -40,6 +40,13 @@ export interface ReporteHSE {
   matriz_mejoras_num?: string | null
   gestionado_at?: string | null
 
+  // Cuando no hay con qué gestionarlo: qué falta, y qué respondió él.
+  motivo_devolucion?: string | null
+  devuelto_at?: string | null
+  devuelto_por?: string | null
+  ampliacion?: string | null
+  ampliacion_at?: string | null
+
   // Lo que declara quien ejecutó la acción. Es suyo: SST lo verifica, no lo
   // reescribe.
   ejecucion_descripcion?: string | null
@@ -50,19 +57,21 @@ export interface ReporteHSE {
   created_at?: string | null
 }
 
-export type EstadoReporte = 'borrador' | 'nuevo' | 'en_revision' | 'en_gestion' | 'cerrado'
+export type EstadoReporte = 'borrador' | 'nuevo' | 'en_revision' | 'devuelto' | 'en_gestion' | 'cerrado'
 
 /** La bandeja de SST avanza en este orden: nuevo → revisar → gestionar → cerrar. */
 export const ESTADOS: Record<EstadoReporte, { label: string; color: string; paraTrabajador: string }> = {
   borrador:    { label: 'Sin enviar',   color: '#94A3B8', paraTrabajador: 'Sin enviar' },
   nuevo:       { label: 'Nuevo',        color: '#3B82F6', paraTrabajador: 'Recibido' },
   en_revision: { label: 'En revisión',  color: '#8B5CF6', paraTrabajador: 'En revisión' },
+  // No es un rechazo: es «dígame cuál, dónde, para qué» y seguimos.
+  devuelto:    { label: 'Falta información', color: '#EC4899', paraTrabajador: 'Necesitamos que nos cuente un poco más' },
   en_gestion:  { label: 'En gestión',   color: '#F59E0B', paraTrabajador: 'En gestión' },
   cerrado:     { label: 'Cerrado',      color: '#10B981', paraTrabajador: 'Cerrado' },
 }
 
 /** Los estados que SST puede asignar; 'borrador' no es uno de ellos. */
-export const ESTADOS_GESTION: EstadoReporte[] = ['nuevo', 'en_revision', 'en_gestion', 'cerrado']
+export const ESTADOS_GESTION: EstadoReporte[] = ['nuevo', 'en_revision', 'devuelto', 'en_gestion', 'cerrado']
 
 /** Los ocho tipos de la tarjeta, con una explicación en palabras del trabajador. */
 export const TIPOS_REPORTE: { id: string; titulo: string; ayuda: string; icono: string; color: string }[] = [

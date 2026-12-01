@@ -14,7 +14,7 @@ import {
   ESTADOS, ESTADOS_GESTION, TIPOS_REPORTE,
   type ReporteHSE, type EstadoReporte,
 } from '@/lib/reportes-hse'
-import { exportarTarjetaPDF } from './export-pdf'
+import { exportarTarjetaFR54 } from '@/lib/tarjeta-hse-pdf'
 
 const sel = 'bg-[var(--bg-surface)] border border-[var(--border)] rounded-lg px-3 py-2 text-xs text-[var(--text)] focus:outline-none focus:border-[var(--primary)]'
 const inp = 'w-full bg-[var(--bg-surface)] border border-[var(--border)] rounded-xl px-3 py-2.5 text-sm text-[var(--text)] focus:outline-none focus:border-[var(--primary)]'
@@ -96,6 +96,7 @@ export default function BandejaReportalPage() {
       observaciones_cierre: r.observaciones_cierre ?? '',
       recibe_nombre: r.recibe_nombre ?? '',
       matriz_mejoras_num: r.matriz_mejoras_num ?? '',
+      motivo_devolucion: r.motivo_devolucion ?? '',
     })
     const res = await fetch(`/api/reportes-hse/${r.id}`)
     if (res.ok) { const d = await res.json(); setAbierto(d.reporte); setBitacora(d.bitacora ?? []) }
@@ -302,7 +303,7 @@ export default function BandejaReportalPage() {
                           style={{ border: '1px solid var(--border)', color: 'var(--primary)' }}>
                           <Eye size={11} /> Ver y gestionar
                         </button>
-                        <button onClick={() => exportarTarjetaPDF(r, empresa)}
+                        <button onClick={() => exportarTarjetaFR54(r)}
                           className="text-[11px] font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1"
                           style={{ border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
                           <Download size={11} /> PDF
@@ -389,7 +390,7 @@ export default function BandejaReportalPage() {
                 </p>
               </div>
               <div className="flex items-center gap-2 flex-wrap justify-end">
-                <button onClick={() => exportarTarjetaPDF(abierto, empresa)}
+                <button onClick={() => exportarTarjetaFR54(abierto)}
                   className="terra-btn-outline flex items-center gap-1.5" style={{ padding: '7px 12px', fontSize: 12 }}>
                   <Download size={12} /> Descargar reporte
                 </button>
@@ -586,6 +587,40 @@ export default function BandejaReportalPage() {
                       onChange={e => setBorrador(b => ({ ...b, [campo]: e.target.value }))} />
                   </div>
                 ))}
+                {/* Devolver no es rechazar: es pedir el dato que falta.
+
+                    Un «puentes» a secas no se puede gestionar, y dejarlo
+                    quieto en la bandeja es peor que preguntar. */}
+                {borrador.estado === 'devuelto' && (
+                  <div className="sm:col-span-2 p-3 rounded-xl"
+                    style={{ background: 'rgba(236,72,153,0.07)', border: '1px solid rgba(236,72,153,0.35)' }}>
+                    <p className="text-xs font-bold mb-1.5" style={{ color: '#EC4899' }}>
+                      ¿Qué falta para poder gestionarlo?
+                    </p>
+                    <textarea rows={2} className={`${inp} resize-none`}
+                      placeholder="Ej.: ¿Cuáles puentes? ¿En qué lote? ¿Están rotos o no existen?"
+                      value={borrador.motivo_devolucion ?? ''}
+                      onChange={e => setBorrador(b => ({ ...b, motivo_devolucion: e.target.value }))} />
+                    <p className="text-[11px] mt-1.5" style={{ color: 'var(--text-dim)' }}>
+                      Esto le aparece a quien reportó, en su pantalla de RePortal, para que responda.
+                      Al responder, el reporte vuelve solo a esta bandeja.
+                    </p>
+                  </div>
+                )}
+
+                {/* Lo que respondió, si ya respondió. */}
+                {abierto.ampliacion && (
+                  <div className="sm:col-span-2 p-3 rounded-xl"
+                    style={{ background: 'rgba(16,185,129,0.07)', border: '1px solid rgba(16,185,129,0.3)' }}>
+                    <p className="text-xs font-bold mb-1" style={{ color: '#10B981' }}>
+                      Lo que aclaró {abierto.reporta_nombre}
+                    </p>
+                    <p className="text-sm whitespace-pre-wrap" style={{ color: 'var(--text)' }}>
+                      {abierto.ampliacion}
+                    </p>
+                  </div>
+                )}
+
                 {([
                   ['observaciones_sst', 'Observaciones de SST'],
                   ['accion_intervencion', 'Acción o intervención realizada'],

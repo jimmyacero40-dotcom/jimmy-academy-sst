@@ -1,18 +1,71 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { motion } from 'framer-motion'
 import Link from 'next/link'
 import {
-  FileText, Plus, Loader2, MapPin, Calendar, ChevronDown, Lock,
+  FileText, Plus, Loader2, MapPin, Calendar, ChevronDown, Lock, HelpCircle,
 } from 'lucide-react'
 import { TarjetaHSE } from '@/components/TarjetaHSE'
 import { ESTADOS, TIPOS_REPORTE, type ReporteHSE, type EstadoReporte } from '@/lib/reportes-hse'
 import { PASOS, type SeguimientoReporte } from '@/lib/seguimiento-reporte'
 
+/**
+ * Cuando SST le devuelve el reporte porque falta un dato.
+ *
+ * Él puede responder aquí mismo, sin volver a llenar la tarjeta entera: lo que
+ * escribió el día del hecho queda tal cual y la aclaración se suma. Al
+ * responder, el reporte vuelve solo a la bandeja de SST.
+ */
+function Aclarar({ id, falta, onListo }: { id: string; falta?: string | null; onListo: () => void }) {
+  const [texto, setTexto] = useState('')
+  const [enviando, setEnviando] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function responder() {
+    setEnviando(true); setError(null)
+    try {
+      const r = await fetch('/api/reportes-hse', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, ampliacion: texto.trim() }),
+      })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(d.error || 'No se pudo enviar')
+      setTexto(''); onListo()
+    } catch (e: any) { setError(e.message) }
+    setEnviando(false)
+  }
+
+  return (
+    <div className="p-3 rounded-xl"
+      style={{ background: 'rgba(236,72,153,0.07)', border: '1px solid rgba(236,72,153,0.35)' }}>
+      <p className="text-sm font-bold flex items-center gap-1.5" style={{ color: '#EC4899' }}>
+        <HelpCircle size={14} /> Necesitamos que nos cuente un poco más
+      </p>
+      {falta && (
+        <p className="text-sm mt-1.5 p-2 rounded-lg whitespace-pre-wrap"
+          style={{ background: 'var(--bg-surface)', color: 'var(--text)' }}>
+          {falta}
+        </p>
+      )}
+      <textarea rows={3} value={texto} onChange={e => setTexto(e.target.value)}
+        placeholder="Escriba aquí lo que le preguntan"
+        className="w-full mt-2 px-3 py-2 rounded-xl text-sm resize-none"
+        style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', color: 'var(--text)' }} />
+      {error && <p className="text-xs mt-1 font-bold" style={{ color: '#EF4444' }}>{error}</p>}
+      <button onClick={responder} disabled={enviando || !texto.trim()}
+        className="mt-2 px-3.5 py-2 rounded-lg text-xs font-bold disabled:opacity-50"
+        style={{ background: '#EC4899', color: '#fff' }}>
+        {enviando ? 'Enviando…' : 'Responder y reenviar'}
+      </button>
+    </div>
+  )
+}
+
 /** Lo que el trabajador quiere saber: en qué va lo que reportó. */
 function Avance({ s }: { s?: SeguimientoReporte | null }) {
   if (!s) return null
+  if (s.paso === 'devuelto') return null
   const actual = PASOS.findIndex(p => p.id === s.paso)
   return (
     <div className="p-3 rounded-xl" style={{ background: 'rgba(16,185,129,0.06)', border: '1px solid rgba(16,185,129,0.22)' }}>
@@ -61,12 +114,14 @@ export default function RePortalPage() {
   const [cargando, setCargando] = useState(true)
   const [abierto, setAbierto] = useState<string | null>(null)
 
-  useEffect(() => {
+  const cargar = useCallback(() => {
     fetch('/api/reportes-hse').then(r => r.json())
       .then(d => setReportes(d.reportes ?? []))
       .catch(() => {})
       .finally(() => setCargando(false))
   }, [])
+
+  useEffect(() => { cargar() }, [cargar])
 
   return (
     <div className="max-w-3xl mx-auto p-4 pb-24">
@@ -148,6 +203,9 @@ export default function RePortalPage() {
                   <TarjetaHSE r={r} />
 
                   <div className="mt-3 space-y-3">
+                    {(r as any).seguimiento?.paso === 'devuelto' && r.id && (
+                      <Aclarar id={r.id} falta={(r as any).seguimiento?.falta} onListo={cargar} />
+                    )}
                     <Avance s={(r as any).seguimiento} />
                   </div>
 

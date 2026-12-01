@@ -11,6 +11,8 @@ const CAMPOS_GESTION = [
   'fecha_compromiso',
   'accion_intervencion', 'fecha_gestion', 'fecha_cierre', 'observaciones_cierre',
   'seguimiento', 'recibe_nombre', 'matriz_mejoras_num',
+  // Qué le falta al reporte para poder gestionarse.
+  'motivo_devolucion',
 ] as const
 
 // La tarjeta del trabajador. Solo se puede enmendar con permiso aparte, y
@@ -30,6 +32,7 @@ const ETIQUETAS: Record<string, string> = {
   fecha_gestion: 'Fecha de gestión', fecha_cierre: 'Fecha de cierre',
   observaciones_cierre: 'Observaciones de cierre', seguimiento: 'Seguimiento',
   recibe_nombre: 'Quien recibe la solicitud', matriz_mejoras_num: 'N.º en Matriz de Mejoras',
+  motivo_devolucion: 'Qué falta para poder gestionarlo',
 }
 
 /** Un reporte con su bitácora, para la vista de detalle de SST. */
