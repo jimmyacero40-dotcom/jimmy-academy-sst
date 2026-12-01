@@ -69,6 +69,7 @@ export async function POST(req: NextRequest) {
     mes: r.mes || mesDe(aFecha(r.fecha)),
     fecha: aFecha(r.fecha),
     zona: r.zona,
+    tarea: r.tarea,
     descripcion: r.descripcion,
     origen: r.origen,
     tipo_accion: r.tipo_accion,

@@ -35,6 +35,99 @@ interface Suelto {
 const inp = 'w-full px-3 py-2 rounded-lg text-sm outline-none'
 const estilo = { background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text)' }
 
+/**
+ * Escoger varios hallazgos de una vez para armar un asunto.
+ *
+ * Antes cada clic cerraba la lista y había que volver a escribir la búsqueda:
+ * armar un asunto de seis hallazgos eran seis búsquedas. Ahora la lista se
+ * queda abierta, lo escogido se marca, y si lo que salió sirve todo se agrega
+ * de un golpe.
+ */
+function EscogerRegistros({ sueltos, escogidos, onCambio, conFichas = true }: {
+  sueltos: { numero: string; descripcion?: string | null; zona?: string | null }[]
+  escogidos: string[]
+  onCambio: (n: string[]) => void
+  /** Falso cuando quien llama ya muestra lo escogido a su manera. */
+  conFichas?: boolean
+}) {
+  const [busca, setBusca] = useState('')
+
+  const candidatos = useMemo(() => {
+    const q = busca.trim().toLowerCase()
+    // Sin búsqueda se muestran los primeros: así se ve que hay de dónde
+    // escoger, en vez de un recuadro vacío que parece roto.
+    const base = q
+      ? sueltos.filter(x => x.numero.toLowerCase().includes(q)
+          || (x.descripcion ?? '').toLowerCase().includes(q)
+          || (x.zona ?? '').toLowerCase().includes(q))
+      : sueltos
+    return base.slice(0, 40)
+  }, [busca, sueltos])
+
+  const alternar = (n: string) =>
+    onCambio(escogidos.includes(n) ? escogidos.filter(x => x !== n) : [...escogidos, n])
+
+  const faltantes = candidatos.filter(c => !escogidos.includes(c.numero)).map(c => c.numero)
+
+  return (
+    <div>
+      {conFichas && (
+        <div className="flex flex-wrap gap-1.5 mb-1.5">
+          {escogidos.map(n => (
+            <span key={n} className="text-[11px] font-bold px-2 py-1 rounded-lg flex items-center gap-1"
+              style={{ background: 'rgba(99,102,241,0.12)', border: '1px solid rgba(99,102,241,0.4)', color: '#6366F1' }}>
+              {n}
+              <button onClick={() => alternar(n)} style={{ color: 'inherit' }}><X size={10} /></button>
+            </span>
+          ))}
+        </div>
+      )}
+
+      <div className="flex items-center gap-2">
+        <input value={busca} onChange={e => setBusca(e.target.value)}
+          placeholder="Buscar por número, zona o texto del hallazgo…" className={inp} style={estilo} />
+        {faltantes.length > 1 && (
+          <button onClick={() => onCambio([...new Set([...escogidos, ...faltantes])])}
+            className="px-3 py-2 rounded-lg text-[11px] font-bold flex-shrink-0"
+            style={{ background: 'rgba(99,102,241,0.12)', border: '1px solid rgba(99,102,241,0.4)', color: '#6366F1' }}>
+            Agregar los {faltantes.length} que se ven
+          </button>
+        )}
+      </div>
+
+      <div className="mt-1.5 space-y-1 max-h-60 overflow-y-auto pr-1">
+        {candidatos.map(c => {
+          const puesto = escogidos.includes(c.numero)
+          return (
+            <button key={c.numero} onClick={() => alternar(c.numero)}
+              className="w-full text-left text-[11px] px-3 py-2 rounded-lg flex items-start gap-2"
+              style={{
+                background: puesto ? 'rgba(99,102,241,0.08)' : 'var(--bg)',
+                border: `1px solid ${puesto ? 'rgba(99,102,241,0.4)' : 'var(--border-subtle)'}`,
+              }}>
+              <span className="flex-shrink-0 mt-0.5 w-3.5 h-3.5 rounded flex items-center justify-center"
+                style={{ border: `1.5px solid ${puesto ? '#6366F1' : 'var(--border)'}`,
+                         background: puesto ? '#6366F1' : 'transparent', color: '#fff', fontSize: 9 }}>
+                {puesto ? '✓' : ''}
+              </span>
+              <span style={{ color: 'var(--text)' }}>
+                <strong>{c.numero}</strong>
+                {c.zona ? <span style={{ color: 'var(--text-faint)' }}> · {c.zona}</span> : null}
+                {' · '}{(c.descripcion ?? '').slice(0, 110)}
+              </span>
+            </button>
+          )
+        })}
+        {!candidatos.length && (
+          <p className="text-[11px] px-1" style={{ color: 'var(--text-faint)' }}>
+            No hay hallazgos sueltos que coincidan.
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export default function RadarPage() {
   const [asuntos, setAsuntos] = useState<Asunto[]>([])
   const [sueltos, setSueltos] = useState<Suelto[]>([])
@@ -375,16 +468,8 @@ function Detalle({ asunto, sueltos, onCerrar, onGuardado, onError }: {
   })
   const [registros, setRegistros] = useState<string[]>(asunto.registros.map(r => r.numero))
   const [guardando, setGuardando] = useState(false)
-  const [agregar, setAgregar] = useState('')
   const set = (k: string, v: string) => setF(p => ({ ...p, [k]: v }))
 
-  const candidatos = useMemo(() => {
-    const q = agregar.trim().toLowerCase()
-    if (!q) return []
-    return sueltos.filter(s =>
-      s.numero.toLowerCase().includes(q) || (s.descripcion ?? '').toLowerCase().includes(q)
-    ).slice(0, 8)
-  }, [agregar, sueltos])
 
   async function guardar() {
     setGuardando(true)
@@ -521,22 +606,8 @@ function Detalle({ asunto, sueltos, onCerrar, onGuardado, onError }: {
               </span>
             )}
           </div>
-          <input value={agregar} onChange={e => setAgregar(e.target.value)}
-            placeholder="Buscar un registro por número o texto para agregarlo…"
-            className={inp} style={estilo} />
-          {candidatos.length > 0 && (
-            <div className="mt-1.5 space-y-1">
-              {candidatos.map(c => (
-                <button key={c.numero}
-                  onClick={() => { setRegistros(p => [...new Set([...p, c.numero])]); setAgregar('') }}
-                  className="w-full text-left text-[11px] px-3 py-2 rounded-lg flex items-start gap-2"
-                  style={{ background: 'var(--bg)', border: '1px solid var(--border-subtle)' }}>
-                  <Link2 size={11} className="flex-shrink-0 mt-0.5" style={{ color: 'var(--primary)' }} />
-                  <span><strong>{c.numero}</strong> · {(c.descripcion ?? '').slice(0, 110)}</span>
-                </button>
-              ))}
-            </div>
-          )}
+          <EscogerRegistros sueltos={sueltos} escogidos={registros}
+            onCambio={setRegistros} conFichas={false} />
         </div>
 
         <div className="flex items-center gap-2 pt-1">
@@ -576,16 +647,9 @@ function Nuevo({ sueltos, onCerrar, onListo }: {
     responsable: '', decision_requerida: '', situacion: '', fecha_apertura: hoyCol(),
   })
   const [registros, setRegistros] = useState<string[]>([])
-  const [busca, setBusca] = useState('')
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const set = (k: string, v: string) => setF(p => ({ ...p, [k]: v }))
-
-  const candidatos = useMemo(() => {
-    const q = busca.trim().toLowerCase()
-    if (!q) return []
-    return sueltos.filter(s => s.numero.toLowerCase().includes(q) || (s.descripcion ?? '').toLowerCase().includes(q)).slice(0, 8)
-  }, [busca, sueltos])
 
   async function crear() {
     setGuardando(true); setError(null)
@@ -678,19 +742,7 @@ function Nuevo({ sueltos, onCerrar, onListo }: {
               </span>
             ))}
           </div>
-          <input value={busca} onChange={e => setBusca(e.target.value)}
-            placeholder="Buscar por número o texto del hallazgo…" className={inp} style={estilo} />
-          {candidatos.length > 0 && (
-            <div className="mt-1.5 space-y-1">
-              {candidatos.map(c => (
-                <button key={c.numero} onClick={() => { setRegistros(p => [...new Set([...p, c.numero])]); setBusca('') }}
-                  className="w-full text-left text-[11px] px-3 py-2 rounded-lg"
-                  style={{ background: 'var(--bg)', border: '1px solid var(--border-subtle)' }}>
-                  <strong>{c.numero}</strong> · {(c.descripcion ?? '').slice(0, 110)}
-                </button>
-              ))}
-            </div>
-          )}
+          <EscogerRegistros sueltos={sueltos} escogidos={registros} onCambio={setRegistros} />
         </div>
 
         {error && <p className="text-xs" style={{ color: '#EF4444' }}>{error}</p>}

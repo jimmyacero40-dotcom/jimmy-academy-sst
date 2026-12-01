@@ -140,6 +140,24 @@ export default function MatrizPage() {
    * de analizarlo.
    */
   async function pasarALaMatriz(r: ReportePendiente) {
+    /*
+     * Si se parece a uno abierto, se pregunta antes.
+     *
+     * Pasó esto: la mesa de cosecha entró como hallazgo nuevo existiendo ya
+     * uno abierto por lo mismo, porque el botón azul estaba ahí y el aviso
+     * no obliga a mirarlo. Ahora hay que decir que sí a sabiendas.
+     */
+    const parecido = (r.parecidos ?? [])[0]
+    if (parecido && !window.confirm(
+      `${parecido.numero} ya está abierto y se parece un ${Math.round(parecido.puntaje)}%:
+
+`
+      + `${(parecido.descripcion ?? '').slice(0, 200)}
+
+`
+      + '¿Crear un hallazgo nuevo de todas formas? '
+      + `Si es lo mismo, mejor cancele y use «Adjuntar a ${parecido.numero}».`)) return
+
     setPasando(r.id); setError(null)
     try {
       const resp = await fetch('/api/radar/registros', {
@@ -162,8 +180,12 @@ export default function MatrizPage() {
       })
       const d = await resp.json()
       if (!resp.ok) throw new Error(d.error || 'No se pudo pasar')
-      setAviso(`${r.codigo ?? 'El reporte'} entró a la matriz como ${d.numero}. Complete prioridad, responsable y fecha compromiso.`)
+      setAviso(`${r.codigo ?? 'El reporte'} entró a la matriz como ${d.numero}.`)
       await cargar()
+      // Se abre de una vez: lo que entra sin prioridad, responsable ni fecha
+      // compromiso no se puede gestionar, y volver a buscarlo en la tabla de
+      // 180 filas es trabajo que nadie hace.
+      if (d?.numero) { setCreando(false); setAbierto(d) }
     } catch (e: any) { setError(e.message) }
     setPasando(null)
   }
@@ -389,7 +411,7 @@ export default function MatrizPage() {
                     <div className="mt-2 p-2 rounded-lg"
                       style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.3)' }}>
                       <p className="text-[10px] font-black flex items-center gap-1" style={{ color: '#F59E0B' }}>
-                        <AlertTriangle size={10} /> Se parece a algo que ya está abierto
+                        <AlertTriangle size={10} /> Revise si no es algo que ya está abierto
                       </p>
                       <div className="space-y-1.5 mt-1.5">
                         {(r.parecidos ?? []).map(pa => (

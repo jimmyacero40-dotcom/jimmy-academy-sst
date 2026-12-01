@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
-import { mesDe, parecido, type Registro } from '@/lib/matriz'
+import { mesDe, parecido, pesosDe, type Registro } from '@/lib/matriz'
 import { estadoReporteDesdeHallazgo } from '@/lib/seguimiento-reporte'
 
 export const dynamic = 'force-dynamic'
@@ -126,13 +126,19 @@ export async function GET() {
   }
   const codigoDe = new Map((reportes ?? []).map((r: any) => [r.id, r.codigo]))
 
+  // Qué palabras valen, según lo raras que sean en esta matriz.
+  const pesos = pesosDe((data ?? []) as Registro[])
+
   return NextResponse.json({
     reportesPendientes: (reportes ?? [])
       .filter((r: any) => !yaPasados.has(r.id))
       .map((r: any) => {
         const comoRegistro = {
           descripcion: r.descripcion, propuesta: r.sugerencia_mejora,
-          tarea: Array.isArray(r.tipos) ? r.tipos.join(' ') : null,
+          // El lugar entra al texto que se compara, no solo como zona: el
+          // trabajador escribe ahí la mitad de lo que pasa —«falta de puentes
+          // frente a los bloques»— y perderlo es perder la pista.
+          tarea: [Array.isArray(r.tipos) ? r.tipos.join(' ') : '', r.lugar ?? ''].join(' ').trim() || null,
           zona: (r.lugar || r.area || '')?.toUpperCase() || null,
           origen: 'REPORTE DE CONDICIÓN INSEGURA', responsable: null,
         } as Registro
@@ -141,8 +147,11 @@ export async function GET() {
         // reportando lo mismo con días de diferencia no son dos hallazgos.
         const parecidos = (data ?? [])
           .filter((x: any) => x.estado !== 'CERRADA')
-          .map((x: any) => ({ registro: x, puntaje: Math.round(parecido(comoRegistro, x as Registro) * 100) }))
-          .filter((x: any) => x.puntaje >= 35)
+          .map((x: any) => ({ registro: x, puntaje: Math.round(parecido(comoRegistro, x as Registro, pesos) * 100) }))
+          // Un reporte de celular trae tres o cuatro palabras: exigirle un
+          // parecido alto es no avisar nunca. Se muestra desde 12 y se dice
+          // que es para revisar, no que sea lo mismo.
+          .filter((x: any) => x.puntaje >= 12)
           .sort((a: any, b: any) => b.puntaje - a.puntaje)
           .slice(0, 3)
           .map((x: any) => ({

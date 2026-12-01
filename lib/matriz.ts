@@ -163,6 +163,28 @@ const VACIAS = new Set([
   'the', 'a', 'e', 'segun', 'sobre', 'como', 'hay', 'esta', 'este', 'esto',
 ])
 
+/**
+ * Una palabra, llevada a una forma en la que dos maneras de escribirla caen en
+ * la misma.
+ *
+ * El trabajador escribe en el celular, de afán y como suena: «sanja» por
+ * «zanja», «lecionarse» por «lesionarse», «puentes» donde la matriz dice
+ * «puente». Si se comparan letra por letra, dos reportes del mismo hueco no
+ * se parecen en nada. Se igualan las confusiones de siempre del español
+ * hablado —s/z/c, b/v, y/ll, la hache que no suena— y se recorta el plural.
+ */
+function raiz(p: string): string {
+  let r = p
+    .replace(/h/g, '')
+    .replace(/[zc]/g, 's')
+    .replace(/v/g, 'b')
+    .replace(/ll/g, 'y')
+    .replace(/qu/g, 'k')
+  // El plural y los sufijos que no cambian de qué se habla.
+  r = r.replace(/(es|s)$/, '')
+  return r
+}
+
 function palabras(t: string | null): Set<string> {
   if (!t) return new Set()
   return new Set(
@@ -171,26 +193,73 @@ function palabras(t: string | null): Set<string> {
       .replace(/[^a-z0-9ñ ]/g, ' ')
       .split(/\s+/)
       .filter(p => p.length > 3 && !VACIAS.has(p))
+      .map(raiz)
+      .filter(p => p.length > 2)
   )
 }
 
+/**
+ * Cuánto vale cada palabra, según lo rara que sea en la matriz.
+ *
+ * Que dos hallazgos digan «trabajo», «área» o «personal» no dice nada: lo dice
+ * media matriz. Que los dos digan «zanja» o «gasolina» sí. Sin esto, un
+ * reporte corto de tres palabras saca el mismo puntaje contra cualquiera y el
+ * aviso de parecidos se vuelve ruido que nadie mira.
+ */
+export function pesosDe(registros: Registro[]): Map<string, number> {
+  const enCuantos = new Map<string, number>()
+  for (const r of registros) {
+    palabras(`${r.descripcion ?? ''} ${r.propuesta ?? ''} ${r.tarea ?? ''}`)
+      .forEach(p => enCuantos.set(p, (enCuantos.get(p) ?? 0) + 1))
+  }
+  const total = Math.max(1, registros.length)
+  const pesos = new Map<string, number>()
+  enCuantos.forEach((n, p) => pesos.set(p, Math.log(total / n) / Math.log(total)))
+  return pesos
+}
+
 /** Qué tan parecidos son dos registros, de 0 a 1. */
-export function parecido(a: Registro, b: Registro): number {
+export function parecido(a: Registro, b: Registro, pesos?: Map<string, number>): number {
   const pa = palabras(`${a.descripcion ?? ''} ${a.propuesta ?? ''} ${a.tarea ?? ''}`)
   const pb = palabras(`${b.descripcion ?? ''} ${b.propuesta ?? ''} ${b.tarea ?? ''}`)
   if (!pa.size || !pb.size) return 0
 
-  let comunes = 0
-  pa.forEach(p => { if (pb.has(p)) comunes++ })
-  const texto = comunes / Math.min(pa.size, pb.size)
+  // Con pesos, una palabra rara compartida vale más que cinco comunes.
+  const valor = (p: string) => pesos ? (pesos.get(p) ?? 1) : 1
+  let comunes = 0, pesoA = 0, pesoB = 0
+  pa.forEach(p => { pesoA += valor(p); if (pb.has(p)) comunes += valor(p) })
+  pb.forEach(p => { pesoB += valor(p) })
+  // Se divide por el más corto de los dos.
+  //
+  // Si se dividiera siempre por el reporte, escribir más lo haría parecerse
+  // menos: el trabajador que además propone una solución salía castigado por
+  // dar más contexto, justo al revés de lo que uno quiere.
+  const menor = Math.min(pesoA, pesoB)
+  const texto = menor ? comunes / menor : 0
 
-  // La zona y el origen pesan: dos hallazgos del mismo sitio y de la misma
-  // inspección casi siempre son el mismo asunto.
+  /*
+   * El sitio pesa, y no solo cuando está escrito igual.
+   *
+   * La matriz dice «BLOQUES 1 AL 7» y el trabajador escribe «frente a los
+   * bloques»: es el mismo sitio y antes no se parecía en nada porque se
+   * comparaba la cadena completa. Se comparan las palabras del lugar, y
+   * escribirlo idéntico sigue valiendo más.
+   */
+  const za = palabras(a.zona), zb = palabras(b.zona)
+  let zonaComun = 0, zonaMenor = 0
+  if (za.size && zb.size) {
+    let pza = 0, pzb = 0
+    za.forEach(p => { pza += valor(p); if (zb.has(p)) zonaComun += valor(p) })
+    zb.forEach(p => { pzb += valor(p) })
+    zonaMenor = Math.min(pza, pzb)
+  }
+  const zonaTexto = zonaMenor ? (zonaComun / zonaMenor) * 0.15 : 0
+
   const mismaZona = a.zona && b.zona && a.zona === b.zona ? 0.2 : 0
   const mismoOrigen = a.origen && b.origen && a.origen === b.origen ? 0.1 : 0
   const mismoResp = a.responsable && b.responsable && a.responsable === b.responsable ? 0.05 : 0
 
-  return Math.min(1, texto * 0.75 + mismaZona + mismoOrigen + mismoResp)
+  return Math.min(1, texto * 0.75 + zonaTexto + mismaZona + mismoOrigen + mismoResp)
 }
 
 export interface GrupoSugerido {
@@ -211,6 +280,7 @@ export interface GrupoSugerido {
  * persona confirme o corrija en vez de empezar de cero.
  */
 export function sugerirGrupos(registros: Registro[], umbral = 0.38): GrupoSugerido[] {
+  const pesos = pesosDe(registros)
   const abiertos = registros.filter(r => r.estado !== 'CERRADA' && !r.asunto)
   const sinUsar = new Set(abiertos.map(r => r.numero))
   const grupos: GrupoSugerido[] = []
@@ -224,7 +294,7 @@ export function sugerirGrupos(registros: Registro[], umbral = 0.38): GrupoSugeri
     const juntos = [semilla]
     for (const otro of abiertos) {
       if (!sinUsar.has(otro.numero)) continue
-      if (parecido(semilla, otro) >= umbral) {
+      if (parecido(semilla, otro, pesos) >= umbral) {
         juntos.push(otro)
         sinUsar.delete(otro.numero)
       }
@@ -254,7 +324,7 @@ export function sugerirGrupos(registros: Registro[], umbral = 0.38): GrupoSugeri
       numeros: juntos.map(r => r.numero),
       prioridad: mayor,
       fuerza: Math.round(
-        (juntos.slice(1).reduce((s, r) => s + parecido(juntos[0], r), 0) / (juntos.length - 1)) * 100),
+        (juntos.slice(1).reduce((s, r) => s + parecido(juntos[0], r, pesos), 0) / (juntos.length - 1)) * 100),
     })
   }
 

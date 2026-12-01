@@ -15,6 +15,7 @@ export interface RegistroMatriz {
   mes: string | null
   fecha: string | null      // del hallazgo
   zona: string | null
+  tarea: string | null
   descripcion: string | null
   origen: string | null
   tipo_accion: string | null
@@ -44,11 +45,20 @@ export interface RegistroMatriz {
 const COLUMNAS: { desde: number; hasta: number; campo: keyof RegistroMatriz }[] = [
   { desde: 640,  hasta: 760,  campo: 'mes' },
   { desde: 760,  hasta: 880,  campo: 'fecha' },
-  { desde: 880,  hasta: 1080, campo: 'zona' },
-  // La tarea y la descripción van juntas: el texto de la descripción va
-  // centrado y se desborda sobre la columna de la tarea, así que separarlas
-  // parte las frases por la mitad.
-  { desde: 1080, hasta: 1440, campo: 'descripcion' },
+  { desde: 880,  hasta: 1035, campo: 'zona' },
+  /*
+   * La tarea y la descripción se separan en 1228.
+   *
+   * Antes iban juntas y la descripción quedaba con un pedazo de la tarea
+   * pegado al principio —«personal Los vestieres…», «Seguridad Locativa
+   * Accesos bloqueados…»—, porque la tarea va centrada y su última línea,
+   * cuando es una sola palabra, cae dentro del rango de la descripción.
+   * Midiendo dónde caen de verdad las palabras en las ocho páginas, el corte
+   * limpio está en 1228: antes de ahí casi no hay nada, después arranca la
+   * descripción, que va alineada a la izquierda.
+   */
+  { desde: 1035, hasta: 1228, campo: 'tarea' },
+  { desde: 1228, hasta: 1440, campo: 'descripcion' },
   { desde: 1440, hasta: 1660, campo: 'origen' },
   { desde: 1660, hasta: 1800, campo: 'tipo_accion' },
   { desde: 1800, hasta: 2120, campo: 'propuesta' },
