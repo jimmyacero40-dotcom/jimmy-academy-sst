@@ -185,9 +185,9 @@ export default function RadarPage() {
           <RadarIcon size={30} className="mx-auto mb-3" style={{ color: 'var(--text-faint)' }} />
           <p className="font-bold" style={{ color: 'var(--text)' }}>Todavía no hay asuntos</p>
           <p className="text-xs mt-1 max-w-lg mx-auto" style={{ color: 'var(--text-dim)' }}>
-            Suba la Matriz de Mejoras en PDF —se leen los registros y se descarta el archivo, las fotos
-            ni se miran— y después agrupe los hallazgos en asuntos: lo que es el mismo tema va junto,
-            porque gerencia decide sobre el tema y no sobre un registro suelto.
+            Los asuntos se arman desde la <strong>Matriz de Mejoras</strong>: allí se agrupan los
+            hallazgos que son el mismo tema. Aquí llega ya agrupado, que es como lo mira gerencia:
+            nadie decide sobre un hallazgo suelto, decide sobre el tema.
           </p>
         </div>
       )}
@@ -339,27 +339,6 @@ export default function RadarPage() {
             )}
           </div>
         </div>
-      )}
-
-      {/* ── Lo que no pertenece a ningún asunto todavía ── */}
-      {sueltos.length > 0 && (
-        <Bloque titulo={`${sueltos.length} registros de la matriz sin asunto`}
-          pregunta="Hallazgos abiertos que no están agrupados: no aparecen en el informe a gerencia">
-          <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
-            {sueltos.slice(0, 60).map(s => (
-              <div key={s.numero} className="flex items-start gap-2 text-xs px-3 py-2 rounded-lg"
-                style={{ background: 'var(--bg)', border: '1px solid var(--border-subtle)' }}>
-                <span className="font-black tabular-nums flex-shrink-0" style={{ color: 'var(--text-faint)' }}>{s.numero}</span>
-                <span className="min-w-0 flex-1" style={{ color: 'var(--text)' }}>
-                  {(s.descripcion ?? '').slice(0, 130)}
-                  <span style={{ color: 'var(--text-faint)' }}>
-                    {s.zona ? ` · ${s.zona}` : ''}{s.responsable ? ` · ${s.responsable}` : ''}
-                  </span>
-                </span>
-              </div>
-            ))}
-          </div>
-        </Bloque>
       )}
 
       {abierto && (

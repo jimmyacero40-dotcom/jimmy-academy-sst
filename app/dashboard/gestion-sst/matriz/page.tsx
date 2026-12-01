@@ -17,6 +17,7 @@ import Link from 'next/link'
 import {
   Table2, Loader2, AlertTriangle, Plus, X, Search, FileDown, Upload,
   Layers, Sparkles, Trash2, Check, ChevronRight, Radar as RadarIcon,
+  Inbox, ArrowRightLeft,
 } from 'lucide-react'
 import {
   COLUMNAS, OPCIONES, MESES, TRAMOS, hoyCol, mesDe,
@@ -26,6 +27,12 @@ import {
 import { exportarMatrizExcel } from './export-excel'
 
 interface AsuntoBreve { id: string; codigo: string | null; titulo: string }
+
+interface ReportePendiente {
+  id: string; codigo: string | null; fecha: string | null
+  lugar: string | null; area: string | null; tipos: string[]
+  descripcion: string | null; sugerencia: string | null; estado: string
+}
 
 const inp = 'w-full px-3 py-2 rounded-lg text-sm outline-none'
 const estilo = { background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text)' }
@@ -39,6 +46,8 @@ const corto = (iso?: string | null) => {
 export default function MatrizPage() {
   const [registros, setRegistros] = useState<Registro[]>([])
   const [asuntos, setAsuntos] = useState<AsuntoBreve[]>([])
+  const [pendientes, setPendientes] = useState<ReportePendiente[]>([])
+  const [pasando, setPasando] = useState<string | null>(null)
   const [siguiente, setSiguiente] = useState('R-01')
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -64,6 +73,7 @@ export default function MatrizPage() {
       if (!r.ok) throw new Error(d.error || 'No se pudo cargar')
       setRegistros(d.registros ?? [])
       setAsuntos(d.asuntos ?? [])
+      setPendientes(d.reportesPendientes ?? [])
       setSiguiente(d.siguiente ?? 'R-01')
       setError(null)
     } catch (e: any) { setError(e.message) }
@@ -112,6 +122,43 @@ export default function MatrizPage() {
       await cargar()
     } catch (e: any) { setError(e.message) }
     setSubiendo(false)
+  }
+
+  /**
+   * Pasar un reporte de RePortal a la matriz.
+   *
+   * Se le da el siguiente número libre y se trae lo que escribió el
+   * trabajador: el sitio, qué pasó y qué propuso. Lo demás —prioridad,
+   * responsable, fecha compromiso— lo pone quien lo recibe, que es el trabajo
+   * de analizarlo.
+   */
+  async function pasarALaMatriz(r: ReportePendiente) {
+    setPasando(r.id); setError(null)
+    try {
+      const resp = await fetch('/api/radar/registros', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          numero: siguiente,
+          reporte_id: r.id,
+          fecha: r.fecha,
+          mes: mesDe(r.fecha),
+          zona: (r.lugar || r.area || '').toUpperCase() || null,
+          tarea: (r.tipos || []).join(', ').toUpperCase() || null,
+          descripcion: r.descripcion,
+          origen: 'REPORTE DE CONDICIÓN INSEGURA',
+          tipo_accion: 'CORRECTIVA',
+          propuesta: r.sugerencia,
+          foto_antes: `Reporte ${r.codigo ?? ''} en RePortal`.trim(),
+          estado: 'ABIERTA',
+          fecha_solicitud: r.fecha,
+        }),
+      })
+      const d = await resp.json()
+      if (!resp.ok) throw new Error(d.error || 'No se pudo pasar')
+      setAviso(`${r.codigo ?? 'El reporte'} entró a la matriz como ${d.numero}. Complete prioridad, responsable y fecha compromiso.`)
+      await cargar()
+    } catch (e: any) { setError(e.message) }
+    setPasando(null)
   }
 
   async function agrupar(asuntoId: string | null, numeros: string[]) {
@@ -269,6 +316,53 @@ export default function MatrizPage() {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* ── Lo que llega de RePortal ── */}
+      {pendientes.length > 0 && (
+        <div className="terra-card p-5 space-y-3">
+          <div>
+            <h2 className="text-sm font-black flex items-center gap-2" style={{ color: 'var(--text)' }}>
+              <Inbox size={15} style={{ color: '#F59E0B' }} />
+              {pendientes.length} {pendientes.length === 1 ? 'reporte de RePortal sin pasar' : 'reportes de RePortal sin pasar'} a la matriz
+            </h2>
+            <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-dim)' }}>
+              Lo que reportó la gente y todavía no es un hallazgo. Al pasarlo se le da el siguiente
+              número libre y se trae lo que escribió el trabajador; usted completa prioridad,
+              responsable y fecha compromiso.
+            </p>
+          </div>
+          <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+            {pendientes.map(r => (
+              <div key={r.id} className="flex items-start gap-3 p-3 rounded-xl"
+                style={{ background: 'var(--bg)', border: '1px solid var(--border-subtle)' }}>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[11px] font-black" style={{ color: 'var(--text-faint)' }}>
+                      {r.codigo ?? 'Sin código'}
+                    </span>
+                    {(r.tipos ?? []).map(t => (
+                      <span key={t} className="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                        style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+                        {t}
+                      </span>
+                    ))}
+                  </div>
+                  <p className="text-xs mt-1" style={{ color: 'var(--text)' }}>{r.descripcion ?? 'Sin descripción'}</p>
+                  <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-faint)' }}>
+                    {corto(r.fecha)}{r.lugar ? ` · ${r.lugar}` : ''}{r.area ? ` · ${r.area}` : ''}
+                  </p>
+                </div>
+                <button onClick={() => pasarALaMatriz(r)} disabled={pasando === r.id}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold flex-shrink-0 disabled:opacity-60"
+                  style={{ background: '#0EA5E9', color: '#fff' }}>
+                  {pasando === r.id ? <Loader2 size={12} className="animate-spin" /> : <ArrowRightLeft size={12} />}
+                  Pasar a la matriz
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

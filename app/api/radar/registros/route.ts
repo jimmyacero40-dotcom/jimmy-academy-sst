@@ -25,7 +25,7 @@ const CAMPOS = `id, numero, mes, fecha, zona, tarea, descripcion, origen, tipo_a
   propuesta, foto_antes, prioridad, fecha_solicitud, responsable, fecha_compromiso,
   fecha_ejecucion, foto_despues, evidencia_cierre, estado, observaciones,
   resultado_verificacion, accion_eficaz, nota_interna, movido_at,
-  editado_en_plataforma, origen_dato, created_at`
+  editado_en_plataforma, origen_dato, reporte_id, created_at`
 
 /** Lo que se puede escribir desde la plataforma. */
 const EDITABLES = [
@@ -71,7 +71,25 @@ export async function GET() {
   const numeros = (data ?? []).map((r: any) => Number(String(r.numero).replace(/\D/g, ''))).filter(Number.isFinite)
   const siguiente = `R-${String((numeros.length ? Math.max(...numeros) : 0) + 1).padStart(2, '0')}`
 
+  // Lo que reportó la gente en RePortal y todavía no es un hallazgo de la
+  // matriz. Es trabajo pendiente: alguien avisó de algo y no ha entrado al
+  // sistema de mejoras.
+  const yaPasados = new Set((data ?? []).map((r: any) => r.reporte_id).filter(Boolean))
+  let qrep = supabase.from('hse_reports')
+    .select('id, codigo, fecha_reporte, lugar, area, tipos, descripcion, acciones_inmediatas, sugerencia_mejora, estado, responsable_nombre, created_at')
+    .neq('estado', 'borrador')
+    .order('created_at', { ascending: false })
+  if (companyId) qrep = qrep.eq('company_id', companyId)
+  const { data: reportes } = await qrep
+
   return NextResponse.json({
+    reportesPendientes: (reportes ?? [])
+      .filter((r: any) => !yaPasados.has(r.id))
+      .map((r: any) => ({
+        id: r.id, codigo: r.codigo, fecha: r.fecha_reporte ?? String(r.created_at ?? '').slice(0, 10),
+        lugar: r.lugar, area: r.area, tipos: r.tipos ?? [], descripcion: r.descripcion,
+        sugerencia: r.sugerencia_mejora, estado: r.estado,
+      })),
     registros: (data ?? [])
       .map((r: any) => ({ ...r, asunto: delNumero.get(r.numero) ?? null }))
       .sort((a: any, b: any) =>
@@ -96,6 +114,7 @@ export async function POST(req: NextRequest) {
 
   const fila: Record<string, any> = { company_id: companyId, numero, origen_dato: 'plataforma' }
   for (const campo of EDITABLES) fila[campo] = limpiar(campo, b[campo])
+  if (b.reporte_id) fila.reporte_id = String(b.reporte_id)
   fila.mes = fila.mes || mesDe(fila.fecha)
   fila.estado = fila.estado || 'ABIERTA'
   // Nació aquí, así que todo lo suyo es de aquí.
