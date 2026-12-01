@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
+import { seguimientoDe } from '@/lib/seguimiento-reporte'
 import { getCurrentUser, getActiveCompanyId, requierePermiso } from '@/lib/get-company'
 import { puedeEnviarse, faltantes } from '@/lib/reportes-hse'
 
@@ -51,11 +52,37 @@ export async function GET(req: NextRequest) {
     .select('*').eq('user_id', user.id).order('created_at', { ascending: false })
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
+  /**
+   * En qué va cada uno, según el hallazgo de la matriz.
+   *
+   * Es lo que hace que reportar no se sienta como echar un papel por debajo de
+   * una puerta: quien reportó ve que se recibió, a quién se le asignó, para
+   * cuándo quedó y qué se hizo al final. Sale de la matriz, que es donde se
+   * gestiona, para que no haya dos versiones de lo mismo.
+   */
+  const ids = (data ?? []).map((r: any) => r.id)
+  const { data: enlaces } = ids.length
+    ? await supabase.from('registro_reportes').select('reporte_id, numero').in('reporte_id', ids)
+    : { data: [] as any[] }
+  const numeros = [...new Set((enlaces ?? []).map((e: any) => e.numero))]
+  const { data: hallazgos } = numeros.length
+    ? await supabase.from('matriz_registros')
+        .select('numero, estado, responsable, fecha_compromiso, fecha_ejecucion, evidencia_cierre, propuesta')
+        .in('numero', numeros)
+    : { data: [] as any[] }
+  const porNumero = new Map((hallazgos ?? []).map((h: any) => [h.numero, h]))
+  const numeroDe = new Map((enlaces ?? []).map((e: any) => [e.reporte_id, e.numero]))
+
+  const conSeguimiento = (data ?? []).map((r: any) => ({
+    ...r,
+    seguimiento: seguimientoDe(r.estado, porNumero.get(numeroDe.get(r.id) ?? '') ?? null),
+  }))
+
   const { data: perfil } = await supabase.from('worker_profiles')
     .select('centro_trabajo, cargo_confirmado, area_confirmada').eq('user_id', user.id).maybeSingle()
 
   return NextResponse.json({
-    reportes: data ?? [],
+    reportes: conSeguimiento,
     // Lo que AgroSafe ya sabe del trabajador: no se le vuelve a preguntar.
     trabajador: {
       nombre: user.name,

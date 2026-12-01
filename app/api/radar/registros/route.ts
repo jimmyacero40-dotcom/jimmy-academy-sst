@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
-import { mesDe } from '@/lib/matriz'
+import { mesDe, parecido, type Registro } from '@/lib/matriz'
+import { estadoReporteDesdeHallazgo } from '@/lib/seguimiento-reporte'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,7 +26,7 @@ const CAMPOS = `id, numero, mes, fecha, zona, tarea, descripcion, origen, tipo_a
   propuesta, foto_antes, prioridad, fecha_solicitud, responsable, fecha_compromiso,
   fecha_ejecucion, foto_despues, evidencia_cierre, estado, observaciones,
   resultado_verificacion, accion_eficaz, nota_interna, movido_at,
-  editado_en_plataforma, origen_dato, reporte_id, created_at`
+  editado_en_plataforma, origen_dato, reporte_id, responsable_id, created_at`
 
 /** Lo que se puede escribir desde la plataforma. */
 const EDITABLES = [
@@ -33,14 +34,48 @@ const EDITABLES = [
   'propuesta', 'foto_antes', 'prioridad', 'fecha_solicitud', 'responsable',
   'fecha_compromiso', 'fecha_ejecucion', 'foto_despues', 'evidencia_cierre',
   'estado', 'observaciones', 'resultado_verificacion', 'accion_eficaz', 'nota_interna',
+  // La cuenta a la que se le asigna, cuando el responsable no es solo un área
+  // escrita: es lo que hace que le salga en «Mis acciones».
+  'responsable_id',
 ] as const
 
 const FECHAS = new Set(['fecha', 'fecha_solicitud', 'fecha_compromiso', 'fecha_ejecucion'])
 
 const limpiar = (campo: string, v: any): any => {
   if (v === null || v === undefined || v === '') return null
+  if (campo === 'responsable_id') return String(v)
   if (FECHAS.has(campo)) return String(v).slice(0, 10)
   return String(v).trim().slice(0, 4000) || null
+}
+
+/**
+ * Lo que ve el trabajador sigue a lo que pasa en la matriz.
+ *
+ * Él reportó y quiere saber en qué va. Como la gestión ocurre en el hallazgo,
+ * el estado del reporte se deriva de ahí en vez de escribirse aparte: así no
+ * hay forma de que digan cosas distintas.
+ */
+async function avisarAlReporte(numeros: string[], companyId: string | null) {
+  if (!numeros.length) return
+  const { data: enlaces } = await supabase
+    .from('registro_reportes').select('reporte_id, numero').in('numero', numeros)
+  if (!enlaces?.length) return
+
+  let q = supabase.from('matriz_registros').select('numero, estado, responsable').in('numero', numeros)
+  if (companyId) q = q.eq('company_id', companyId)
+  const { data: hallazgos } = await q
+  const porNumero = new Map((hallazgos ?? []).map((h: any) => [h.numero, h]))
+
+  for (const e of enlaces) {
+    const h = porNumero.get(e.numero)
+    if (!h) continue
+    await supabase.from('hse_reports').update({
+      estado: estadoReporteDesdeHallazgo(h.estado, !!h.responsable),
+      matriz_numero: e.numero,
+      responsable_nombre: h.responsable ?? null,
+      updated_at: new Date().toISOString(),
+    }).eq('id', e.reporte_id)
+  }
 }
 
 export async function GET() {
@@ -74,7 +109,9 @@ export async function GET() {
   // Lo que reportó la gente en RePortal y todavía no es un hallazgo de la
   // matriz. Es trabajo pendiente: alguien avisó de algo y no ha entrado al
   // sistema de mejoras.
-  const yaPasados = new Set((data ?? []).map((r: any) => r.reporte_id).filter(Boolean))
+  const { data: enlazados } = await supabase.from('registro_reportes').select('reporte_id, numero')
+  const yaPasados = new Set((enlazados ?? []).map((e: any) => e.reporte_id))
+  const numeroDelReporte = new Map((enlazados ?? []).map((e: any) => [e.reporte_id, e.numero]))
   let qrep = supabase.from('hse_reports')
     .select('id, codigo, fecha_reporte, lugar, area, tipos, descripcion, acciones_inmediatas, sugerencia_mejora, estado, responsable_nombre, created_at')
     .neq('estado', 'borrador')
@@ -82,16 +119,50 @@ export async function GET() {
   if (companyId) qrep = qrep.eq('company_id', companyId)
   const { data: reportes } = await qrep
 
+  const reportesDe = new Map<string, string[]>()
+  for (const e of enlazados ?? []) {
+    if (!reportesDe.has(e.numero)) reportesDe.set(e.numero, [])
+    reportesDe.get(e.numero)!.push(e.reporte_id)
+  }
+  const codigoDe = new Map((reportes ?? []).map((r: any) => [r.id, r.codigo]))
+
   return NextResponse.json({
     reportesPendientes: (reportes ?? [])
       .filter((r: any) => !yaPasados.has(r.id))
-      .map((r: any) => ({
-        id: r.id, codigo: r.codigo, fecha: r.fecha_reporte ?? String(r.created_at ?? '').slice(0, 10),
-        lugar: r.lugar, area: r.area, tipos: r.tipos ?? [], descripcion: r.descripcion,
-        sugerencia: r.sugerencia_mejora, estado: r.estado,
-      })),
+      .map((r: any) => {
+        const comoRegistro = {
+          descripcion: r.descripcion, propuesta: r.sugerencia_mejora,
+          tarea: Array.isArray(r.tipos) ? r.tipos.join(' ') : null,
+          zona: (r.lugar || r.area || '')?.toUpperCase() || null,
+          origen: 'REPORTE DE CONDICIÓN INSEGURA', responsable: null,
+        } as Registro
+
+        // A qué se parece de lo que ya está abierto. Dos trabajadores
+        // reportando lo mismo con días de diferencia no son dos hallazgos.
+        const parecidos = (data ?? [])
+          .filter((x: any) => x.estado !== 'CERRADA')
+          .map((x: any) => ({ registro: x, puntaje: Math.round(parecido(comoRegistro, x as Registro) * 100) }))
+          .filter((x: any) => x.puntaje >= 35)
+          .sort((a: any, b: any) => b.puntaje - a.puntaje)
+          .slice(0, 3)
+          .map((x: any) => ({
+            numero: x.registro.numero, puntaje: x.puntaje,
+            descripcion: x.registro.descripcion, zona: x.registro.zona,
+            estado: x.registro.estado, responsable: x.registro.responsable,
+          }))
+
+        return {
+          id: r.id, codigo: r.codigo, fecha: r.fecha_reporte ?? String(r.created_at ?? '').slice(0, 10),
+          lugar: r.lugar, area: r.area, tipos: r.tipos ?? [], descripcion: r.descripcion,
+          sugerencia: r.sugerencia_mejora, estado: r.estado, parecidos,
+        }
+      }),
     registros: (data ?? [])
-      .map((r: any) => ({ ...r, asunto: delNumero.get(r.numero) ?? null }))
+      .map((r: any) => ({
+        ...r,
+        asunto: delNumero.get(r.numero) ?? null,
+        reportes: (reportesDe.get(r.numero) ?? []).map(id => ({ id, codigo: codigoDe.get(id) ?? null })),
+      }))
       .sort((a: any, b: any) =>
         Number(String(b.numero).replace(/\D/g, '')) - Number(String(a.numero).replace(/\D/g, ''))),
     asuntos: asuntos ?? [],
@@ -126,6 +197,13 @@ export async function POST(req: NextRequest) {
   fila.movido_at = new Date().toISOString()
 
   const { data, error } = await supabase.from('matriz_registros').insert(fila).select(CAMPOS).single()
+  if (!error && b.reporte_id) {
+    await supabase.from('registro_reportes').upsert({
+      reporte_id: String(b.reporte_id), company_id: companyId, numero,
+      adjuntado_por_nombre: user.name ?? null,
+    })
+    await avisarAlReporte([numero], companyId)
+  }
   if (error) {
     const repetido = /duplicate key/i.test(error.message)
     return NextResponse.json({
@@ -142,6 +220,45 @@ export async function PATCH(req: NextRequest) {
   const companyId = await getActiveCompanyId()
 
   const b = await req.json().catch(() => ({}))
+
+  /**
+   * Adjuntar un reporte a un hallazgo que ya existe.
+   *
+   * Dos trabajadores reportan lo mismo con días de diferencia: eso no son dos
+   * hallazgos. El segundo se adjunta al que está abierto y queda la constancia
+   * de que alguien más lo reportó, con su fecha.
+   */
+  if (b.adjuntar_reporte && b.numero) {
+    const numero = String(b.numero).toUpperCase()
+    const { data: rep } = await supabase.from('hse_reports')
+      .select('id, codigo, fecha_reporte, descripcion, created_at')
+      .eq('id', b.adjuntar_reporte).maybeSingle()
+    if (!rep) return NextResponse.json({ error: 'Ese reporte no existe' }, { status: 404 })
+
+    const { error: eEnlace } = await supabase.from('registro_reportes').upsert({
+      reporte_id: rep.id, company_id: companyId, numero,
+      adjuntado_por_nombre: user.name ?? null,
+    })
+    if (eEnlace) return NextResponse.json({ error: eEnlace.message }, { status: 500 })
+
+    // Se deja escrito en el hallazgo: vuelve a pasar, y eso es información.
+    let qh = supabase.from('matriz_registros').select('observaciones').eq('numero', numero)
+    if (companyId) qh = qh.eq('company_id', companyId)
+    const { data: h } = await qh.maybeSingle()
+    const fecha = String(rep.fecha_reporte ?? rep.created_at ?? '').slice(0, 10)
+    const linea = `Reporte ${rep.codigo ?? ''} del ${fecha}: ${rep.descripcion ?? ''}`.replace(/\s+/g, ' ').trim()
+    let qu = supabase.from('matriz_registros').update({
+      observaciones: [h?.observaciones, linea].filter(Boolean).join('\n'),
+      movido_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    }).eq('numero', numero)
+    if (companyId) qu = qu.eq('company_id', companyId)
+    await qu
+
+    await avisarAlReporte([numero], companyId)
+    return NextResponse.json({ ok: true, numero })
+  }
+
   const numeros: string[] = Array.isArray(b.numeros)
     ? b.numeros.map((n: any) => String(n).toUpperCase())
     : b.numero ? [String(b.numero).toUpperCase()] : []
@@ -186,6 +303,8 @@ export async function PATCH(req: NextRequest) {
       if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     }
   }
+
+  await avisarAlReporte(numeros, companyId)
 
   let q = supabase.from('matriz_registros').select(CAMPOS).in('numero', numeros)
   if (companyId) q = q.eq('company_id', companyId)

@@ -2,27 +2,23 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser } from '@/lib/get-company'
 import { tienePermiso } from '@/lib/permisos'
+import { estadoReporteDesdeHallazgo } from '@/lib/seguimiento-reporte'
+
+export const dynamic = 'force-dynamic'
 
 /**
- * Las acciones que le asignaron a quien pregunta.
+ * Lo que le toca hacer a quien ejecuta: mantenimiento, el jefe de campo,
+ * gerencia.
  *
- * Esta ruta es la única puerta del responsable, y por eso filtra siempre por
- * su propio identificador: nadie ve los reportes de otro. Un reporte puede
- * nombrar a un trabajador o describir una situación delicada, y quien va a
- * cambiar una guarda rota no tiene por qué leer los demás.
+ * Se lee de la Matriz de Mejoras, que es donde se gestiona todo —venga de un
+ * reporte, de una inspección o de una auditoría—. Antes se leía de los
+ * reportes, y entonces un hallazgo de inspección asignado a Mantenimiento no
+ * le aparecía por ninguna parte: le llegaba por WhatsApp o no llegaba.
  *
- * Quien ejecuta no cierra. Aquí se deja constancia de lo que se hizo; SST lo
- * verifica y lo cierra desde RePortal. Así quedan dos fechas y dos nombres,
- * que es lo que pide una auditoría.
+ * Se reconoce lo suyo de dos maneras: porque el hallazgo apunta a su cuenta, o
+ * porque el responsable escrito coincide con el nombre de la cuenta —«MANTENIMIENTO»—,
+ * que es como está escrita la matriz de siempre.
  */
-
-/** Lo que el responsable puede ver de un reporte: lo necesario para actuar. */
-const CAMPOS = `id, codigo, fecha_reporte, lugar, area, centro_trabajo, tipos,
-  descripcion, acciones_inmediatas, sugerencia_mejora, estado,
-  responsable_id, responsable_nombre, fecha_asignacion,
-  accion_intervencion, observaciones_sst,
-  ejecucion_descripcion, ejecucion_at, ejecutado_por_nombre,
-  fecha_cierre, observaciones_cierre, created_at`
 
 async function quien() {
   const user = await getCurrentUser()
@@ -32,81 +28,107 @@ async function quien() {
   return puede ? user : null
 }
 
+const CAMPOS = `id, numero, fecha, zona, descripcion, origen, tipo_accion, propuesta,
+  prioridad, responsable, responsable_id, fecha_solicitud, fecha_compromiso,
+  fecha_ejecucion, evidencia_cierre, estado, observaciones, movido_at`
+
 export async function GET() {
   const user = await quien()
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
-  const { data, error } = await supabase
-    .from('hse_reports')
-    .select(CAMPOS)
-    .eq('responsable_id', user.id)
-    .neq('estado', 'borrador')
-    .order('fecha_asignacion', { ascending: false, nullsFirst: false })
-    .order('created_at', { ascending: false })
+  const nombre = (user.name ?? '').trim().toUpperCase()
+  let q = supabase.from('matriz_registros').select(CAMPOS)
+  // Lo suyo por cuenta, o por nombre cuando la matriz solo dice el área.
+  q = nombre
+    ? q.or(`responsable_id.eq.${user.id},responsable.ilike.${nombre}`)
+    : q.eq('responsable_id', user.id)
 
+  const { data, error } = await q.order('fecha_compromiso', { ascending: true, nullsFirst: false })
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ acciones: data ?? [], quien: { id: user.id, nombre: user.name } })
+
+  // De qué reportes salió cada hallazgo, para poder leer lo que escribió el
+  // trabajador y no solo el resumen.
+  const numeros = (data ?? []).map((r: any) => r.numero)
+  const { data: enlaces } = numeros.length
+    ? await supabase.from('registro_reportes').select('numero, reporte_id').in('numero', numeros)
+    : { data: [] as any[] }
+  const ids = (enlaces ?? []).map((e: any) => e.reporte_id)
+  const { data: reportes } = ids.length
+    ? await supabase.from('hse_reports').select('id, codigo, descripcion').in('id', ids)
+    : { data: [] as any[] }
+  const codigoDe = new Map((reportes ?? []).map((r: any) => [r.id, r.codigo]))
+  const deNumero = new Map<string, string[]>()
+  for (const e of enlaces ?? []) {
+    if (!deNumero.has(e.numero)) deNumero.set(e.numero, [])
+    deNumero.get(e.numero)!.push(codigoDe.get(e.reporte_id) ?? '')
+  }
+
+  return NextResponse.json({
+    acciones: (data ?? []).map((r: any) => ({
+      ...r,
+      reportes: (deNumero.get(r.numero) ?? []).filter(Boolean),
+    })),
+    quien: { id: user.id, nombre: user.name },
+  })
 }
 
 /**
  * Dejar constancia de lo que se hizo.
  *
- * No toca el estado «cerrado»: lo más que hace es pasar el reporte a «en
- * gestión» para que SST vea que ya hay algo hecho. Y no se puede reescribir lo
- * que ya cerró SST.
+ * Quien ejecuta no cierra: escribe qué hizo y el hallazgo pasa a «en proceso».
+ * Verificar y cerrar es de SST, y así quedan dos nombres y dos fechas, que es
+ * lo que pide una auditoría.
  */
 export async function POST(req: NextRequest) {
   const user = await quien()
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const b = await req.json().catch(() => ({}))
-  const id = String(b.id ?? '')
-  const texto = String(b.ejecucion_descripcion ?? '').trim()
-  if (!id) return NextResponse.json({ error: 'Falta el reporte' }, { status: 400 })
+  const numero = String(b.numero ?? b.id ?? '').toUpperCase()
+  const texto = String(b.ejecucion_descripcion ?? b.gestion ?? '').trim()
+  if (!numero) return NextResponse.json({ error: 'Falta la acción' }, { status: 400 })
   if (!texto) return NextResponse.json({ error: 'Escriba qué se hizo' }, { status: 400 })
 
-  // Solo lo suyo, y solo lo que no esté cerrado.
-  const { data: actual, error: eLeer } = await supabase
-    .from('hse_reports')
-    .select('id, estado, responsable_id, codigo')
-    .eq('id', id)
-    .eq('responsable_id', user.id)
-    .maybeSingle()
+  const nombre = (user.name ?? '').trim().toUpperCase()
+  let q = supabase.from('matriz_registros').select('numero, estado, observaciones, responsable, responsable_id')
+    .eq('numero', numero)
+  const { data: actual } = await q.maybeSingle()
+  if (!actual) return NextResponse.json({ error: 'Esa acción no existe' }, { status: 404 })
 
-  if (eLeer) return NextResponse.json({ error: eLeer.message }, { status: 500 })
-  if (!actual) return NextResponse.json({ error: 'Esa acción no es suya' }, { status: 404 })
-  if (actual.estado === 'cerrado') {
+  const esSuyo = actual.responsable_id === user.id
+    || (actual.responsable ?? '').trim().toUpperCase() === nombre
+  if (!esSuyo) return NextResponse.json({ error: 'Esa acción no es suya' }, { status: 403 })
+  if (actual.estado === 'CERRADA') {
     return NextResponse.json({
-      error: 'Ese reporte ya lo cerró SST. Si falta algo, avísele al profesional de SST.',
+      error: 'Ese hallazgo ya lo cerró SST. Si falta algo, avísele al profesional de SST.',
     }, { status: 409 })
   }
 
-  const { data, error } = await supabase
-    .from('hse_reports')
-    .update({
-      ejecucion_descripcion: texto.slice(0, 4000),
-      ejecucion_at: new Date().toISOString(),
-      ejecutado_por: user.id,
-      ejecutado_por_nombre: user.name ?? null,
-      // Queda en gestión: hecho está, pero cerrarlo es de quien verifica.
-      estado: 'en_gestion',
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', id)
-    .eq('responsable_id', user.id)
-    .select(CAMPOS)
-    .single()
+  const ahora = new Date()
+  const linea = `${ahora.toLocaleDateString('es-CO')} · ${user.name ?? 'Responsable'}: ${texto}`
+  const { error } = await supabase.from('matriz_registros').update({
+    // Lo que hizo queda en observaciones, con fecha y nombre; la evidencia de
+    // cierre y la fecha de ejecución las pone quien verifica.
+    observaciones: [actual.observaciones, linea].filter(Boolean).join('\n'),
+    estado: 'EN PROCESO',
+    movido_at: ahora.toISOString(),
+    updated_at: ahora.toISOString(),
+    editado_por_nombre: user.name ?? null,
+    editado_at: ahora.toISOString(),
+  }).eq('numero', numero)
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  // La bitácora del reporte: quién hizo qué y cuándo.
-  await supabase.from('hse_report_events').insert({
-    report_id: id,
-    user_id: user.id,
-    user_name: user.name ?? null,
-    accion: 'ejecucion_registrada',
-    detalle: { texto: texto.slice(0, 500) },
-  }).select('id').maybeSingle()
+  // El trabajador que reportó se entera de que su solicitud avanzó.
+  const { data: enlaces } = await supabase.from('registro_reportes')
+    .select('reporte_id').eq('numero', numero)
+  for (const e of enlaces ?? []) {
+    await supabase.from('hse_reports').update({
+      estado: estadoReporteDesdeHallazgo('EN PROCESO', true),
+      matriz_numero: numero,
+      updated_at: ahora.toISOString(),
+    }).eq('id', e.reporte_id)
+  }
 
-  return NextResponse.json(data)
+  return NextResponse.json({ ok: true })
 }

@@ -32,6 +32,9 @@ interface ReportePendiente {
   id: string; codigo: string | null; fecha: string | null
   lugar: string | null; area: string | null; tipos: string[]
   descripcion: string | null; sugerencia: string | null; estado: string
+  /** Hallazgos abiertos que se parecen, para no abrir un duplicado. */
+  parecidos?: { numero: string; puntaje: number; descripcion: string | null; zona: string | null
+    estado: string | null; responsable: string | null }[]
 }
 
 const inp = 'w-full px-3 py-2 rounded-lg text-sm outline-none'
@@ -65,6 +68,8 @@ export default function MatrizPage() {
   const [creando, setCreando] = useState(false)
   const [marcados, setMarcados] = useState<Set<string>>(new Set())
   const [sugeridos, setSugeridos] = useState<GrupoSugerido[] | null>(null)
+  /** Cuentas que pueden ejecutar: para que el hallazgo le llegue a su pantalla. */
+  const [cuentas, setCuentas] = useState<{ id: string; nombre: string; cargo?: string | null }[]>([])
 
   const cargar = useCallback(async () => {
     try {
@@ -84,6 +89,8 @@ export default function MatrizPage() {
     cargar()
     fetch('/api/companies').then(r => r.ok ? r.json() : [])
       .then((d: any[]) => setEmpresa(d?.[0]?.name ?? '')).catch(() => {})
+    fetch('/api/reportes-hse/responsables').then(r => r.ok ? r.json() : null)
+      .then(d => setCuentas(d?.responsables ?? [])).catch(() => {})
   }, [cargar])
 
   const zonas = useMemo(
@@ -156,6 +163,30 @@ export default function MatrizPage() {
       const d = await resp.json()
       if (!resp.ok) throw new Error(d.error || 'No se pudo pasar')
       setAviso(`${r.codigo ?? 'El reporte'} entró a la matriz como ${d.numero}. Complete prioridad, responsable y fecha compromiso.`)
+      await cargar()
+    } catch (e: any) { setError(e.message) }
+    setPasando(null)
+  }
+
+  /**
+   * Adjuntar un reporte a un hallazgo que ya está abierto.
+   *
+   * Dos personas reportan el mismo hueco con una semana de diferencia: eso no
+   * son dos hallazgos, es el mismo con dos testigos. Se recibe la solicitud
+   * —nadie queda ignorado— pero queda en el número que ya existe, y así la
+   * matriz no se llena de duplicados que después hay que cerrar a mano.
+   */
+  async function adjuntar(r: ReportePendiente, numero: string) {
+    setPasando(r.id); setError(null)
+    try {
+      const resp = await fetch('/api/radar/registros', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ adjuntar_reporte: r.id, numero }),
+      })
+      const d = await resp.json()
+      if (!resp.ok) throw new Error(d.error || 'No se pudo adjuntar')
+      setAviso(`${r.codigo ?? 'El reporte'} quedó adjunto a ${numero}. `
+        + 'Quien reportó ve el avance de ese hallazgo.')
       await cargar()
     } catch (e: any) { setError(e.message) }
     setPasando(null)
@@ -353,12 +384,38 @@ export default function MatrizPage() {
                   <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-faint)' }}>
                     {corto(r.fecha)}{r.lugar ? ` · ${r.lugar}` : ''}{r.area ? ` · ${r.area}` : ''}
                   </p>
+                  {/* Se parece a algo que ya está abierto: mejor adjuntarlo que duplicarlo. */}
+                  {(r.parecidos ?? []).length > 0 && (
+                    <div className="mt-2 p-2 rounded-lg"
+                      style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.3)' }}>
+                      <p className="text-[10px] font-black flex items-center gap-1" style={{ color: '#F59E0B' }}>
+                        <AlertTriangle size={10} /> Se parece a algo que ya está abierto
+                      </p>
+                      <div className="space-y-1.5 mt-1.5">
+                        {(r.parecidos ?? []).map(pa => (
+                          <div key={pa.numero} className="flex items-start gap-2">
+                            <button onClick={() => adjuntar(r, pa.numero)} disabled={pasando === r.id}
+                              className="text-[10px] font-bold px-2 py-1 rounded-lg flex-shrink-0 disabled:opacity-60"
+                              style={{ background: '#F59E0B', color: '#111827' }}>
+                              Adjuntar a {pa.numero}
+                            </button>
+                            <p className="text-[11px] min-w-0" style={{ color: 'var(--text-dim)' }}>
+                              <span className="font-bold">{Math.round(pa.puntaje ?? 0)}%</span>
+                              {' · '}{pa.descripcion ?? ''}
+                              {pa.zona ? ` · ${pa.zona}` : ''}
+                              {pa.responsable ? ` · ${pa.responsable}` : ''}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <button onClick={() => pasarALaMatriz(r)} disabled={pasando === r.id}
                   className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold flex-shrink-0 disabled:opacity-60"
                   style={{ background: '#0EA5E9', color: '#fff' }}>
                   {pasando === r.id ? <Loader2 size={12} className="animate-spin" /> : <ArrowRightLeft size={12} />}
-                  Pasar a la matriz
+                  {(r.parecidos ?? []).length > 0 ? 'Crear uno nuevo' : 'Pasar a la matriz'}
                 </button>
               </div>
             ))}
@@ -530,6 +587,7 @@ export default function MatrizPage() {
           nuevo={creando}
           siguiente={siguiente}
           asuntos={asuntos}
+          cuentas={cuentas}
           onCerrar={() => { setAbierto(null); setCreando(false) }}
           onGuardado={() => { setAbierto(null); setCreando(false); cargar() }}
           onError={setError} />
@@ -539,11 +597,12 @@ export default function MatrizPage() {
 }
 
 /** La ficha de un hallazgo: todos los campos del Excel, en sus tres bloques. */
-function Ficha({ registro, nuevo, siguiente, asuntos, onCerrar, onGuardado, onError }: {
+function Ficha({ registro, nuevo, siguiente, asuntos, cuentas, onCerrar, onGuardado, onError }: {
   registro: Registro | null
   nuevo: boolean
   siguiente: string
   asuntos: AsuntoBreve[]
+  cuentas: { id: string; nombre: string; cargo?: string | null }[]
   onCerrar: () => void
   onGuardado: () => void
   onError: (e: string) => void
@@ -562,6 +621,7 @@ function Ficha({ registro, nuevo, siguiente, asuntos, onCerrar, onGuardado, onEr
     const cuerpo: any = {}
     for (const c of COLUMNAS) if (c.campo !== 'numero') cuerpo[c.campo] = f[c.campo] ?? null
     cuerpo.nota_interna = f.nota_interna ?? null
+    cuerpo.responsable_id = f.responsable_id || null
 
     const r = nuevo
       ? await fetch('/api/radar/registros', {
@@ -679,6 +739,22 @@ function Ficha({ registro, nuevo, siguiente, asuntos, onCerrar, onGuardado, onEr
                 <option value="">Sin asunto</option>
                 {asuntos.map(a => <option key={a.id} value={a.id}>{a.codigo} · {a.titulo}</option>)}
               </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold mb-1" style={{ color: 'var(--text-dim)' }}>
+                Cuenta de quien ejecuta (para que le llegue a «Mis acciones»)
+              </label>
+              <select value={f.responsable_id ?? ''} onChange={e => set('responsable_id', e.target.value)}
+                className={inp} style={estilo}>
+                <option value="">Solo el nombre escrito arriba</option>
+                {cuentas.map(c => (
+                  <option key={c.id} value={c.id}>{c.nombre}{c.cargo ? ` · ${c.cargo}` : ''}</option>
+                ))}
+              </select>
+              <p className="text-[10px] mt-1" style={{ color: 'var(--text-faint)' }}>
+                Sin cuenta, el hallazgo solo le aparece si el nombre escrito coincide exactamente
+                con el de su usuario.
+              </p>
             </div>
             <div>
               <label className="block text-[11px] font-bold mb-1" style={{ color: 'var(--text-dim)' }}>

@@ -4,8 +4,12 @@
  * Mis acciones: lo que esta cuenta tiene que ejecutar.
  *
  * Es la única pantalla del responsable —mantenimiento, el jefe de campo,
- * gerencia—. Ve lo que se le asignó y nada más, escribe qué hizo y ahí para:
- * cerrar el reporte es de quien verifica, no de quien ejecuta.
+ * gerencia—. Sale de la Matriz de Mejoras, que es donde se gestiona todo:
+ * así le llega lo que nació de un reporte y también lo de una inspección o una
+ * auditoría, que antes no le aparecía por ninguna parte.
+ *
+ * Quien ejecuta no cierra: escribe qué hizo y SST verifica. Quedan dos
+ * nombres y dos fechas, que es lo que pide una auditoría.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -14,33 +18,32 @@ import {
 } from 'lucide-react'
 
 interface Accion {
-  id: string
-  codigo: string | null
-  fecha_reporte: string | null
-  lugar: string | null
-  area: string | null
-  centro_trabajo: string | null
-  tipos: string[] | null
+  numero: string
+  fecha: string | null
+  zona: string | null
   descripcion: string | null
-  acciones_inmediatas: string[] | null
-  sugerencia_mejora: string | null
-  estado: string
-  fecha_asignacion: string | null
-  accion_intervencion: string | null
-  observaciones_sst: string | null
-  ejecucion_descripcion: string | null
-  ejecucion_at: string | null
-  ejecutado_por_nombre: string | null
-  fecha_cierre: string | null
-  observaciones_cierre: string | null
-  created_at: string
+  origen: string | null
+  tipo_accion: string | null
+  propuesta: string | null
+  prioridad: string | null
+  responsable: string | null
+  fecha_solicitud: string | null
+  fecha_compromiso: string | null
+  fecha_ejecucion: string | null
+  evidencia_cierre: string | null
+  estado: string | null
+  observaciones: string | null
+  movido_at: string | null
+  reportes: string[]
 }
 
 function dia(iso?: string | null): string {
   if (!iso) return '—'
-  const d = new Date(iso.length <= 10 ? iso + 'T12:00:00' : iso)
+  const d = new Date(String(iso).length <= 10 ? String(iso) + 'T12:00:00' : String(iso))
   return isNaN(d.getTime()) ? '—' : d.toLocaleDateString('es-CO', { day: '2-digit', month: 'long', year: 'numeric' })
 }
+
+const hoy = () => new Date(Date.now() - 5 * 36e5).toISOString().slice(0, 10)
 
 export default function MisAccionesPage() {
   const [acciones, setAcciones] = useState<Accion[]>([])
@@ -58,36 +61,34 @@ export default function MisAccionesPage() {
       const d = await r.json()
       if (!r.ok) throw new Error(d.error || 'No se pudo cargar')
       setAcciones(d.acciones ?? [])
-    } catch (e: any) {
-      setError(e.message)
-    }
+    } catch (e: any) { setError(e.message) }
     setCargando(false)
   }, [])
 
   useEffect(() => { cargar() }, [cargar])
 
-  const porHacer = useMemo(() => acciones.filter(a => a.estado !== 'cerrado' && !a.ejecucion_at), [acciones])
-  const enEspera = useMemo(() => acciones.filter(a => a.estado !== 'cerrado' && a.ejecucion_at), [acciones])
-  const cerradas = useMemo(() => acciones.filter(a => a.estado === 'cerrado'), [acciones])
+  const porHacer = useMemo(() => acciones.filter(a => a.estado === 'ABIERTA'), [acciones])
+  const enCurso = useMemo(() => acciones.filter(a => a.estado === 'EN PROCESO'), [acciones])
+  const cerradas = useMemo(() => acciones.filter(a => a.estado === 'CERRADA'), [acciones])
+  const vencidas = useMemo(
+    () => acciones.filter(a => a.estado !== 'CERRADA' && a.fecha_compromiso && a.fecha_compromiso < hoy()),
+    [acciones])
 
-  const visibles = filtro === 'pendientes' ? [...porHacer, ...enEspera] : acciones
+  const visibles = filtro === 'pendientes' ? [...porHacer, ...enCurso] : acciones
 
   async function registrar(a: Accion) {
     if (!texto.trim()) return
     setGuardando(true); setError(null)
     try {
       const r = await fetch('/api/mis-acciones', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: a.id, ejecucion_descripcion: texto }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ numero: a.numero, ejecucion_descripcion: texto }),
       })
       const d = await r.json()
       if (!r.ok) throw new Error(d.error || 'No se pudo guardar')
       setAbierta(null); setTexto('')
       await cargar()
-    } catch (e: any) {
-      setError(e.message)
-    }
+    } catch (e: any) { setError(e.message) }
     setGuardando(false)
   }
 
@@ -103,7 +104,7 @@ export default function MisAccionesPage() {
             Mis acciones
           </h1>
           <p className="text-sm" style={{ color: 'var(--text-dim)' }}>
-            Lo que le asignaron de los reportes. Escriba qué hizo; SST lo verifica y lo cierra.
+            Lo que le asignaron en la Matriz de Mejoras. Escriba qué hizo; SST lo verifica y lo cierra.
           </p>
         </div>
       </div>
@@ -111,7 +112,7 @@ export default function MisAccionesPage() {
       <div className="grid grid-cols-3 gap-3">
         {[
           { n: porHacer.length, t: 'Por hacer', c: '#F59E0B' },
-          { n: enEspera.length, t: 'Hechas, esperando verificación', c: '#6366F1' },
+          { n: enCurso.length, t: 'En ejecución, esperando verificación', c: '#6366F1' },
           { n: cerradas.length, t: 'Cerradas por SST', c: '#10B981' },
         ].map(x => (
           <div key={x.t} className="terra-card p-3">
@@ -120,6 +121,17 @@ export default function MisAccionesPage() {
           </div>
         ))}
       </div>
+
+      {vencidas.length > 0 && (
+        <div className="flex items-start gap-2 p-3 rounded-xl text-xs"
+          style={{ background: 'rgba(220,38,38,0.08)', border: '1px solid rgba(220,38,38,0.25)', color: '#DC2626' }}>
+          <AlertTriangle size={13} className="flex-shrink-0 mt-0.5" />
+          <span>
+            <strong>{vencidas.length} {vencidas.length === 1 ? 'acción se pasó' : 'acciones se pasaron'} de la fecha comprometida.</strong>{' '}
+            {vencidas.map(v => v.numero).join(', ')}
+          </span>
+        </div>
+      )}
 
       <div className="flex gap-1 p-1 rounded-xl w-fit" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
         {([['pendientes', 'Lo que falta'], ['todas', 'Todas']] as const).map(([k, l]) => (
@@ -147,28 +159,35 @@ export default function MisAccionesPage() {
           <CheckCircle size={30} className="mx-auto mb-3" style={{ color: '#10B981' }} />
           <p className="font-bold" style={{ color: 'var(--text)' }}>No tiene acciones pendientes</p>
           <p className="text-xs mt-1" style={{ color: 'var(--text-faint)' }}>
-            Cuando SST le asigne una acción de un reporte, aparecerá aquí.
+            Cuando SST le asigne una mejora, aparecerá aquí.
           </p>
         </div>
       ) : (
         <div className="space-y-3">
           {visibles.map(a => {
-            const hecha = !!a.ejecucion_at
-            const cerrada = a.estado === 'cerrado'
-            const color = cerrada ? '#10B981' : hecha ? '#6366F1' : '#F59E0B'
+            const cerrada = a.estado === 'CERRADA'
+            const enProceso = a.estado === 'EN PROCESO'
+            const vencida = !cerrada && a.fecha_compromiso && a.fecha_compromiso < hoy()
+            const color = cerrada ? '#10B981' : enProceso ? '#6366F1' : vencida ? '#DC2626' : '#F59E0B'
             return (
-              <div key={a.id} className="terra-card overflow-hidden" style={{ borderLeft: `3px solid ${color}` }}>
+              <div key={a.numero} className="terra-card overflow-hidden" style={{ borderLeft: `3px solid ${color}` }}>
                 <div className="p-4 space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-[11px] font-black tabular-nums" style={{ color: 'var(--text-faint)' }}>
-                          {a.codigo ?? 'Sin código'}
+                          {a.numero}
                         </span>
-                        {(a.tipos ?? []).map(t => (
-                          <span key={t} className="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                        {a.prioridad && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full"
                             style={{ background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
-                            {t}
+                            {a.prioridad}
+                          </span>
+                        )}
+                        {a.reportes.map(c => (
+                          <span key={c} className="text-[10px] px-2 py-0.5 rounded-full"
+                            style={{ background: 'rgba(14,165,233,0.1)', color: '#0EA5E9' }}>
+                            lo reportó {c}
                           </span>
                         ))}
                       </div>
@@ -176,71 +195,64 @@ export default function MisAccionesPage() {
                         {a.descripcion || 'Sin descripción'}
                       </p>
                       <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1.5">
-                        {a.lugar && (
+                        {a.zona && (
                           <span className="text-[11px] flex items-center gap-1" style={{ color: 'var(--text-dim)' }}>
-                            <MapPin size={11} /> {a.lugar}{a.area ? ` · ${a.area}` : ''}
+                            <MapPin size={11} /> {a.zona}
                           </span>
                         )}
                         <span className="text-[11px] flex items-center gap-1" style={{ color: 'var(--text-dim)' }}>
-                          <Calendar size={11} /> Reportado el {dia(a.fecha_reporte ?? a.created_at)}
+                          <Calendar size={11} /> Detectado el {dia(a.fecha)}
                         </span>
-                        {a.fecha_asignacion && (
-                          <span className="text-[11px] flex items-center gap-1" style={{ color: 'var(--text-dim)' }}>
-                            <Clock size={11} /> Asignado el {dia(a.fecha_asignacion)}
+                        {a.fecha_compromiso && (
+                          <span className="text-[11px] flex items-center gap-1"
+                            style={{ color: vencida ? '#DC2626' : 'var(--text-dim)' }}>
+                            <Clock size={11} /> Para el {dia(a.fecha_compromiso)}
+                            {vencida ? ' · vencida' : ''}
                           </span>
                         )}
                       </div>
                     </div>
                     <span className="text-[10px] font-black px-2 py-1 rounded-full flex-shrink-0"
                       style={{ background: `${color}1A`, color }}>
-                      {cerrada ? 'CERRADA' : hecha ? 'HECHA' : 'POR HACER'}
+                      {cerrada ? 'CERRADA' : enProceso ? 'EN EJECUCIÓN' : 'POR HACER'}
                     </span>
                   </div>
 
-                  {(a.accion_intervencion || a.observaciones_sst) && (
+                  {a.propuesta && (
                     <div className="rounded-xl px-3 py-2.5" style={{ background: 'var(--bg)', border: '1px solid var(--border-subtle)' }}>
                       <p className="text-[10px] font-black uppercase tracking-wider mb-1" style={{ color: 'var(--text-faint)' }}>
-                        Lo que pide SST
+                        Lo que hay que hacer
                       </p>
-                      {a.accion_intervencion && (
-                        <p className="text-xs" style={{ color: 'var(--text)' }}>{a.accion_intervencion}</p>
-                      )}
-                      {a.observaciones_sst && (
-                        <p className="text-[11px] mt-1" style={{ color: 'var(--text-dim)' }}>{a.observaciones_sst}</p>
-                      )}
+                      <p className="text-xs" style={{ color: 'var(--text)' }}>{a.propuesta}</p>
                     </div>
                   )}
 
-                  {hecha && (
+                  {a.observaciones && (
                     <div className="rounded-xl px-3 py-2.5" style={{ background: 'rgba(99,102,241,0.06)', border: '1px solid rgba(99,102,241,0.2)' }}>
                       <p className="text-[10px] font-black uppercase tracking-wider mb-1" style={{ color: '#6366F1' }}>
-                        Lo que se hizo
+                        Lo que se ha hecho
                       </p>
-                      <p className="text-xs" style={{ color: 'var(--text)' }}>{a.ejecucion_descripcion}</p>
-                      <p className="text-[10px] mt-1" style={{ color: 'var(--text-faint)' }}>
-                        {a.ejecutado_por_nombre ?? 'Registrado'} · {dia(a.ejecucion_at)}
-                        {!cerrada && ' · esperando la verificación de SST'}
-                      </p>
+                      <p className="text-xs whitespace-pre-wrap" style={{ color: 'var(--text)' }}>{a.observaciones}</p>
                     </div>
                   )}
 
-                  {cerrada && a.observaciones_cierre && (
+                  {cerrada && a.evidencia_cierre && (
                     <div className="rounded-xl px-3 py-2.5" style={{ background: 'rgba(16,185,129,0.06)', border: '1px solid rgba(16,185,129,0.2)' }}>
                       <p className="text-[10px] font-black uppercase tracking-wider mb-1" style={{ color: '#10B981' }}>
-                        Cierre de SST · {dia(a.fecha_cierre)}
+                        Cierre de SST · {dia(a.fecha_ejecucion)}
                       </p>
-                      <p className="text-xs" style={{ color: 'var(--text)' }}>{a.observaciones_cierre}</p>
+                      <p className="text-xs" style={{ color: 'var(--text)' }}>{a.evidencia_cierre}</p>
                     </div>
                   )}
 
                   {!cerrada && (
-                    abierta === a.id ? (
+                    abierta === a.numero ? (
                       <div className="space-y-2">
                         <label className="block text-[11px] font-bold" style={{ color: 'var(--text-dim)' }}>
                           ¿Qué se hizo? Escríbalo como quedará en el soporte
                         </label>
                         <textarea value={texto} onChange={e => setTexto(e.target.value)} rows={4} autoFocus
-                          placeholder="Ej.: Se cambió la guarda del motor 3 y se verificó su ajuste. Material: guarda metálica calibre 18."
+                          placeholder="Ej.: Se cambió la guarda del motor 3 y se verificó su ajuste."
                           className="w-full rounded-xl px-3 py-2.5 text-sm"
                           style={{ background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text)' }} />
                         <div className="flex gap-2">
@@ -258,12 +270,12 @@ export default function MisAccionesPage() {
                         </div>
                       </div>
                     ) : (
-                      <button onClick={() => { setAbierta(a.id); setTexto(a.ejecucion_descripcion ?? '') }}
+                      <button onClick={() => { setAbierta(a.numero); setTexto('') }}
                         className="w-full py-2.5 rounded-xl text-sm font-bold"
-                        style={hecha
+                        style={enProceso
                           ? { border: '1px solid var(--border)', color: 'var(--text-dim)' }
                           : { background: '#6366F1', color: '#fff' }}>
-                        {hecha ? 'Corregir lo que escribí' : 'Registrar lo que hice'}
+                        {enProceso ? 'Agregar otro avance' : 'Registrar lo que hice'}
                       </button>
                     )
                   )}

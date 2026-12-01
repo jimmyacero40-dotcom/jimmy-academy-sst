@@ -8,6 +8,47 @@ import {
 } from 'lucide-react'
 import { TarjetaHSE } from '@/components/TarjetaHSE'
 import { ESTADOS, TIPOS_REPORTE, type ReporteHSE, type EstadoReporte } from '@/lib/reportes-hse'
+import { PASOS, type SeguimientoReporte } from '@/lib/seguimiento-reporte'
+
+/** Lo que el trabajador quiere saber: en qué va lo que reportó. */
+function Avance({ s }: { s?: SeguimientoReporte | null }) {
+  if (!s) return null
+  const actual = PASOS.findIndex(p => p.id === s.paso)
+  return (
+    <div className="p-3 rounded-xl" style={{ background: 'rgba(16,185,129,0.06)', border: '1px solid rgba(16,185,129,0.22)' }}>
+      <p className="text-sm font-bold" style={{ color: 'var(--text)' }}>{s.titulo}</p>
+      <p className="text-xs mt-0.5" style={{ color: 'var(--text-dim)' }}>{s.detalle}</p>
+
+      {/* Los pasos, para que se vea cuánto falta y no solo dónde está. */}
+      <div className="flex items-center gap-1 mt-3">
+        {PASOS.map((p, i) => (
+          <div key={p.id} className="flex-1">
+            <div className="h-1.5 rounded-full"
+              style={{ background: i <= actual ? '#10B981' : 'var(--border)' }} />
+            <p className="text-[9px] mt-1 leading-tight"
+              style={{ color: i <= actual ? '#10B981' : 'var(--text-faint)', fontWeight: i === actual ? 700 : 400 }}>
+              {p.label}
+            </p>
+          </div>
+        ))}
+      </div>
+
+      {s.que_se_hizo && (
+        <div className="mt-3">
+          <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-faint)' }}>
+            Qué se hizo
+          </p>
+          <p className="text-xs whitespace-pre-wrap" style={{ color: 'var(--text)' }}>{s.que_se_hizo}</p>
+        </div>
+      )}
+      {s.numero && (
+        <p className="text-[10px] mt-2" style={{ color: 'var(--text-faint)' }}>
+          Quedó registrado en la Matriz de Mejoras como {s.numero}.
+        </p>
+      )}
+    </div>
+  )
+}
 
 const COLOR_TIPO = Object.fromEntries(TIPOS_REPORTE.map(t => [t.id, t.color]))
 const ICONO_TIPO = Object.fromEntries(TIPOS_REPORTE.map(t => [t.id, t.icono]))
@@ -77,7 +118,9 @@ export default function RePortalPage() {
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-xs font-mono font-bold" style={{ color: 'var(--primary)' }}>{r.codigo}</span>
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg"
-                        style={{ background: `${estado.color}1F`, color: estado.color }}>{estado.paraTrabajador}</span>
+                        style={{ background: `${estado.color}1F`, color: estado.color }}>
+                        {(r as any).seguimiento?.titulo ?? estado.paraTrabajador}
+                      </span>
                     </div>
                     <p className="text-sm mt-1.5 line-clamp-2" style={{ color: 'var(--text)' }}>{r.descripcion}</p>
                     <div className="flex items-center gap-3 mt-1.5 flex-wrap text-[11px]" style={{ color: 'var(--text-faint)' }}>
@@ -104,20 +147,21 @@ export default function RePortalPage() {
                   {/* La misma tarjeta que ve SST, para que no haya dos versiones. */}
                   <TarjetaHSE r={r} />
 
+                  <div className="mt-3 space-y-3">
+                    <Avance s={(r as any).seguimiento} />
+                  </div>
+
                   <div className="mt-3 p-3 rounded-xl" style={{ background: 'rgba(148,163,184,0.08)', border: '1px dashed var(--border)' }}>
                     <p className="text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--text-faint)' }}>
-                      <Lock size={10} /> Cómo va su reporte
+                      <Lock size={10} /> El detalle
                     </p>
                     {/* Todo lo que registre SST se le muestra al trabajador, no solo una parte. */}
                     <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2">
                       {([
-                        ['Estado', estado.paraTrabajador],
-                        ['A cargo de', r.responsable_nombre],
-                        ['Quien recibió la solicitud', r.recibe_nombre],
-                        ['N.º en Matriz de Mejoras', r.matriz_mejoras_num],
-                        ['Fecha de asignación', fechaCorta(r.fecha_asignacion)],
-                        ['Fecha de gestión', fechaCorta(r.fecha_gestion)],
-                        ['Fecha de cierre', fechaCorta(r.fecha_cierre)],
+                        ['A cargo de', (r as any).seguimiento?.responsable ?? r.responsable_nombre],
+                        ['N.º en Matriz de Mejoras', (r as any).seguimiento?.numero ?? (r as any).matriz_numero ?? r.matriz_mejoras_num],
+                        ['Fecha comprometida', fechaCorta((r as any).seguimiento?.fecha_compromiso)],
+                        ['Fecha de cierre', fechaCorta((r as any).seguimiento?.fecha_cierre ?? r.fecha_cierre)],
                       ] as [string, string | null | undefined][]).map(([k, v]) => (
                         <div key={k}>
                           <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-faint)' }}>{k}</p>
@@ -137,9 +181,10 @@ export default function RePortalPage() {
                       </div>
                     ))}
 
-                    {!r.responsable_nombre && !r.recibe_nombre && !r.observaciones_sst && !r.accion_intervencion && !r.matriz_mejoras_num && (
+                    {!(r as any).seguimiento?.numero && !r.responsable_nombre && !r.observaciones_sst && (
                       <p className="text-xs mt-2" style={{ color: 'var(--text-dim)' }}>
-                        Todavía sin seguimiento registrado. Aquí aparecerá cuando SST atienda el reporte.
+                        Cuando SST lo reciba y lo registre como mejora, aquí aparecerá quién lo ejecuta
+                        y para cuándo quedó.
                       </p>
                     )}
                   </div>

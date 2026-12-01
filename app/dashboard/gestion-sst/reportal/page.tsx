@@ -522,7 +522,33 @@ export default function BandejaReportalPage() {
               </div>
             )}
 
-            {/* Lo que agrega SST */}
+            {/* Cuando ya entró a la matriz, allá se gestiona.
+
+                Tener los mismos campos en dos pantallas es doble trabajo y, lo
+                peor, dos versiones de la verdad. La matriz es la que manda: el
+                estado que ve el trabajador se deriva del hallazgo. */}
+            {(abierto as any).matriz_numero ? (
+              <div className="mt-6 p-4 rounded-xl"
+                style={{ background: 'rgba(99,102,241,0.08)', border: '1px solid rgba(99,102,241,0.35)' }}>
+                <div className="flex items-center gap-2 mb-1">
+                  <Wrench size={15} style={{ color: '#6366F1' }} />
+                  <p className="text-sm font-black" style={{ color: 'var(--text)' }}>
+                    Se gestiona en la Matriz de Mejoras como {(abierto as any).matriz_numero}
+                  </p>
+                </div>
+                <p className="text-xs" style={{ color: 'var(--text-dim)' }}>
+                  El responsable, la fecha comprometida y el cierre se ponen allá, en el hallazgo.
+                  Lo que pase en la matriz es lo que ve quien reportó.
+                  {abierto.responsable_nombre ? ` Hoy está a cargo de ${abierto.responsable_nombre}.` : ''}
+                </p>
+                <a href="/dashboard/gestion-sst/matriz"
+                  className="inline-flex items-center gap-1.5 mt-3 px-3 py-2 rounded-lg text-xs font-bold"
+                  style={{ background: '#6366F1', color: '#fff' }}>
+                  Abrir la Matriz de Mejoras
+                </a>
+              </div>
+            ) : (
+            /* Lo que agrega SST */
             <div className="mt-6 p-4 rounded-xl" style={{ background: 'rgba(6,182,212,0.06)', border: '1px solid rgba(6,182,212,0.3)' }}>
               <div className="flex items-center gap-2 mb-3">
                 <Wrench size={15} style={{ color: '#06B6D4' }} />
@@ -588,6 +614,7 @@ export default function BandejaReportalPage() {
                 </button>
               </div>
             </div>
+            )}
 
             {/* Trazabilidad */}
             <div className="mt-4">
