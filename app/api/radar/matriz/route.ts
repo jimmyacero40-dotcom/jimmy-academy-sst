@@ -3,6 +3,7 @@ import { createHash } from 'crypto'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
 import { leerMatrizPDF, aFecha, estadoDe } from '@/lib/matriz-pdf'
+import { mesDe } from '@/lib/matriz'
 
 export const dynamic = 'force-dynamic'
 // Leer ocho páginas de tabla toma su tiempo; el tope de diez segundos no basta.
@@ -63,6 +64,9 @@ export async function POST(req: NextRequest) {
   const filas = leidos.map(r => ({
     company_id: companyId,
     numero: r.numero,
+    // Si el PDF no trajo el mes, se deduce de la fecha: la columna existe en
+    // el Excel y tiene que salir llena al bajarlo de nuevo.
+    mes: r.mes || mesDe(aFecha(r.fecha)),
     fecha: aFecha(r.fecha),
     zona: r.zona,
     descripcion: r.descripcion,
@@ -84,8 +88,8 @@ export async function POST(req: NextRequest) {
     huella: huellaDe(r),
   }))
 
-  // Qué había antes, para saber qué se movió.
-  let q = supabase.from('matriz_registros').select('numero, huella, estado')
+  // Qué había antes, para saber qué se movió y qué no se debe pisar.
+  let q = supabase.from('matriz_registros').select('numero, huella, estado, editado_en_plataforma')
   if (companyId) q = q.eq('company_id', companyId)
   const { data: antes } = await q
   const previo = new Map((antes ?? []).map((a: any) => [a.numero, a]))
@@ -97,7 +101,10 @@ export async function POST(req: NextRequest) {
   })
   const cerradosAhora = movidos.filter(f => f.estado === 'CERRADA' && previo.get(f.numero)?.estado !== 'CERRADA')
 
+  const protegidos = filas.filter(f => (previo.get(f.numero)?.editado_en_plataforma ?? []).length).length
+
   const resumen = {
+    protegidos,
     leidos: filas.length,
     nuevos: nuevos.length,
     movidos: movidos.length,
@@ -122,8 +129,15 @@ export async function POST(req: NextRequest) {
     const suyo = f.fecha_ejecucion || f.fecha_solicitud || f.fecha
     const cuando = primeraVez && suyo ? `${suyo}T12:00:00-05:00` : ahora
 
+    // Lo que se corrigió dentro de la plataforma no lo pisa la carga: si
+    // alguien arregló aquí el responsable o le puso fecha compromiso, no
+    // puede perderse al volver a subir el mismo PDF de siempre.
+    const suyos = new Set<string>(p?.editado_en_plataforma ?? [])
+    const respetado: Record<string, any> = { ...f }
+    for (const campo of suyos) delete respetado[campo]
+
     return {
-      ...f,
+      ...respetado,
       // Solo se mueve la fecha de movimiento cuando de verdad cambió algo.
       ...(cambio ? { movido_at: cuando } : {}),
       visto_at: ahora,

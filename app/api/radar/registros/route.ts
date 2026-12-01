@@ -1,0 +1,203 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
+import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
+import { mesDe } from '@/lib/matriz'
+
+export const dynamic = 'force-dynamic'
+
+/**
+ * La Matriz de Mejoras dentro de la plataforma.
+ *
+ * Aquí se consulta, se crea y se corrige cada hallazgo, y se agrupan varios en
+ * un asunto del Radar.
+ *
+ * Lo que se corrige aquí queda marcado: la siguiente carga del PDF respeta
+ * esos campos en vez de pisarlos. Sin eso, corregir un responsable en la
+ * plataforma duraría hasta la próxima importación.
+ */
+
+async function soloSuperadmin() {
+  const user = await getCurrentUser()
+  return !user || user.role !== 'superadmin' ? null : user
+}
+
+const CAMPOS = `id, numero, mes, fecha, zona, tarea, descripcion, origen, tipo_accion,
+  propuesta, foto_antes, prioridad, fecha_solicitud, responsable, fecha_compromiso,
+  fecha_ejecucion, foto_despues, evidencia_cierre, estado, observaciones,
+  resultado_verificacion, accion_eficaz, nota_interna, movido_at,
+  editado_en_plataforma, origen_dato, created_at`
+
+/** Lo que se puede escribir desde la plataforma. */
+const EDITABLES = [
+  'mes', 'fecha', 'zona', 'tarea', 'descripcion', 'origen', 'tipo_accion',
+  'propuesta', 'foto_antes', 'prioridad', 'fecha_solicitud', 'responsable',
+  'fecha_compromiso', 'fecha_ejecucion', 'foto_despues', 'evidencia_cierre',
+  'estado', 'observaciones', 'resultado_verificacion', 'accion_eficaz', 'nota_interna',
+] as const
+
+const FECHAS = new Set(['fecha', 'fecha_solicitud', 'fecha_compromiso', 'fecha_ejecucion'])
+
+const limpiar = (campo: string, v: any): any => {
+  if (v === null || v === undefined || v === '') return null
+  if (FECHAS.has(campo)) return String(v).slice(0, 10)
+  return String(v).trim().slice(0, 4000) || null
+}
+
+export async function GET() {
+  const user = await soloSuperadmin()
+  if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+  const companyId = await getActiveCompanyId()
+
+  let q = supabase.from('matriz_registros').select(CAMPOS)
+  if (companyId) q = q.eq('company_id', companyId)
+  const { data, error } = await q
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+  // A qué asunto pertenece cada uno, para verlo en la misma tabla.
+  const [{ data: enlaces }, { data: asuntos }] = await Promise.all([
+    supabase.from('asunto_registros').select('asunto_id, numero'),
+    companyId
+      ? supabase.from('radar_asuntos').select('id, codigo, titulo').eq('company_id', companyId)
+      : supabase.from('radar_asuntos').select('id, codigo, titulo'),
+  ])
+  const asuntoDe = new Map((asuntos ?? []).map((a: any) => [a.id, a]))
+  const delNumero = new Map<string, any>()
+  for (const e of enlaces ?? []) {
+    const a = asuntoDe.get(e.asunto_id)
+    if (a) delNumero.set(e.numero, a)
+  }
+
+  // El consecutivo siguiente, para registrar un hallazgo nuevo sin pensarlo.
+  const numeros = (data ?? []).map((r: any) => Number(String(r.numero).replace(/\D/g, ''))).filter(Number.isFinite)
+  const siguiente = `R-${String((numeros.length ? Math.max(...numeros) : 0) + 1).padStart(2, '0')}`
+
+  return NextResponse.json({
+    registros: (data ?? [])
+      .map((r: any) => ({ ...r, asunto: delNumero.get(r.numero) ?? null }))
+      .sort((a: any, b: any) =>
+        Number(String(b.numero).replace(/\D/g, '')) - Number(String(a.numero).replace(/\D/g, ''))),
+    asuntos: asuntos ?? [],
+    siguiente,
+  })
+}
+
+/** Registrar un hallazgo nuevo desde la plataforma. */
+export async function POST(req: NextRequest) {
+  const user = await soloSuperadmin()
+  if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+  const companyId = await getActiveCompanyId()
+
+  const b = await req.json().catch(() => ({}))
+  const numero = String(b.numero ?? '').trim().toUpperCase()
+  if (!numero) return NextResponse.json({ error: 'Falta el número de registro' }, { status: 400 })
+  if (!String(b.descripcion ?? '').trim()) {
+    return NextResponse.json({ error: 'Escriba la descripción de la condición' }, { status: 400 })
+  }
+
+  const fila: Record<string, any> = { company_id: companyId, numero, origen_dato: 'plataforma' }
+  for (const campo of EDITABLES) fila[campo] = limpiar(campo, b[campo])
+  fila.mes = fila.mes || mesDe(fila.fecha)
+  fila.estado = fila.estado || 'ABIERTA'
+  // Nació aquí, así que todo lo suyo es de aquí.
+  fila.editado_en_plataforma = [...EDITABLES]
+  fila.creado_por = user.id
+  fila.creado_por_nombre = user.name ?? null
+  fila.editado_por_nombre = user.name ?? null
+  fila.editado_at = new Date().toISOString()
+  fila.movido_at = new Date().toISOString()
+
+  const { data, error } = await supabase.from('matriz_registros').insert(fila).select(CAMPOS).single()
+  if (error) {
+    const repetido = /duplicate key/i.test(error.message)
+    return NextResponse.json({
+      error: repetido ? `Ya existe un registro ${numero}` : error.message,
+    }, { status: repetido ? 409 : 500 })
+  }
+  return NextResponse.json(data, { status: 201 })
+}
+
+/** Corregir un registro, y de paso llevarlo a un asunto. */
+export async function PATCH(req: NextRequest) {
+  const user = await soloSuperadmin()
+  if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+  const companyId = await getActiveCompanyId()
+
+  const b = await req.json().catch(() => ({}))
+  const numeros: string[] = Array.isArray(b.numeros)
+    ? b.numeros.map((n: any) => String(n).toUpperCase())
+    : b.numero ? [String(b.numero).toUpperCase()] : []
+  if (!numeros.length) return NextResponse.json({ error: 'Registro no indicado' }, { status: 400 })
+
+  // ── Llevarlos a un asunto (o sacarlos) ──
+  if (b.asunto_id !== undefined) {
+    await supabase.from('asunto_registros').delete().in('numero', numeros)
+    if (b.asunto_id) {
+      await supabase.from('asunto_registros')
+        .upsert(numeros.map(n => ({ asunto_id: b.asunto_id, numero: n })))
+    }
+  }
+
+  // ── Corregir campos ──
+  const cambios: Record<string, any> = {}
+  for (const campo of EDITABLES) {
+    if (b[campo] !== undefined) cambios[campo] = limpiar(campo, b[campo])
+  }
+
+  if (Object.keys(cambios).length) {
+    if (cambios.fecha && b.mes === undefined) cambios.mes = mesDe(cambios.fecha)
+    cambios.updated_at = new Date().toISOString()
+    cambios.editado_at = new Date().toISOString()
+    cambios.editado_por_nombre = user.name ?? null
+    // Corregir algo es moverlo: cuenta como actividad del asunto.
+    cambios.movido_at = new Date().toISOString()
+
+    // Se anota qué se tocó aquí, para que la próxima carga del PDF no lo pise.
+    let q = supabase.from('matriz_registros').select('numero, editado_en_plataforma').in('numero', numeros)
+    if (companyId) q = q.eq('company_id', companyId)
+    const { data: previos } = await q
+
+    for (const p of previos ?? []) {
+      const marcados = new Set<string>([...(p.editado_en_plataforma ?? []), ...Object.keys(cambios)
+        .filter(c => (EDITABLES as readonly string[]).includes(c))])
+      let qu = supabase.from('matriz_registros')
+        .update({ ...cambios, editado_en_plataforma: [...marcados] })
+        .eq('numero', p.numero)
+      if (companyId) qu = qu.eq('company_id', companyId)
+      const { error } = await qu
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    }
+  }
+
+  let q = supabase.from('matriz_registros').select(CAMPOS).in('numero', numeros)
+  if (companyId) q = q.eq('company_id', companyId)
+  const { data } = await q
+  return NextResponse.json({ registros: data ?? [] })
+}
+
+/** Borrar un registro creado aquí. Lo que vino del PDF se borra en el Excel. */
+export async function DELETE(req: NextRequest) {
+  const user = await soloSuperadmin()
+  if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+  const companyId = await getActiveCompanyId()
+
+  const numero = (req.nextUrl.searchParams.get('numero') ?? '').toUpperCase()
+  if (!numero) return NextResponse.json({ error: 'numero requerido' }, { status: 400 })
+
+  let q = supabase.from('matriz_registros').select('origen_dato').eq('numero', numero)
+  if (companyId) q = q.eq('company_id', companyId)
+  const { data: r } = await q.maybeSingle()
+  if (!r) return NextResponse.json({ error: 'No existe' }, { status: 404 })
+  if (r.origen_dato !== 'plataforma') {
+    return NextResponse.json({
+      error: 'Ese registro viene de la matriz en Excel. Bórrelo allá y vuelva a subir el PDF; '
+        + 'si se borra aquí, la próxima carga lo trae de vuelta.',
+    }, { status: 409 })
+  }
+
+  await supabase.from('asunto_registros').delete().eq('numero', numero)
+  let qd = supabase.from('matriz_registros').delete().eq('numero', numero)
+  if (companyId) qd = qd.eq('company_id', companyId)
+  const { error } = await qd
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  return NextResponse.json({ ok: true })
+}

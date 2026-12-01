@@ -12,6 +12,7 @@
 
 export interface RegistroMatriz {
   numero: string            // R-113
+  mes: string | null
   fecha: string | null      // del hallazgo
   zona: string | null
   descripcion: string | null
@@ -41,6 +42,7 @@ export interface RegistroMatriz {
  * prefieren a las de la izquierda, que la gente escribe a mano.
  */
 const COLUMNAS: { desde: number; hasta: number; campo: keyof RegistroMatriz }[] = [
+  { desde: 640,  hasta: 760,  campo: 'mes' },
   { desde: 760,  hasta: 880,  campo: 'fecha' },
   { desde: 880,  hasta: 1080, campo: 'zona' },
   // La tarea y la descripción van juntas: el texto de la descripción va
@@ -108,6 +110,17 @@ export function estadoDe(v: string | null | undefined): 'CERRADA' | 'ABIERTA' | 
 export async function leerMatrizPDF(datos: Uint8Array): Promise<RegistroMatriz[]> {
   // La compilación legacy es la que corre fuera del navegador.
   const pdfjs: any = await import('pdfjs-dist/legacy/build/pdf.js')
+
+  // Y se le dice dónde está su «worker». Él lo busca por una ruta relativa que
+  // en el servidor no existe —allá solo se sube lo que se detecta que hace
+  // falta—, y entonces falla con un «Cannot find module ./pdf.worker.js» que
+  // en el computador nunca aparece.
+  try {
+    const resolver = eval('require') as NodeRequire
+    pdfjs.GlobalWorkerOptions.workerSrc = resolver.resolve('pdfjs-dist/legacy/build/pdf.worker.js')
+  } catch {
+    /* Si no se puede resolver, pdfjs sigue con su propia búsqueda. */
+  }
   const doc = await pdfjs.getDocument({ data: datos, useSystemFonts: true }).promise
 
   const registros: RegistroMatriz[] = []
