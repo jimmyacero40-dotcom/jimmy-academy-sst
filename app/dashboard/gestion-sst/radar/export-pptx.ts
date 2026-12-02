@@ -1,14 +1,17 @@
 /**
  * El informe de gerencia, en PowerPoint.
  *
- * Sigue la plantilla con la que Talento Humano presenta el avance semanal:
- * portada, resumen ejecutivo con cifras y gráfico, y una lámina por asunto con
- * su avance. Sale editable a propósito —el profesional de SST retoca antes de
- * presentar—, y por eso es .pptx y no una imagen.
+ * Usa la plantilla institucional de AgroSafe —«AVANCE DE GESTIÓN»—: la portada
+ * con la foto del cultivo y el logo en blanco, y las láminas de contenido en
+ * blanco con el logo a color abajo a la derecha, en Century Gothic. Las
+ * medidas y los tamaños de letra son los de la plantilla, no una aproximación.
+ *
+ * Sale editable a propósito: el profesional de SST retoca antes de presentar.
  *
  * Lo que aquí se escribe sale de los hechos, no de un relato semanal: cuántos
  * registros tiene el asunto, cuántos se cerraron y cuándo se movió por última
- * vez. Lo único redactado a mano es qué se necesita de gerencia.
+ * vez. Lo redactado a mano es la situación, lo que ha hecho SST y lo que se
+ * necesita de gerencia.
  */
 
 import {
@@ -17,21 +20,24 @@ import {
   type Asunto,
 } from '@/lib/radar-asuntos'
 
-const VERDE = '0F2A20'
+// Los colores de la marca, leídos de la plantilla.
+const VERDE = '12382A'
+const AZUL = '5C7FA8'
 const VERDE_CLARO = '10B981'
 const ROJO = 'DC2626'
 const AMBAR = 'F59E0B'
 const GRIS = '64748B'
 const BLANCO = 'FFFFFF'
+const TIPO = 'Century Gothic'
 
 const COLOR_NIVEL: Record<string, string> = {
   decision: ROJO, apoyo: 'EA580C', seguimiento: 'EAB308', informativo: VERDE_CLARO,
 }
 
-/** El logo, para la portada y el pie. */
-async function logo(): Promise<string | null> {
+/** Las imágenes de la plantilla, tal como vienen en el archivo original. */
+async function imagen(ruta: string): Promise<string | null> {
   try {
-    const r = await fetch('/images/agrosafe-pdf.jpg')
+    const r = await fetch(ruta)
     if (!r.ok) return null
     const b = await r.blob()
     return await new Promise(ok => {
@@ -40,6 +46,27 @@ async function logo(): Promise<string | null> {
       fr.readAsDataURL(b)
     })
   } catch { return null }
+}
+
+/**
+ * Cuánto alto ocupa un texto, para que un bloque no se monte sobre el otro.
+ *
+ * PowerPoint no reacomoda nada: si a un recuadro se le dan 1,0 pulgadas y el
+ * texto necesita 1,8, el sobrante se sale y aterriza encima del bloque de
+ * abajo —que fue justo lo que pasó con la situación y la gestión de SST—. Se
+ * estima cuántas líneas caben a lo ancho con ese tamaño de letra y se devuelve
+ * el alto que de verdad necesita.
+ */
+function altoDe(texto: string, ancho: number, tamano: number): number {
+  // Century Gothic es ancha: cada carácter mide cerca de 0,58 del tamaño.
+  const porLinea = Math.max(10, Math.floor((ancho * 72) / (tamano * 0.58)))
+  const lineas = texto.split('\n').reduce(
+    (n, parrafo) => n + Math.max(1, Math.ceil(parrafo.length / porLinea)), 0)
+  // Un 15 % de margen: PowerPoint corta por palabra completa, así que una
+  // palabra larga al final del renglón se baja entera y gasta más líneas de
+  // las que da la cuenta por caracteres. Quedarse corto aquí es volver a
+  // montar un bloque sobre otro.
+  return lineas * (tamano * 1.25) / 72 * 1.15
 }
 
 /**
@@ -66,12 +93,18 @@ async function cargarLibreria(): Promise<any> {
 export async function exportarRadarPPTX(asuntos: Asunto[], empresa = '') {
   const PptxGenJS = await cargarLibreria()
   const pptx = new PptxGenJS()
-  pptx.layout = 'LAYOUT_16x9'          // 10 × 5.63 pulgadas
+  pptx.layout = 'LAYOUT_16x9'          // 10 × 5.63 pulgadas, como la plantilla
   pptx.author = 'AgroSafe'
   pptx.company = empresa || 'AgroVenture Capital'
-  pptx.title = 'Radar SST · Avance de gestión'
+  pptx.title = 'Avance de gestión · Radar SST'
 
-  const marca = await logo()
+  const [foto, logoBlanco, marcaAgua, logoColor] = await Promise.all([
+    imagen('/plantilla/portada.jpg'),
+    imagen('/plantilla/agrosafe-blanco.png'),
+    imagen('/plantilla/marca-agua.png'),
+    imagen('/plantilla/agrosafe-color.jpg'),
+  ])
+
   const hoy = new Date().toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' })
 
   const vivos = asuntos.filter(a => a.estado !== 'cerrado')
@@ -81,46 +114,61 @@ export async function exportarRadarPPTX(asuntos: Asunto[], empresa = '') {
   const criticos = vivos.filter(a => a.prioridad === 'inmediata')
   const conVencidas = vivos.filter(a => a.registros_vencidos > 0)
 
-  const pie = (s: any, n: number) => {
-    s.addText(`RADAR SST · ${empresa || 'AGROVENTURE CAPITAL'} · CORTE AL ${hoy.toUpperCase()}`,
-      { x: 0.4, y: 5.15, w: 8.2, h: 0.3, fontSize: 8, color: GRIS, fontFace: 'Arial' })
-    s.addText(String(n), { x: 9.1, y: 5.15, w: 0.5, h: 0.3, fontSize: 8, color: GRIS, align: 'right', fontFace: 'Arial' })
+  /** Lo común de una lámina de contenido: fondo blanco y el logo a color. */
+  function lamina(n: number) {
+    const s = pptx.addSlide()
+    s.background = { color: BLANCO }
+    if (logoColor) s.addImage({ data: logoColor, x: 8.02, y: 4.64, w: 1.83, h: 0.91 })
+    s.addText(`AVANCE DE GESTIÓN · ${(empresa || 'AGROVENTURE CAPITAL').toUpperCase()} · CORTE AL ${hoy.toUpperCase()}`,
+      { x: 0.41, y: 5.2, w: 6.4, h: 0.25, fontSize: 8, color: GRIS, fontFace: TIPO })
+    s.addText(String(n), { x: 7.1, y: 5.2, w: 0.7, h: 0.25, fontSize: 8, color: GRIS, align: 'right', fontFace: TIPO })
+    return s
   }
 
-  // ── 1. Portada ──
+  // ── 1. Portada, con las medidas exactas de la plantilla ──
   const portada = pptx.addSlide()
   portada.background = { color: VERDE }
-  if (marca) portada.addImage({ data: marca, x: 0.5, y: 0.45, w: 2.2, h: 0.74 })
-  portada.addText('INFORME DE GESTIÓN · SEGURIDAD Y SALUD EN EL TRABAJO',
-    { x: 0.5, y: 1.7, w: 9, h: 0.3, fontSize: 11, color: '9DBFB0', bold: true, charSpacing: 2, fontFace: 'Arial' })
-  portada.addText('RADAR DE\nASUNTOS SST',
-    { x: 0.5, y: 2.05, w: 9, h: 1.5, fontSize: 40, color: BLANCO, bold: true, lineSpacingMultiple: 0.9, fontFace: 'Arial' })
-  portada.addText(`Corte al ${hoy}`,
-    { x: 0.5, y: 3.6, w: 9, h: 0.3, fontSize: 14, color: BLANCO, fontFace: 'Arial' })
-  portada.addText('Presentado a: Gerencia   ·   Preparado por el área de SST',
-    { x: 0.5, y: 4.6, w: 9, h: 0.3, fontSize: 10, color: '9DBFB0', fontFace: 'Arial' })
+  if (foto) portada.addImage({ data: foto, x: 0, y: 0, w: 10, h: 5.63 })
+  if (marcaAgua) portada.addImage({ data: marcaAgua, x: 4.51, y: -1.28, w: 5.67, h: 4.97 })
+  if (logoBlanco) portada.addImage({ data: logoBlanco, x: 6.63, y: 4.74, w: 2.83, h: 0.55 })
+
+  portada.addText([
+    { text: 'INFORME DE GESTIÓN · ', options: { fontSize: 11, color: BLANCO, fontFace: TIPO } },
+    { text: 'AGROSAFE', options: { fontSize: 11, color: BLANCO, bold: true, fontFace: TIPO } },
+  ], { x: 0.41, y: 1.4, w: 5.3, h: 0.3, fontFace: TIPO })
+
+  portada.addText('AVANCE DE\nGESTIÓN',
+    { x: 0.41, y: 1.75, w: 5.3, h: 1.5, fontSize: 40, color: BLANCO, bold: true,
+      lineSpacingMultiple: 0.92, fontFace: TIPO })
+
+  portada.addText(`RADAR SST · CORTE AL ${hoy.toUpperCase()}`,
+    { x: 0.41, y: 3.3, w: 5.3, h: 0.3, fontSize: 12, color: BLANCO, bold: true, charSpacing: 1, fontFace: TIPO })
+  portada.addText('Presentado a: Gerencia de Operaciones',
+    { x: 0.41, y: 3.75, w: 5.3, h: 0.28, fontSize: 12, color: BLANCO, fontFace: TIPO })
+  portada.addText('Preparado por el área de Seguridad y salud en el trabajo',
+    { x: 0.41, y: 4.05, w: 5.3, h: 0.25, fontSize: 9, color: BLANCO, fontFace: TIPO })
 
   // ── 2. Resumen ejecutivo ──
-  const resumen = pptx.addSlide()
+  const resumen = lamina(2)
   resumen.addText('RESUMEN EJECUTIVO',
-    { x: 0.4, y: 0.3, w: 6, h: 0.35, fontSize: 18, bold: true, color: VERDE, fontFace: 'Arial' })
+    { x: 0.41, y: 0.3, w: 6, h: 0.35, fontSize: 18, bold: true, color: VERDE, fontFace: TIPO })
   resumen.addText('Estado general de los asuntos de SST',
-    { x: 0.4, y: 0.68, w: 6, h: 0.25, fontSize: 11, color: GRIS, fontFace: 'Arial' })
+    { x: 0.41, y: 0.68, w: 6, h: 0.25, fontSize: 11, color: GRIS, fontFace: TIPO })
 
   const tarjetas: [number, string, string, string][] = [
-    [vivos.length, 'Asuntos abiertos', `${cerrados.length} cerrados de ${asuntos.length}`, '2563EB'],
+    [vivos.length, 'Asuntos abiertos', `${cerrados.length} cerrados de ${asuntos.length}`, AZUL],
     [porDecidir.length, 'Esperando decisión', 'de Gerencia', ROJO],
     [quietos.length, `Sin movimiento ${DIAS_QUIETO}+ días`, 'medido por hechos', AMBAR],
     [criticos.length, 'Críticos abiertos', `${conVencidas.length} con acciones vencidas`, ROJO],
   ]
   tarjetas.forEach(([n, titulo, pieT, color], i) => {
-    const x = 0.4 + i * 2.35
+    const x = 0.41 + i * 2.35
     resumen.addShape(pptx.ShapeType.roundRect, {
       x, y: 1.05, w: 2.15, h: 1.05, fill: { color: 'F4F7F5' }, line: { color: 'DDE4E0', width: 0.5 }, rectRadius: 0.06,
     })
-    resumen.addText(String(n), { x: x + 0.12, y: 1.12, w: 1.9, h: 0.5, fontSize: 26, bold: true, color, fontFace: 'Arial' })
-    resumen.addText(titulo, { x: x + 0.12, y: 1.58, w: 1.9, h: 0.22, fontSize: 9.5, bold: true, color: '1F2937', fontFace: 'Arial' })
-    resumen.addText(pieT, { x: x + 0.12, y: 1.78, w: 1.9, h: 0.22, fontSize: 8, color: GRIS, fontFace: 'Arial' })
+    resumen.addText(String(n), { x: x + 0.12, y: 1.12, w: 1.9, h: 0.46, fontSize: 26, bold: true, color, fontFace: TIPO })
+    resumen.addText(titulo, { x: x + 0.12, y: 1.6, w: 1.9, h: 0.18, fontSize: 9, bold: true, color: '1F2937', fontFace: TIPO })
+    resumen.addText(pieT, { x: x + 0.12, y: 1.8, w: 1.9, h: 0.22, fontSize: 7.5, color: GRIS, fontFace: TIPO })
   })
 
   // Gráfico: qué espera cada asunto de gerencia
@@ -130,11 +178,12 @@ export async function exportarRadarPPTX(asuntos: Asunto[], empresa = '') {
     labels: niveles.map(n => NIVELES[n].corto),
     values: niveles.map(n => vivos.filter(a => a.nivel === n).length),
   }], {
-    x: 0.4, y: 2.3, w: 4.6, h: 2.6,
+    x: 0.41, y: 2.3, w: 4.5, h: 2.5,
     barDir: 'col', chartColors: niveles.map(n => COLOR_NIVEL[n]),
-    showValue: true, dataLabelFontSize: 10, dataLabelColor: '1F2937',
-    showLegend: false, catAxisLabelFontSize: 9, valAxisHidden: true,
-    title: 'Qué espera cada asunto de Gerencia', showTitle: true, titleFontSize: 11, titleColor: VERDE,
+    showValue: true, dataLabelFontSize: 10, dataLabelColor: '1F2937', dataLabelFontFace: TIPO,
+    showLegend: false, catAxisLabelFontSize: 9, catAxisLabelFontFace: TIPO, valAxisHidden: true,
+    title: 'Qué espera cada asunto de Gerencia', showTitle: true, titleFontSize: 11,
+    titleColor: VERDE, titleFontFace: TIPO,
   })
 
   // Los que más llevan esperando
@@ -145,31 +194,32 @@ export async function exportarRadarPPTX(asuntos: Asunto[], empresa = '') {
   if (espera.length) {
     resumen.addChart(pptx.ChartType.bar, [{
       name: 'Días esperando',
-      labels: espera.map(a => (a.codigo ?? '') + ' ' + a.titulo.slice(0, 28)),
+      labels: espera.map(a => (a.codigo ?? '') + ' ' + a.titulo.slice(0, 26)),
       values: espera.map(a => a.dias_esperando ?? 0),
     }], {
-      x: 5.1, y: 2.3, w: 4.5, h: 2.6,
+      x: 5.05, y: 2.3, w: 4.55, h: 2.5,
       barDir: 'bar', chartColors: [ROJO],
       showValue: true, dataLabelFontSize: 9, dataLabelPosition: 'outEnd', dataLabelColor: '1F2937',
-      showLegend: false, catAxisLabelFontSize: 8, valAxisHidden: true,
-      title: 'Días esperando una decisión', showTitle: true, titleFontSize: 11, titleColor: VERDE,
+      dataLabelFontFace: TIPO,
+      showLegend: false, catAxisLabelFontSize: 8, catAxisLabelFontFace: TIPO, valAxisHidden: true,
+      title: 'Días esperando una decisión', showTitle: true, titleFontSize: 11,
+      titleColor: VERDE, titleFontFace: TIPO,
     })
   }
-  pie(resumen, 2)
 
   // ── 3. Una lámina por asunto, en el orden en que se presentan ──
   const paraPresentar = [...asuntos].sort(ordenGerencial)
     .filter(a => a.estado !== 'cerrado' || (a.dias_sin_movimiento ?? 99) < 30)
 
   paraPresentar.forEach((a, i) => {
-    const s = pptx.addSlide()
+    const s = lamina(i + 3)
     const nivel = NIVELES[a.nivel]
     const color = COLOR_NIVEL[a.nivel]
 
     s.addText(`${a.codigo ?? ''} · ${nivel.label.toUpperCase()}`,
-      { x: 0.4, y: 0.28, w: 9.2, h: 0.25, fontSize: 10, bold: true, color, charSpacing: 1, fontFace: 'Arial' })
+      { x: 0.41, y: 0.28, w: 9.2, h: 0.25, fontSize: 10, bold: true, color, charSpacing: 1, fontFace: TIPO })
     s.addText(a.titulo,
-      { x: 0.4, y: 0.55, w: 9.2, h: 0.5, fontSize: 19, bold: true, color: VERDE, fontFace: 'Arial' })
+      { x: 0.41, y: 0.55, w: 9.2, h: 0.5, fontSize: 17, bold: true, color: VERDE, fontFace: TIPO })
 
     // La cinta de estado: prioridad, estado y responsable.
     const cintas = [
@@ -179,8 +229,8 @@ export async function exportarRadarPPTX(asuntos: Asunto[], empresa = '') {
     ] as [string, string][]
     cintas.forEach(([texto, c], k) => {
       s.addText(texto, {
-        x: 0.4 + k * 2.4, y: 1.1, w: 2.3, h: 0.28, fontSize: 9, bold: true, color: c,
-        fill: { color: 'F4F7F5' }, align: 'center', valign: 'middle', fontFace: 'Arial',
+        x: 0.41 + k * 2.4, y: 1.12, w: 2.3, h: 0.28, fontSize: 8.5, bold: true, color: c,
+        fill: { color: 'F4F7F5' }, align: 'center', valign: 'middle', fontFace: TIPO,
       })
     })
 
@@ -201,53 +251,89 @@ export async function exportarRadarPPTX(asuntos: Asunto[], empresa = '') {
       hechos.push(`${plural(a.registros_vencidos, 'acción pasada', 'acciones pasadas')} de su fecha comprometida.`)
     }
 
-    // La situación solo se escribe si alguien la escribió: repetir abajo lo
-    // mismo que dicen los hechos llena la lámina sin decir nada nuevo.
-    let y = 1.55
-    if (a.situacion) {
-      s.addText('SITUACIÓN', { x: 0.4, y, w: 5.6, h: 0.22, fontSize: 9, bold: true, color: GRIS, charSpacing: 1, fontFace: 'Arial' })
-      s.addText(a.situacion,
-        { x: 0.4, y: y + 0.23, w: 5.6, h: 1.0, fontSize: 10.5, color: '1F2937', valign: 'top', fontFace: 'Arial' })
-      y += 1.3
-    }
-
     /*
-     * Lo que ha hecho SST.
+     * Los bloques de la izquierda se reparten el espacio que hay, medido.
      *
-     * Sin esto, un asunto abierto hace 89 días parece abandonado. La verdad
-     * suele ser que SST ya verificó, cotizó, registró y solicitó, y lo que
-     * falta es la decisión que se pide al lado. Es la lámina donde eso se
-     * sustenta, no se defiende de palabra en la reunión.
+     * La situación y la gestión de SST son textos escritos a mano: unas veces
+     * son dos renglones y otras son diez. Se calcula lo que ocupa cada uno y,
+     * si entre los tres no caben, se baja la letra hasta que quepan. Más vale
+     * leerlo un punto más pequeño que leerlo encima de lo de abajo.
      */
-    if (a.gestion_sst) {
-      s.addText('LO QUE HA HECHO SST', { x: 0.4, y, w: 5.6, h: 0.22, fontSize: 9, bold: true, color: GRIS, charSpacing: 1, fontFace: 'Arial' })
-      s.addText(a.gestion_sst,
-        { x: 0.4, y: y + 0.23, w: 5.6, h: 1.0, fontSize: 10.5, color: '1F2937', valign: 'top', fontFace: 'Arial' })
-      y += 1.3
+    const ANCHO = 5.5
+    const ARRIBA = 1.55
+    const ABAJO = 4.6                   // hasta donde llega antes del pie
+    const ALTO_TITULO = 0.24
+    const SEPARACION = 0.12
+
+    const bloques: { titulo: string; texto?: string; vinetas?: string[] }[] = []
+    if (a.situacion) bloques.push({ titulo: 'SITUACIÓN', texto: a.situacion })
+    if (a.gestion_sst) bloques.push({ titulo: 'LO QUE HA HECHO SST', texto: a.gestion_sst })
+    bloques.push({ titulo: 'LO QUE SE HA MOVIDO', vinetas: hechos })
+
+    let tamano = 10.5
+    let altos: number[] = []
+    for (;;) {
+      altos = bloques.map(b => altoDe(
+        b.texto ?? (b.vinetas ?? []).join('\n'), ANCHO - (b.vinetas ? 0.25 : 0), tamano))
+      const total = altos.reduce((t, h) => t + h, 0)
+        + bloques.length * (ALTO_TITULO + SEPARACION)
+      if (total <= ABAJO - ARRIBA || tamano <= 7) break
+      tamano -= 0.5
     }
 
-    const yHechos = y
-    s.addText('LO QUE SE HA MOVIDO', { x: 0.4, y: yHechos, w: 5.6, h: 0.22, fontSize: 9, bold: true, color: GRIS, charSpacing: 1, fontFace: 'Arial' })
-    s.addText(hechos.map(h => ({ text: h, options: { bullet: true, fontSize: 10, color: '374151' } })),
-      { x: 0.4, y: yHechos + 0.23, w: 5.6, h: Math.max(0.8, 4.15 - yHechos), valign: 'top', fontFace: 'Arial' })
+    let y = ARRIBA
+    bloques.forEach((b, k) => {
+      s.addText(b.titulo, {
+        x: 0.41, y, w: ANCHO, h: ALTO_TITULO,
+        fontSize: 9, bold: true, color: GRIS, charSpacing: 1, fontFace: TIPO,
+      })
+      const cuerpo = y + ALTO_TITULO
+      if (b.vinetas) {
+        s.addText(b.vinetas.map(h => ({ text: h, options: { bullet: true, fontSize: tamano, color: '374151' } })),
+          { x: 0.41, y: cuerpo, w: ANCHO, h: altos[k], valign: 'top', fontFace: TIPO })
+      } else {
+        s.addText(b.texto!, {
+          x: 0.41, y: cuerpo, w: ANCHO, h: altos[k],
+          fontSize: tamano, color: '1F2937', valign: 'top', fontFace: TIPO,
+        })
+      }
+      y = cuerpo + altos[k] + SEPARACION
+    })
 
-    // Lo que se le pide a gerencia, al lado y destacado.
+    // Lo que se le pide a gerencia, al lado y destacado. El recuadro también
+    // se estira según lo que diga, sin pasarse de donde empieza el logo.
+    const pedido = a.decision_requerida || 'Sin requerimiento registrado.'
+    const tamanoPedido = altoDe(pedido, 3.2, 10.5) > 2.0 ? 9 : 10.5
+    const altoPedido = Math.min(2.6, Math.max(1.3, altoDe(pedido, 3.2, tamanoPedido) + 0.5))
     s.addShape(pptx.ShapeType.roundRect, {
-      x: 6.2, y: 1.55, w: 3.4, h: 2.2, fill: { color: 'FEF2F2' }, line: { color, width: 1 }, rectRadius: 0.08,
+      x: 6.1, y: 1.55, w: 3.5, h: altoPedido,
+      fill: { color: 'FEF2F2' }, line: { color, width: 1 }, rectRadius: 0.08,
     })
     s.addText(nivel.label.toUpperCase(),
-      { x: 6.35, y: 1.65, w: 3.1, h: 0.25, fontSize: 9, bold: true, color, charSpacing: 1, fontFace: 'Arial' })
-    s.addText(a.decision_requerida || 'Sin requerimiento registrado.',
-      { x: 6.35, y: 1.92, w: 3.1, h: 1.7, fontSize: 10.5, color: '1F2937', valign: 'top', fontFace: 'Arial' })
+      { x: 6.25, y: 1.63, w: 3.2, h: 0.22, fontSize: 9, bold: true, color, charSpacing: 1, fontFace: TIPO })
+    s.addText(pedido, {
+      x: 6.25, y: 1.87, w: 3.2, h: altoPedido - 0.4,
+      fontSize: tamanoPedido, color: '1F2937', valign: 'top', fontFace: TIPO,
+    })
 
     const alertas = alertasDe(a)
     if (alertas.length) {
-      s.addText(alertas.map(x => x.label).join('   ·   '),
-        { x: 6.2, y: 3.85, w: 3.4, h: 0.3, fontSize: 9, bold: true, color: ROJO, align: 'center', fontFace: 'Arial' })
+      s.addText(alertas.map(x => x.label).join('   ·   '), {
+        x: 6.1, y: 1.65 + altoPedido, w: 3.5, h: 0.5,
+        fontSize: 8.5, bold: true, color: ROJO, align: 'center', valign: 'top', fontFace: TIPO,
+      })
     }
-
-    pie(s, i + 3)
   })
 
-  await pptx.writeFile({ fileName: `Radar_SST_${new Date().toISOString().slice(0, 10)}.pptx` })
+  // ── 4. Cierre, como la plantilla ──
+  const cierre = pptx.addSlide()
+  cierre.background = { color: VERDE }
+  if (marcaAgua) cierre.addImage({ data: marcaAgua, x: 4.51, y: -1.28, w: 5.67, h: 4.97 })
+  cierre.addText('GRACIAS',
+    { x: 0.41, y: 2.2, w: 6, h: 0.9, fontSize: 40, bold: true, color: BLANCO, fontFace: TIPO })
+  cierre.addText('Seguridad y Salud en el Trabajo · AgroVenture Capital',
+    { x: 0.41, y: 3.1, w: 6, h: 0.3, fontSize: 12, color: BLANCO, fontFace: TIPO })
+  if (logoBlanco) cierre.addImage({ data: logoBlanco, x: 6.63, y: 4.74, w: 2.83, h: 0.55 })
+
+  await pptx.writeFile({ fileName: `Avance_de_gestion_SST_${new Date().toISOString().slice(0, 10)}.pptx` })
 }
