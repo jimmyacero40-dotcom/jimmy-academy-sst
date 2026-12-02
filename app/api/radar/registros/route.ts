@@ -231,6 +231,84 @@ export async function PATCH(req: NextRequest) {
   const b = await req.json().catch(() => ({}))
 
   /**
+   * Combinar hallazgos que son el mismo.
+   *
+   * R-170 y R-180 son la misma mesa, reportada dos veces con nombres
+   * distintos. Gestionarlos aparte es hacer dos veces el trabajo y después
+   * cerrar uno a medias.
+   *
+   * El que sobrevive es el de número más bajo: es el que lleva más tiempo
+   * abierto y el que la gerencia ya tiene en el Radar. Los otros NO se borran
+   * —la matriz es un registro que se audita y en el Excel siguen existiendo—:
+   * se cierran diciendo a cuál se unieron, y lo suyo se pasa al que queda: los
+   * reportes de la gente, el asunto del Radar y su descripción y propuesta,
+   * que van a las observaciones para que no se pierda lo que alguien escribió.
+   */
+  if (Array.isArray(b.combinar) && b.combinar.length >= 2) {
+    const nums: string[] = [...new Set<string>(b.combinar.map((n: any) => String(n).toUpperCase()))]
+    const valor = (n: string) => Number(n.replace(/\D/g, '')) || 9999
+    const queda = String(b.en ?? '').toUpperCase() || nums.slice().sort((x, y) => valor(x) - valor(y))[0]
+    const absorbidos = nums.filter(n => n !== queda)
+    if (!nums.includes(queda)) {
+      return NextResponse.json({ error: 'El hallazgo que queda tiene que ser uno de los marcados' }, { status: 400 })
+    }
+
+    let qt = supabase.from('matriz_registros')
+      .select('numero, observaciones, descripcion, propuesta').in('numero', nums)
+    if (companyId) qt = qt.eq('company_id', companyId)
+    const { data: filas } = await qt
+    const porNumero = new Map((filas ?? []).map((f: any) => [f.numero, f]))
+    const destino = porNumero.get(queda)
+    if (!destino) return NextResponse.json({ error: `No existe ${queda}` }, { status: 404 })
+
+    const lineas: string[] = []
+    for (const n of absorbidos) {
+      const f = porNumero.get(n)
+      if (!f) continue
+      lineas.push(`Se unió ${n}: ${[f.descripcion, f.propuesta].filter(Boolean).join(' · ')}`
+        .replace(/\s+/g, ' ').trim())
+
+      // Los reportes de la gente siguen al hallazgo que queda.
+      await supabase.from('registro_reportes').update({ numero: queda }).eq('numero', n)
+
+      // Y si estaba en un asunto del Radar, el que queda hereda ese asunto.
+      const { data: enAsunto } = await supabase.from('asunto_registros')
+        .select('asunto_id').eq('numero', n)
+      for (const a of enAsunto ?? []) {
+        await supabase.from('asunto_registros')
+          .upsert({ asunto_id: a.asunto_id, numero: queda }, { onConflict: 'asunto_id,numero' })
+          .select()
+      }
+      await supabase.from('asunto_registros').delete().eq('numero', n)
+
+      let qc = supabase.from('matriz_registros').update({
+        estado: 'CERRADA',
+        observaciones: [porNumero.get(n)?.observaciones, `Se unió a ${queda}: es el mismo hallazgo.`]
+          .filter(Boolean).join('\n'),
+        movido_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        editado_por_nombre: user.name ?? null,
+        editado_at: new Date().toISOString(),
+      }).eq('numero', n)
+      if (companyId) qc = qc.eq('company_id', companyId)
+      await qc
+    }
+
+    let qu = supabase.from('matriz_registros').update({
+      observaciones: [destino.observaciones, ...lineas].filter(Boolean).join('\n'),
+      movido_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      editado_por_nombre: user.name ?? null,
+      editado_at: new Date().toISOString(),
+    }).eq('numero', queda)
+    if (companyId) qu = qu.eq('company_id', companyId)
+    await qu
+
+    await avisarAlReporte([queda], companyId)
+    return NextResponse.json({ ok: true, queda, absorbidos })
+  }
+
+  /**
    * Adjuntar un reporte a un hallazgo que ya existe.
    *
    * Dos trabajadores reportan lo mismo con días de diferencia: eso no son dos

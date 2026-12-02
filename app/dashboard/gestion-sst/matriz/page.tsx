@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import {
-  Table2, Loader2, AlertTriangle, Plus, X, Search, FileDown, Upload,
+  Table2, Loader2, AlertTriangle, Plus, X, Search, FileDown, Upload, Merge,
   Layers, Sparkles, Trash2, Check, ChevronRight, Radar as RadarIcon,
   Inbox, ArrowRightLeft,
 } from 'lucide-react'
@@ -83,6 +83,13 @@ export default function MatrizPage() {
       setError(null)
     } catch (e: any) { setError(e.message) }
     setCargando(false)
+  }, [])
+
+  // Al llegar desde RePortal con ?q=R-xxx, la tabla abre filtrada en ese
+  // hallazgo: si no, hay que buscarlo a mano entre 180 filas.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get('q')
+    if (q) setBusca(q)
   }, [])
 
   useEffect(() => {
@@ -212,6 +219,37 @@ export default function MatrizPage() {
       await cargar()
     } catch (e: any) { setError(e.message) }
     setPasando(null)
+  }
+
+  /**
+   * Juntar en uno los hallazgos que son el mismo.
+   *
+   * Queda el de número más bajo —el que lleva más tiempo abierto y el que
+   * gerencia ya tiene en el Radar—. Los otros no se borran: se cierran
+   * diciendo a cuál se unieron, y sus reportes, su asunto y lo que alguien
+   * escribió pasan al que queda.
+   */
+  async function combinar() {
+    const nums = [...marcados].sort((a, b) =>
+      (Number(a.replace(/\D/g, '')) || 0) - (Number(b.replace(/\D/g, '')) || 0))
+    const queda = nums[0]
+    const otros = nums.slice(1)
+    if (!window.confirm(
+      `Queda ${queda} y se le unen ${otros.join(', ')}.\n\n`
+      + `${otros.length === 1 ? 'Ese hallazgo se cierra' : 'Esos hallazgos se cierran'} diciendo que se `
+      + `${otros.length === 1 ? 'unió' : 'unieron'} a ${queda}. Sus reportes, su asunto del Radar y su `
+      + `descripción pasan a ${queda}. No se borra nada.\n\n¿Combinar?`)) return
+
+    setError(null)
+    const r = await fetch('/api/radar/registros', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ combinar: nums, en: queda }),
+    })
+    const d = await r.json().catch(() => ({}))
+    if (!r.ok) { setError(d.error ?? 'No se pudo combinar'); return }
+    setMarcados(new Set())
+    setAviso(`${otros.join(', ')} ${otros.length === 1 ? 'quedó unido' : 'quedaron unidos'} a ${queda}.`)
+    await cargar()
   }
 
   async function agrupar(asuntoId: string | null, numeros: string[]) {
@@ -498,6 +536,13 @@ export default function MatrizPage() {
               style={{ background: '#6366F1', color: '#fff' }}>
               <Layers size={12} /> Crear asunto con estos
             </button>
+            {marcados.size >= 2 && (
+              <button onClick={combinar}
+                className="flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-lg"
+                style={{ background: '#0EA5E9', color: '#fff' }}>
+                <Merge size={12} /> Combinar en uno
+              </button>
+            )}
             <button onClick={() => setMarcados(new Set())} className="text-xs" style={{ color: 'var(--text-faint)' }}>
               Quitar selección
             </button>

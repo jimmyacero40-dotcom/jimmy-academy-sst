@@ -36,6 +36,7 @@ export default function BandejaReportalPage() {
   const [bitacora, setBitacora] = useState<Evento[]>([])
   const [borrador, setBorrador] = useState<Record<string, any>>({})
   const [guardando, setGuardando] = useState(false)
+  const [pasando, setPasando] = useState(false)
   const [guardado, setGuardado] = useState(false)
   const [errorGestion, setErrorGestion] = useState<string | null>(null)
   const [corrigiendo, setCorrigiendo] = useState(false)
@@ -124,6 +125,48 @@ export default function BandejaReportalPage() {
     } finally { setGuardando(false) }
   }
 
+  /**
+   * Pasar el reporte abierto a la Matriz de Mejoras.
+   *
+   * Le toca el siguiente número libre y se trae lo que escribió el
+   * trabajador. De ahí en adelante el estado de este reporte sale del
+   * hallazgo, no de un desplegable: una sola verdad, la de la matriz.
+   */
+  const pasarALaMatriz = async () => {
+    if (!abierto) return
+    setPasando(true); setErrorGestion(null)
+    try {
+      const lista = await fetch('/api/radar/registros')
+      if (!lista.ok) throw new Error('No se pudo consultar la matriz')
+      const { siguiente } = await lista.json()
+
+      const res = await fetch('/api/radar/registros', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          numero: siguiente,
+          reporte_id: abierto.id,
+          fecha: abierto.fecha_reporte,
+          zona: (abierto.lugar || abierto.area || '').toUpperCase() || null,
+          tarea: (abierto.tipos ?? []).join(', ').toUpperCase() || null,
+          descripcion: abierto.descripcion,
+          origen: 'REPORTE DE CONDICIÓN INSEGURA',
+          tipo_accion: 'CORRECTIVA',
+          propuesta: abierto.sugerencia_mejora,
+          foto_antes: `Reporte ${abierto.codigo ?? ''} en RePortal`.trim(),
+          estado: 'ABIERTA',
+          fecha_solicitud: abierto.fecha_reporte,
+        }),
+      })
+      const d = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(d.error ?? 'No se pudo pasar a la matriz')
+      await cargar()
+      setAbierto(null)
+      window.alert(`${abierto.codigo ?? 'El reporte'} entró a la matriz como ${d.numero}.`
+        + ' Complete allá prioridad, responsable y fecha compromiso.')
+    } catch (e: any) { setErrorGestion(e.message) }
+    finally { setPasando(false) }
+  }
+
   const eliminar = async (r: ReporteHSE) => {
     setBorrando(true)
     try {
@@ -188,6 +231,12 @@ export default function BandejaReportalPage() {
           </h1>
           <p className="text-sm" style={{ color: 'var(--text-dim)' }}>
             Tarjetas de reporte HSE enviadas por los trabajadores
+          </p>
+          {/* Dos maneras de cambiar el estado, y cuál manda en cada caso. */}
+          <p className="text-[11px] mt-1" style={{ color: 'var(--text-faint)', maxWidth: 640 }}>
+            El estado se cambia en <strong>Ver y gestionar</strong>. Si el reporte ya pasó a la
+            Matriz de Mejoras, no se escribe aquí: sale del hallazgo —asignado, en proceso o
+            cerrado— y se actualiza solo.
           </p>
         </div>
       </div>
@@ -291,6 +340,15 @@ export default function BandejaReportalPage() {
                     <td className="px-3 py-2.5">
                       <span className="text-[11px] font-bold px-2 py-1 rounded-lg whitespace-nowrap"
                         style={{ background: `${est.color}1F`, color: est.color }}>{est.label}</span>
+                      {/* Si está en la matriz, el estado no se escribe aquí: se
+                          deduce del hallazgo. Decirlo evita que alguien lo
+                          busque en un desplegable que ya no existe. */}
+                      {(r as any).matriz_numero && (
+                        <span className="block text-[10px] font-bold mt-1 whitespace-nowrap"
+                          style={{ color: '#6366F1' }}>
+                          según {(r as any).matriz_numero}
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 py-2.5 text-xs whitespace-nowrap"
                       style={{ color: r.responsable_nombre ? 'var(--text)' : 'var(--text-faint)' }}>
@@ -542,10 +600,18 @@ export default function BandejaReportalPage() {
                   Lo que pase en la matriz es lo que ve quien reportó.
                   {abierto.responsable_nombre ? ` Hoy está a cargo de ${abierto.responsable_nombre}.` : ''}
                 </p>
-                <a href="/dashboard/gestion-sst/matriz"
+                {(abierto as any).hallazgo_estado && (
+                  <p className="text-xs mt-1" style={{ color: 'var(--text-dim)' }}>
+                    El hallazgo está <strong>{String((abierto as any).hallazgo_estado).toLowerCase()}</strong>
+                    {abierto.fecha_compromiso
+                      ? `, comprometido para el ${new Date(String(abierto.fecha_compromiso).slice(0,10) + 'T12:00:00').toLocaleDateString('es-CO')}.`
+                      : '.'}
+                  </p>
+                )}
+                <a href={`/dashboard/gestion-sst/matriz?q=${(abierto as any).matriz_numero}`}
                   className="inline-flex items-center gap-1.5 mt-3 px-3 py-2 rounded-lg text-xs font-bold"
                   style={{ background: '#6366F1', color: '#fff' }}>
-                  Abrir la Matriz de Mejoras
+                  Abrir {(abierto as any).matriz_numero} en la Matriz
                 </a>
               </div>
             ) : (
@@ -632,6 +698,28 @@ export default function BandejaReportalPage() {
                       onChange={e => setBorrador(b => ({ ...b, [campo]: e.target.value }))} />
                   </div>
                 ))}
+              </div>
+
+              {/* Pasarlo a la matriz sin salir de aquí.
+
+                  Antes había que irse a la Matriz de Mejoras, buscarlo en el
+                  panel de pendientes y pasarlo allá. Teniéndolo abierto, que
+                  toque dar un rodeo es la razón por la que las cosas se
+                  quedan sin pasar. */}
+              <div className="mt-4 p-3 rounded-xl"
+                style={{ background: 'rgba(99,102,241,0.06)', border: '1px dashed rgba(99,102,241,0.4)' }}>
+                <p className="text-xs font-bold" style={{ color: 'var(--text)' }}>
+                  ¿Esto es una mejora que hay que ejecutar?
+                </p>
+                <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-dim)' }}>
+                  Pásela a la Matriz de Mejoras y desde allá se gestiona: el estado de este
+                  reporte pasa a salir del hallazgo y quien reportó ve el avance.
+                </p>
+                <button onClick={pasarALaMatriz} disabled={pasando}
+                  className="mt-2 px-3 py-2 rounded-lg text-xs font-bold disabled:opacity-60"
+                  style={{ background: '#6366F1', color: '#fff' }}>
+                  {pasando ? 'Pasando…' : 'Pasar a la Matriz de Mejoras'}
+                </button>
               </div>
 
               <div className="flex items-center gap-2 mt-3">

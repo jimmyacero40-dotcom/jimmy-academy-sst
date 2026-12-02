@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { seguimientoDe } from '@/lib/seguimiento-reporte'
+import { seguimientoDe, estadoReporteDesdeHallazgo } from '@/lib/seguimiento-reporte'
 import { getCurrentUser, getActiveCompanyId, requierePermiso } from '@/lib/get-company'
 import { puedeEnviarse, faltantes } from '@/lib/reportes-hse'
 
@@ -41,7 +41,45 @@ export async function GET(req: NextRequest) {
       .select('*').eq('company_id', companyId).neq('estado', 'borrador')
       .order('created_at', { ascending: false })
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    return NextResponse.json({ reportes: data ?? [] })
+
+    /*
+     * El estado de lo que ya está en la matriz se deriva aquí, al leer.
+     *
+     * Antes se escribía en el reporte cada vez que alguien tocaba el
+     * hallazgo. Funcionaba mientras el cambio pasara por la plataforma, pero
+     * bastaba volver a subir el PDF de la matriz para que el reporte se
+     * quedara diciendo algo que ya no era cierto. Derivándolo al leer no hay
+     * forma de que las dos pantallas digan cosas distintas: la matriz manda, y
+     * lo que se guarda en el reporte solo vale mientras no esté enlazado.
+     */
+    const { data: enlaces } = await supabase.from('registro_reportes')
+      .select('reporte_id, numero')
+    const numeroDe = new Map((enlaces ?? []).map((e: any) => [e.reporte_id, e.numero]))
+    const numeros = [...new Set((data ?? [])
+      .map((r: any) => numeroDe.get(r.id)).filter(Boolean))] as string[]
+
+    const { data: hallazgos } = numeros.length
+      ? await supabase.from('matriz_registros')
+          .select('numero, estado, responsable, fecha_compromiso, fecha_ejecucion, evidencia_cierre, propuesta')
+          .in('numero', numeros)
+      : { data: [] as any[] }
+    const hallazgoDe = new Map((hallazgos ?? []).map((h: any) => [h.numero, h]))
+
+    const conMatriz = (data ?? []).map((r: any) => {
+      const numero = numeroDe.get(r.id)
+      const h = numero ? hallazgoDe.get(numero) : null
+      if (!h) return { ...r, matriz_numero: null }
+      return {
+        ...r,
+        matriz_numero: numero,
+        estado: estadoReporteDesdeHallazgo(h.estado, !!h.responsable),
+        responsable_nombre: h.responsable ?? r.responsable_nombre,
+        fecha_compromiso: h.fecha_compromiso ?? r.fecha_compromiso,
+        hallazgo_estado: h.estado,
+      }
+    })
+
+    return NextResponse.json({ reportes: conMatriz })
   }
 
   const user = await getCurrentUser()
