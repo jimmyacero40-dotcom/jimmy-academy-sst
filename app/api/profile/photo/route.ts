@@ -19,13 +19,21 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'La imagen no puede superar 4 MB' }, { status: 400 })
   }
 
-  const fileName = `profiles/${user.id}.jpg`
+  const fileName = `${user.id}.jpg`
 
   const arrayBuffer = await file.arrayBuffer()
   const buffer = Buffer.from(arrayBuffer)
 
-  // Reuse existing training-covers bucket (profiles/ subfolder)
-  const BUCKET = 'training-covers'
+  /*
+   * Las fotos de las personas tienen bodega propia.
+   *
+   * Antes iban en `training-covers`, la de las portadas de curso, dentro de
+   * una carpeta. Funcionaba, pero mezclaba fotografías de trabajadores con
+   * material de capacitación en el mismo sitio y con los mismos permisos: el
+   * día que haya que limpiar portadas o cambiarle el acceso a una de las dos
+   * cosas, no se puede tocar una sin tocar la otra.
+   */
+  const BUCKET = 'fotos-perfil'
 
   const { error: uploadError } = await supabase.storage
     .from(BUCKET)

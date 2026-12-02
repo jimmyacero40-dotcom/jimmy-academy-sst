@@ -15,11 +15,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Radar as RadarIcon, Loader2, AlertTriangle, Plus, X, Search, FileDown,
-  Upload, Trash2, CheckCircle, Clock, Link2, Presentation,
+  Upload, Trash2, CheckCircle, Clock, Link2, Presentation, Flame,
 } from 'lucide-react'
 import {
   NIVELES, ESTADOS_ASUNTO, PRIORIDADES_ASUNTO, DIAS_QUIETO,
-  alertasDe, ordenGerencial, dia, hoyCol,
+  alertasDe, ordenGerencial, ordenPorCodigo, topGerencial, dia, hoyCol,
   type Asunto, type Nivel, type EstadoAsunto, type Prioridad,
 } from '@/lib/radar-asuntos'
 import { Bloque, BarrasH, ColumnasAgrupadas, Circular, Cifra, TINTA, pct } from '@/components/panel/Graficos'
@@ -135,6 +135,8 @@ export default function RadarPage() {
   const [error, setError] = useState<string | null>(null)
   const [busca, setBusca] = useState('')
   const [filtro, setFiltro] = useState<'abiertos' | 'decision' | 'quietos' | 'vencidos' | 'todos'>('abiertos')
+  /** Por número es como se lee el Radar; por urgencia, como se atiende. */
+  const [orden, setOrden] = useState<'codigo' | 'urgencia'>('codigo')
   const [abierto, setAbierto] = useState<Asunto | null>(null)
   const [creando, setCreando] = useState(false)
   const [subiendo, setSubiendo] = useState(false)
@@ -188,6 +190,8 @@ export default function RadarPage() {
     return d.length ? Math.round(d.reduce((s, x) => s + x, 0) / d.length) : 0
   }, [porDecidir])
 
+  const top5 = useMemo(() => topGerencial(asuntos, 5), [asuntos])
+
   const visibles = useMemo(() => {
     const q = busca.trim().toLowerCase()
     let lista = asuntos
@@ -197,8 +201,8 @@ export default function RadarPage() {
     else if (filtro === 'vencidos') lista = conVencidas
     if (q) lista = lista.filter(a => [a.titulo, a.codigo, a.responsable, a.decision_requerida]
       .some(x => (x ?? '').toLowerCase().includes(q)))
-    return [...lista].sort(ordenGerencial)
-  }, [asuntos, vivos, porDecidir, quietos, conVencidas, filtro, busca])
+    return [...lista].sort(orden === 'codigo' ? ordenPorCodigo : ordenGerencial)
+  }, [asuntos, vivos, porDecidir, quietos, conVencidas, filtro, busca, orden])
 
   async function subirMatriz(archivo: File) {
     setSubiendo(true); setError(null)
@@ -344,6 +348,62 @@ export default function RadarPage() {
         </>
       )}
 
+      {/* ── Los cinco que gerencia tiene que atender ──
+
+          Veintidós temas no se atienden en un comité. Esto es la respuesta a
+          «¿por dónde empiezo?», con el porqué escrito al lado para que el
+          orden no sea un veredicto que nadie puede discutir. */}
+      {top5.length > 0 && (
+        <div className="terra-card p-5 mb-4">
+          <div className="flex items-center gap-2">
+            <Flame size={16} style={{ color: '#DC2626' }} />
+            <h2 className="text-sm font-black" style={{ color: 'var(--text)' }}>
+              Lo que Gerencia debe atender primero
+            </h2>
+          </div>
+          <p className="text-[11px] mt-0.5 mb-3" style={{ color: 'var(--text-dim)' }}>
+            Los cinco más urgentes de los {vivos.length} abiertos, por lo que esperan, lo que
+            tienen vencido y lo que llevan quietos.
+          </p>
+
+          <div className="space-y-2">
+            {top5.map(({ asunto: a, porque }, i) => {
+              const nivel = NIVELES[a.nivel]
+              return (
+                <button key={a.id} onClick={() => setAbierto(a)}
+                  className="w-full text-left flex items-start gap-3 p-3 rounded-xl"
+                  style={{ background: 'var(--bg)', border: '1px solid var(--border-subtle)' }}>
+                  <span className="flex-shrink-0 w-6 h-6 rounded-lg flex items-center justify-center text-xs font-black"
+                    style={{ background: i === 0 ? '#DC2626' : 'var(--bg-card)',
+                             color: i === 0 ? '#fff' : 'var(--text-dim)',
+                             border: i === 0 ? 'none' : '1px solid var(--border)' }}>
+                    {i + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-[11px] font-black font-mono" style={{ color: 'var(--text-faint)' }}>
+                        {a.codigo}
+                      </span>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                        style={{ background: `${nivel.color}1F`, color: nivel.color }}>
+                        {nivel.corto}
+                      </span>
+                      <span className="text-[11px]" style={{ color: 'var(--text-faint)' }}>
+                        {a.responsable || 'Sin responsable'}
+                      </span>
+                    </div>
+                    <p className="text-sm font-bold mt-0.5" style={{ color: 'var(--text)' }}>{a.titulo}</p>
+                    <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-dim)' }}>
+                      Porque {porque.join(', ')}.
+                    </p>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
       {/* ── La lista de asuntos ── */}
       {asuntos.length > 0 && (
         <div className="terra-card overflow-hidden">
@@ -353,6 +413,11 @@ export default function RadarPage() {
               <input value={busca} onChange={e => setBusca(e.target.value)}
                 placeholder="Buscar por asunto, código o responsable…" className={`${inp} pl-8`} style={estilo} />
             </div>
+            <select value={orden} onChange={e => setOrden(e.target.value as any)}
+              className={inp} style={{ ...estilo, width: 170 }}>
+              <option value="codigo">Por número (RAD-01…)</option>
+              <option value="urgencia">Por urgencia</option>
+            </select>
             <div className="flex gap-1 p-1 rounded-xl flex-wrap" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
               {([
                 ['abiertos', `Abiertos (${vivos.length})`],

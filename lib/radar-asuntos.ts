@@ -110,6 +110,62 @@ export function alertasDe(a: Asunto): Alerta[] {
 }
 
 /** Lo más grave primero: es el orden en que se presenta a gerencia. */
+/**
+ * Por número, que es como se lee el Radar.
+ *
+ * RAD-01, RAD-02, RAD-03… Viéndolo salteado —2, 16, 20, 17— uno no sabe si
+ * falta alguno ni dónde buscar el que tiene en la cabeza. La urgencia se
+ * resuelve aparte, con el top de gerencia y los filtros, no desordenando la
+ * lista.
+ */
+export function ordenPorCodigo(a: Asunto, b: Asunto): number {
+  const n = (x: Asunto) => Number(String(x.codigo ?? '').replace(/\D/g, '')) || 9999
+  return n(a) - n(b)
+}
+
+/**
+ * Qué tan urgente es, en un solo número, para poder decir por qué.
+ *
+ * Gerencia no puede atender veintidós temas: atiende cinco. El puntaje suma lo
+ * que de verdad aprieta —que esté esperando una decisión, que sea inmediato,
+ * que haya acciones vencidas, que lleve semanas quieto y que lleve meses
+ * abierto— y cada sumando queda escrito, para que el orden no sea un
+ * veredicto sin explicación.
+ */
+export function urgenciaDe(a: Asunto): { puntos: number; porque: string[] } {
+  if (a.estado === 'cerrado') return { puntos: 0, porque: [] }
+  const porque: string[] = []
+  let puntos = 0
+
+  if (a.nivel === 'decision') { puntos += 40; porque.push('espera una decisión de Gerencia') }
+  else if (a.nivel === 'apoyo') { puntos += 20; porque.push('necesita apoyo de Gerencia') }
+
+  if (a.prioridad === 'inmediata') { puntos += 30; porque.push('prioridad inmediata') }
+  else if (a.prioridad === 'alta') { puntos += 15; porque.push('prioridad alta') }
+
+  if (a.registros_vencidos > 0) {
+    puntos += Math.min(25, 10 + a.registros_vencidos * 3)
+    porque.push(`${a.registros_vencidos} ${a.registros_vencidos === 1 ? 'acción vencida' : 'acciones vencidas'}`)
+  }
+
+  const quieto = a.dias_sin_movimiento ?? 0
+  if (quieto >= DIAS_QUIETO) { puntos += Math.min(20, 10 + Math.floor(quieto / 10)); porque.push(`${quieto} días sin movimiento`) }
+
+  const esperando = a.dias_esperando ?? 0
+  if (esperando >= 30) { puntos += Math.min(20, Math.floor(esperando / 10)); porque.push(`${esperando} días esperando`) }
+
+  return { puntos, porque }
+}
+
+/** Los pocos que gerencia tiene que mirar hoy, con el porqué de cada uno. */
+export function topGerencial(asuntos: Asunto[], cuantos = 5) {
+  return asuntos
+    .filter(a => a.estado !== 'cerrado')
+    .map(a => ({ asunto: a, ...urgenciaDe(a) }))
+    .sort((x, y) => y.puntos - x.puntos || ordenPorCodigo(x.asunto, y.asunto))
+    .slice(0, cuantos)
+}
+
 export function ordenGerencial(a: Asunto, b: Asunto): number {
   const peso = (x: Asunto) => {
     if (x.estado === 'cerrado') return 1000

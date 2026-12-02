@@ -18,8 +18,12 @@ export const BALDE = 'training-covers'
 /**
  * De una dirección completa saca la ruta dentro del balde.
  *
- * Las fotos de perfil llevan un `?v=...` al final para que el navegador no
- * muestre la vieja; comparando la dirección entera parecían no estar en uso.
+ * Las direcciones llevan un `?v=...` al final para que el navegador no muestre
+ * la imagen vieja; comparando la dirección entera parecían no estar en uso.
+ *
+ * Las fotos de perfil ya viven en su propia bodega, así que esta función las
+ * descarta sola: no empiezan por `/training-covers/`. La consulta de
+ * `worker_profiles` se deja por si quedara alguna de antes.
  */
 export function rutaEnBodega(url: string | null | undefined): string | null {
   if (!url || typeof url !== 'string' || !url.startsWith('http')) return null

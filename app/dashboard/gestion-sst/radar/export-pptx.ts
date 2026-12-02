@@ -16,7 +16,7 @@
 
 import {
   NIVELES, ESTADOS_ASUNTO, PRIORIDADES_ASUNTO, DIAS_QUIETO,
-  alertasDe, ordenGerencial, dia,
+  alertasDe, ordenGerencial, ordenPorCodigo, topGerencial, dia,
   type Asunto,
 } from '@/lib/radar-asuntos'
 
@@ -207,12 +207,52 @@ export async function exportarRadarPPTX(asuntos: Asunto[], empresa = '') {
     })
   }
 
-  // ── 3. Una lámina por asunto, en el orden en que se presentan ──
-  const paraPresentar = [...asuntos].sort(ordenGerencial)
+  /* ── 3. Lo que Gerencia debe atender primero ──
+   *
+   * Veintidós temas no se atienden en un comité. Esta lámina responde «¿por
+   * dónde empiezo?» y deja escrito el porqué de cada puesto, para que el
+   * orden se pueda discutir en la reunión en vez de aceptarse a ciegas.
+   */
+  const top5 = topGerencial(asuntos, 5)
+  if (top5.length) {
+    const t = lamina(3)
+    t.addText('LO QUE GERENCIA DEBE ATENDER PRIMERO',
+      { x: 0.41, y: 0.3, w: 9, h: 0.35, fontSize: 18, bold: true, color: VERDE, fontFace: TIPO })
+    t.addText(`Los cinco más urgentes de los ${vivos.length} asuntos abiertos`,
+      { x: 0.41, y: 0.68, w: 9, h: 0.25, fontSize: 11, color: GRIS, fontFace: TIPO })
+
+    top5.forEach(({ asunto: a, porque }, i) => {
+      const y = 1.05 + i * 0.78
+      const color = COLOR_NIVEL[a.nivel]
+      t.addShape(pptx.ShapeType.roundRect, {
+        x: 0.41, y, w: 9.18, h: 0.68,
+        fill: { color: i === 0 ? 'FEF2F2' : 'F8FAF9' },
+        line: { color: i === 0 ? ROJO : 'DDE4E0', width: i === 0 ? 1 : 0.5 }, rectRadius: 0.06,
+      })
+      t.addText(String(i + 1), {
+        x: 0.52, y: y + 0.17, w: 0.34, h: 0.34, fontSize: 14, bold: true,
+        color: i === 0 ? BLANCO : GRIS, fill: { color: i === 0 ? ROJO : 'E8EDEA' },
+        align: 'center', valign: 'middle', fontFace: TIPO,
+      })
+      t.addText([
+        { text: `${a.codigo}  `, options: { fontSize: 10, bold: true, color: GRIS, fontFace: TIPO } },
+        { text: a.titulo, options: { fontSize: 11.5, bold: true, color: VERDE, fontFace: TIPO } },
+      ], { x: 0.96, y: y + 0.07, w: 6.6, h: 0.26, fontFace: TIPO })
+      t.addText(`Porque ${porque.join(', ')}.`,
+        { x: 0.96, y: y + 0.33, w: 6.6, h: 0.3, fontSize: 9, color: '374151', fontFace: TIPO })
+      t.addText(`${NIVELES[a.nivel].corto.toUpperCase()}
+${a.responsable || 'Sin responsable'}`,
+        { x: 7.7, y: y + 0.1, w: 1.8, h: 0.5, fontSize: 8.5, bold: true, color,
+          align: 'right', valign: 'middle', fontFace: TIPO })
+    })
+  }
+
+  // ── 4. Una lámina por asunto, en el orden en que se presentan ──
+  const paraPresentar = [...asuntos].sort(ordenPorCodigo)
     .filter(a => a.estado !== 'cerrado' || (a.dias_sin_movimiento ?? 99) < 30)
 
   paraPresentar.forEach((a, i) => {
-    const s = lamina(i + 3)
+    const s = lamina(i + (top5.length ? 4 : 3))
     const nivel = NIVELES[a.nivel]
     const color = COLOR_NIVEL[a.nivel]
 
@@ -325,7 +365,7 @@ export async function exportarRadarPPTX(asuntos: Asunto[], empresa = '') {
     }
   })
 
-  // ── 4. Cierre, como la plantilla ──
+  // ── 5. Cierre, como la plantilla ──
   const cierre = pptx.addSlide()
   cierre.background = { color: VERDE }
   if (marcaAgua) cierre.addImage({ data: marcaAgua, x: 4.51, y: -1.28, w: 5.67, h: 4.97 })
