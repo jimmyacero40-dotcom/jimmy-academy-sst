@@ -17,6 +17,7 @@
     "@types/nodemailer": "^8.0.2",
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",
+    "exceljs": "^4.4.0",
     "framer-motion": "^11.3.0",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.8",

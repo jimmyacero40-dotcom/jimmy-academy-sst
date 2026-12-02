@@ -24,7 +24,7 @@ import {
   diasAbierta, diasAtraso, antiguedad, alertaDe, sugerirGrupos,
   type Registro, type GrupoSugerido,
 } from '@/lib/matriz'
-import { exportarMatrizExcel } from './export-excel'
+import { exportarMatrizMT08 } from '@/lib/matriz-excel'
 
 interface AsuntoBreve { id: string; codigo: string | null; titulo: string }
 
@@ -276,10 +276,11 @@ export default function MatrizPage() {
             <input type="file" accept="application/pdf" className="hidden" disabled={subiendo}
               onChange={e => { const f = e.target.files?.[0]; if (f) subirMatriz(f); e.currentTarget.value = '' }} />
           </label>
-          <button onClick={() => exportarMatrizExcel(visibles, empresa)}
+          <button onClick={() => exportarMatrizMT08(visibles, empresa)}
+            title="Baja la hoja igual al AVC-MT08: mismas columnas, mismas celdas combinadas. Se pega en el libro de siempre y las fórmulas siguen calculando."
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold"
             style={{ border: '1px solid var(--border)', color: 'var(--text-dim)', background: 'var(--bg-card)' }}>
-            <FileDown size={13} /> Bajar a Excel
+            <FileDown size={13} /> Bajar a Excel (AVC-MT08)
           </button>
           <button onClick={() => setSugeridos(sugerirGrupos(registros))}
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold"
