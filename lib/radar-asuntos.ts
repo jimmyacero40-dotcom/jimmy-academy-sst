@@ -26,6 +26,8 @@ export interface Asunto {
   nivel: Nivel
   estado: EstadoAsunto
   situacion: string | null
+  /** Lo que ha hecho SST. Es lo que defiende al área cuando el tema lleva meses. */
+  gestion_sst: string | null
   decision_requerida: string | null
   responsable: string | null
   fecha_apertura: string

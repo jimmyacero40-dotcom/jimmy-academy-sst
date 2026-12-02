@@ -203,16 +203,33 @@ export async function exportarRadarPPTX(asuntos: Asunto[], empresa = '') {
 
     // La situación solo se escribe si alguien la escribió: repetir abajo lo
     // mismo que dicen los hechos llena la lámina sin decir nada nuevo.
+    let y = 1.55
     if (a.situacion) {
-      s.addText('SITUACIÓN', { x: 0.4, y: 1.55, w: 5.6, h: 0.22, fontSize: 9, bold: true, color: GRIS, charSpacing: 1, fontFace: 'Arial' })
+      s.addText('SITUACIÓN', { x: 0.4, y, w: 5.6, h: 0.22, fontSize: 9, bold: true, color: GRIS, charSpacing: 1, fontFace: 'Arial' })
       s.addText(a.situacion,
-        { x: 0.4, y: 1.78, w: 5.6, h: 1.1, fontSize: 11, color: '1F2937', valign: 'top', fontFace: 'Arial' })
+        { x: 0.4, y: y + 0.23, w: 5.6, h: 1.0, fontSize: 10.5, color: '1F2937', valign: 'top', fontFace: 'Arial' })
+      y += 1.3
     }
 
-    const yHechos = a.situacion ? 2.95 : 1.55
+    /*
+     * Lo que ha hecho SST.
+     *
+     * Sin esto, un asunto abierto hace 89 días parece abandonado. La verdad
+     * suele ser que SST ya verificó, cotizó, registró y solicitó, y lo que
+     * falta es la decisión que se pide al lado. Es la lámina donde eso se
+     * sustenta, no se defiende de palabra en la reunión.
+     */
+    if (a.gestion_sst) {
+      s.addText('LO QUE HA HECHO SST', { x: 0.4, y, w: 5.6, h: 0.22, fontSize: 9, bold: true, color: GRIS, charSpacing: 1, fontFace: 'Arial' })
+      s.addText(a.gestion_sst,
+        { x: 0.4, y: y + 0.23, w: 5.6, h: 1.0, fontSize: 10.5, color: '1F2937', valign: 'top', fontFace: 'Arial' })
+      y += 1.3
+    }
+
+    const yHechos = y
     s.addText('LO QUE SE HA MOVIDO', { x: 0.4, y: yHechos, w: 5.6, h: 0.22, fontSize: 9, bold: true, color: GRIS, charSpacing: 1, fontFace: 'Arial' })
     s.addText(hechos.map(h => ({ text: h, options: { bullet: true, fontSize: 10, color: '374151' } })),
-      { x: 0.4, y: yHechos + 0.23, w: 5.6, h: a.situacion ? 1.4 : 2.6, valign: 'top', fontFace: 'Arial' })
+      { x: 0.4, y: yHechos + 0.23, w: 5.6, h: Math.max(0.8, 4.15 - yHechos), valign: 'top', fontFace: 'Arial' })
 
     // Lo que se le pide a gerencia, al lado y destacado.
     s.addShape(pptx.ShapeType.roundRect, {

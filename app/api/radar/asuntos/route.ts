@@ -25,7 +25,7 @@ async function soloSuperadmin() {
 }
 
 const CAMPOS = `id, codigo, titulo, prioridad, nivel, estado, situacion,
-  decision_requerida, responsable, fecha_apertura, espera_desde, fecha_cierre,
+  gestion_sst, decision_requerida, responsable, fecha_apertura, espera_desde, fecha_cierre,
   ultimo_movimiento, creado_por_nombre, created_at, updated_at`
 
 const soloFecha = (v: any): string | null =>
@@ -154,6 +154,7 @@ export async function POST(req: NextRequest) {
     nivel: b.nivel ?? 'seguimiento',
     estado: b.estado ?? 'en_gestion',
     situacion: String(b.situacion ?? '').trim().slice(0, 4000) || null,
+    gestion_sst: String(b.gestion_sst ?? '').trim().slice(0, 4000) || null,
     decision_requerida: String(b.decision_requerida ?? '').trim().slice(0, 4000) || null,
     responsable: String(b.responsable ?? '').trim().slice(0, 120) || null,
     fecha_apertura: b.fecha_apertura || undefined,
@@ -181,7 +182,7 @@ export async function PATCH(req: NextRequest) {
   if (!b.id) return NextResponse.json({ error: 'Asunto no indicado' }, { status: 400 })
 
   const cambios: Record<string, any> = { updated_at: new Date().toISOString() }
-  for (const campo of ['titulo', 'situacion', 'decision_requerida', 'responsable']) {
+  for (const campo of ['titulo', 'situacion', 'gestion_sst', 'decision_requerida', 'responsable']) {
     if (b[campo] !== undefined) cambios[campo] = String(b[campo] ?? '').trim().slice(0, 4000) || null
   }
   for (const campo of ['prioridad', 'nivel', 'estado']) {

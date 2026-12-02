@@ -463,6 +463,7 @@ function Detalle({ asunto, sueltos, onCerrar, onGuardado, onError }: {
     prioridad: asunto.prioridad as Prioridad,
     responsable: asunto.responsable ?? '',
     situacion: asunto.situacion ?? '',
+    gestion_sst: asunto.gestion_sst ?? '',
     decision_requerida: asunto.decision_requerida ?? '',
     espera_desde: asunto.espera_desde ?? '',
   })
@@ -569,6 +570,15 @@ function Detalle({ asunto, sueltos, onCerrar, onGuardado, onError }: {
 
         <div>
           <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>
+            Qué ha hecho SST
+          </label>
+          <textarea rows={3} value={f.gestion_sst} onChange={e => set('gestion_sst', e.target.value)}
+            placeholder="Lo verificado, cotizado, registrado y solicitado. Es lo que responde cuando preguntan por qué lleva tanto."
+            className={inp} style={{ ...estilo, resize: 'none' }} />
+        </div>
+
+        <div>
+          <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>
             Qué necesitamos de gerencia
           </label>
           <textarea rows={3} value={f.decision_requerida} onChange={e => set('decision_requerida', e.target.value)}
@@ -644,7 +654,7 @@ function Nuevo({ sueltos, onCerrar, onListo }: {
 }) {
   const [f, setF] = useState({
     titulo: '', nivel: 'seguimiento', prioridad: 'media', estado: 'en_gestion',
-    responsable: '', decision_requerida: '', situacion: '', fecha_apertura: hoyCol(),
+    responsable: '', decision_requerida: '', gestion_sst: '', situacion: '', fecha_apertura: hoyCol(),
   })
   const [registros, setRegistros] = useState<string[]>([])
   const [guardando, setGuardando] = useState(false)
