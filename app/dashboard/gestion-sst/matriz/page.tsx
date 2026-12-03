@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import {
   Table2, Loader2, AlertTriangle, Plus, X, Search, FileDown, Upload, Merge, CheckCircle,
+  Users,
   Layers, Sparkles, Trash2, Check, ChevronRight, Radar as RadarIcon,
   Inbox, ArrowRightLeft,
 } from 'lucide-react'
@@ -75,6 +76,8 @@ export default function MatrizPage() {
   const [sugeridos, setSugeridos] = useState<GrupoSugerido[] | null>(null)
   /** Asuntos del Radar que se quedaron sin hallazgos abiertos. */
   const [porCerrar, setPorCerrar] = useState<AsuntoSinPendientes[]>([])
+  /** Lo que los comités proponen y espera revisión. */
+  const [solicitudes, setSolicitudes] = useState<any[]>([])
   /** Cuentas que pueden ejecutar: para que el hallazgo le llegue a su pantalla. */
   const [cuentas, setCuentas] = useState<{ id: string; nombre: string; cargo?: string | null }[]>([])
 
@@ -99,8 +102,16 @@ export default function MatrizPage() {
     if (q) setBusca(q)
   }, [])
 
+  const cargarSolicitudes = useCallback(() => {
+    fetch('/api/comites/solicitudes')
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => setSolicitudes(d?.solicitudes ?? []))
+      .catch(() => {})
+  }, [])
+
   useEffect(() => {
     cargar()
+    cargarSolicitudes()
     fetch('/api/companies').then(r => r.ok ? r.json() : [])
       .then((d: any[]) => setEmpresa(d?.[0]?.name ?? '')).catch(() => {})
     fetch('/api/reportes-hse/responsables').then(r => r.ok ? r.json() : null)
@@ -429,6 +440,36 @@ export default function MatrizPage() {
         </div>
       )}
 
+      {/* ── Lo que proponen los comités ──
+
+          Un comité no escribe en la matriz: propone. Lo que decidió en su
+          acta llega aquí con el mismo aviso de parecidos que los reportes,
+          porque el COPASST puede pedir lo mismo que ya reportó un trabajador.
+          Lo que se decida vuelve al acta, a la columna de la matriz. */}
+      {solicitudes.length > 0 && (
+        <div className="terra-card p-5 space-y-3">
+          <div>
+            <h2 className="text-sm font-black flex items-center gap-2" style={{ color: 'var(--text)' }}>
+              <Users size={15} style={{ color: '#A855F7' }} />
+              {solicitudes.length} {solicitudes.length === 1
+                ? 'compromiso de comité esperando su revisión'
+                : 'compromisos de comités esperando su revisión'}
+            </h2>
+            <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-dim)' }}>
+              Vienen de actas ya firmadas. Lo que apruebe queda con su número en el acta, en la
+              columna «N° seguimiento Mt. Mejoras».
+            </p>
+          </div>
+          <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
+            {solicitudes.map(x => (
+              <SolicitudComite key={x.id} solicitud={x} siguiente={siguiente}
+                onListo={() => { cargarSolicitudes(); cargar() }}
+                onError={setError} />
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* ── Lo que llega de RePortal ── */}
       {pendientes.length > 0 && (
         <div className="terra-card p-5 space-y-3">
@@ -749,6 +790,119 @@ function Lista({ campo, valor, usados = [], onCambio }: {
       {opciones.map(o => <option key={o} value={o}>{o}</option>)}
       {abierta && <option value="__otro__">Otro…</option>}
     </select>
+  )
+}
+
+/**
+ * Un compromiso de comité esperando revisión.
+ *
+ * Tres caminos, los mismos que con un reporte de RePortal: abrirlo como
+ * hallazgo nuevo, sumarlo a uno que ya está abierto, o devolverlo diciendo por
+ * qué. Lo que se decida vuelve al acta, con quién lo revisó y cuándo: un
+ * número que aparece en un acta sin saber quién lo autorizó no es evidencia.
+ */
+function SolicitudComite({ solicitud, siguiente, onListo, onError }: {
+  solicitud: any
+  siguiente: string
+  onListo: () => void
+  onError: (e: string) => void
+}) {
+  const [trabajando, setTrabajando] = useState(false)
+  const [rechazando, setRechazando] = useState(false)
+  const [motivo, setMotivo] = useState('')
+
+  async function decidir(cuerpo: any) {
+    setTrabajando(true)
+    const r = await fetch('/api/comites/solicitudes', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: solicitud.id, ...cuerpo }),
+    })
+    const d = await r.json().catch(() => ({}))
+    setTrabajando(false)
+    if (!r.ok) { onError(d.error ?? 'No se pudo'); return }
+    onListo()
+  }
+
+  return (
+    <div className="p-3 rounded-xl" style={{ background: 'var(--bg)', border: '1px solid var(--border-subtle)' }}>
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className="text-[10px] font-black px-2 py-0.5 rounded-full"
+          style={{ background: 'rgba(168,85,247,0.14)', color: '#A855F7' }}>
+          {solicitud.comite ?? 'Comité'}
+        </span>
+        <span className="text-[11px] font-mono font-bold" style={{ color: 'var(--text-faint)' }}>
+          {solicitud.acta}
+        </span>
+        <span className="text-[11px]" style={{ color: 'var(--text-faint)' }}>{corto(solicitud.fecha_acta)}</span>
+      </div>
+      <p className="text-xs mt-1" style={{ color: 'var(--text)' }}>{solicitud.accion}</p>
+      <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-faint)' }}>
+        {[solicitud.responsable,
+          solicitud.fecha_compromiso ? `para el ${corto(solicitud.fecha_compromiso)}` : null,
+          solicitud.evidencia].filter(Boolean).join(' · ')}
+      </p>
+
+      {(solicitud.parecidos ?? []).length > 0 && (
+        <div className="mt-2 p-2 rounded-lg"
+          style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.3)' }}>
+          <p className="text-[10px] font-black flex items-center gap-1" style={{ color: '#F59E0B' }}>
+            <AlertTriangle size={10} /> Revise si no es algo que ya está abierto
+          </p>
+          <div className="space-y-1.5 mt-1.5">
+            {(solicitud.parecidos ?? []).map((pa: any) => (
+              <div key={pa.numero} className="flex items-start gap-2">
+                <button disabled={trabajando}
+                  onClick={() => decidir({ decision: 'adjuntar', numero: pa.numero })}
+                  className="text-[10px] font-bold px-2 py-1 rounded-lg flex-shrink-0 disabled:opacity-60"
+                  style={{ background: '#F59E0B', color: '#111827' }}>
+                  Sumar a {pa.numero}
+                </button>
+                <p className="text-[11px] min-w-0" style={{ color: 'var(--text-dim)' }}>
+                  <span className="font-bold">{Math.round(pa.puntaje ?? 0)}%</span>
+                  {' · '}{(pa.descripcion ?? '').slice(0, 110)}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {rechazando ? (
+        <div className="mt-2 space-y-2">
+          <textarea rows={2} value={motivo} onChange={e => setMotivo(e.target.value)}
+            placeholder="¿Por qué no pasa a la matriz? Esto queda en el acta."
+            className={inp} style={{ ...estilo, resize: 'none' }} />
+          <div className="flex gap-2">
+            <button onClick={() => setRechazando(false)}
+              className="text-[11px] font-semibold px-3 py-1.5 rounded-lg"
+              style={{ border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+              Cancelar
+            </button>
+            <button disabled={trabajando || !motivo.trim()}
+              onClick={() => decidir({ decision: 'rechazar', motivo })}
+              className="text-[11px] font-bold px-3 py-1.5 rounded-lg disabled:opacity-50"
+              style={{ background: '#EF4444', color: '#fff' }}>
+              Devolver al comité
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex gap-2 mt-2 flex-wrap">
+          <button disabled={trabajando}
+            onClick={() => decidir({ decision: 'aprobar', numero: siguiente })}
+            className="text-[11px] font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5 disabled:opacity-60"
+            style={{ background: '#0EA5E9', color: '#fff' }}>
+            {trabajando ? <Loader2 size={11} className="animate-spin" /> : <Plus size={11} />}
+            Abrir como {siguiente}
+          </button>
+          <button disabled={trabajando} onClick={() => setRechazando(true)}
+            className="text-[11px] font-semibold px-3 py-1.5 rounded-lg"
+            style={{ border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+            No pasa a la matriz
+          </button>
+        </div>
+      )}
+    </div>
   )
 }
 

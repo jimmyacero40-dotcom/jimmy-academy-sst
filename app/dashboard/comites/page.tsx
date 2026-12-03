@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import {
-  Users, Loader2, AlertTriangle, Plus, X, CalendarClock, ShieldCheck, Lock, Pencil,
+  Users, Loader2, AlertTriangle, Plus, X, CalendarClock, ShieldCheck, Lock, Pencil, FileText,
 } from 'lucide-react'
 import {
   TIPOS_COMITE, ROLES_COMITE, CONDICIONES_COMITE, alertasDeComite, diasParaVencer,
@@ -77,6 +77,12 @@ export default function ComitesPage() {
             Quién los integra, desde cuándo están vigentes y si se están reuniendo como deben
           </p>
         </div>
+        <div className="flex gap-2">
+          <a href="/dashboard/comites/actas"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-bold"
+            style={{ border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+            <FileText size={14} /> Actas
+          </a>
         {puedeAdministrar && (
           <button onClick={() => setCreando(true)}
             className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-bold"
@@ -84,6 +90,7 @@ export default function ComitesPage() {
             <Plus size={14} /> Registrar comité
           </button>
         )}
+        </div>
       </div>
 
       {error && (
