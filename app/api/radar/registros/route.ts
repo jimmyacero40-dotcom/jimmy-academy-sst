@@ -79,6 +79,51 @@ async function avisarAlReporte(numeros: string[], companyId: string | null) {
   }
 }
 
+/**
+ * Los asuntos del Radar que, tras tocar estos registros, se quedan sin
+ * ninguno abierto —y que siguen abiertos ellos mismos—.
+ */
+async function asuntosQueQuedanSinPendientes(numeros: string[], companyId: string | null) {
+  if (!numeros.length) return [] as any[]
+
+  const { data: enlaces } = await supabase.from('asunto_registros')
+    .select('asunto_id, numero').in('numero', numeros)
+  const ids = [...new Set((enlaces ?? []).map((e: any) => e.asunto_id))]
+  if (!ids.length) return []
+
+  let qa = supabase.from('radar_asuntos').select('id, codigo, titulo, estado, situacion').in('id', ids)
+  if (companyId) qa = qa.eq('company_id', companyId)
+  const { data: asuntos } = await qa
+  const vivos = (asuntos ?? []).filter((a: any) => a.estado !== 'cerrado')
+  if (!vivos.length) return []
+
+  // Todos los registros de esos asuntos, para ver si queda alguno abierto.
+  const { data: todos } = await supabase.from('asunto_registros')
+    .select('asunto_id, numero').in('asunto_id', vivos.map((a: any) => a.id))
+  const deAsunto = new Map<string, string[]>()
+  for (const t of todos ?? []) {
+    if (!deAsunto.has(t.asunto_id)) deAsunto.set(t.asunto_id, [])
+    deAsunto.get(t.asunto_id)!.push(t.numero)
+  }
+  const todosNumeros = [...new Set((todos ?? []).map((t: any) => t.numero))]
+  const { data: regs } = todosNumeros.length
+    ? await supabase.from('matriz_registros').select('numero, estado').in('numero', todosNumeros)
+    : { data: [] as any[] }
+  const estadoDe = new Map((regs ?? []).map((r: any) => [r.numero, r.estado]))
+
+  return vivos
+    .map((a: any) => {
+      const suyos = deAsunto.get(a.id) ?? []
+      const abiertos = suyos.filter(n => !estaCerrado(estadoDe.get(n)))
+      return { ...a, total: suyos.length, abiertos: abiertos.length }
+    })
+    .filter((a: any) => a.total > 0 && a.abiertos === 0)
+    .map((a: any) => ({
+      id: a.id, codigo: a.codigo, titulo: a.titulo,
+      situacion: a.situacion, total: a.total,
+    }))
+}
+
 export async function GET() {
   const user = await soloSuperadmin()
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
@@ -398,10 +443,21 @@ export async function PATCH(req: NextRequest) {
 
   await avisarAlReporte(numeros, companyId)
 
+  /*
+   * ¿Este cierre dejó algún asunto del Radar sin materia prima?
+   *
+   * Un asunto vive de sus hallazgos. Cuando se cierra el último, el asunto se
+   * queda abierto sin nada pendiente debajo: en el informe sigue pidiéndole
+   * una decisión a gerencia sobre algo que ya se resolvió. Nadie se acuerda de
+   * ir al Radar a cerrarlo, así que se avisa aquí, que es donde la persona
+   * está en ese momento.
+   */
+  const sinPendientes = await asuntosQueQuedanSinPendientes(numeros, companyId)
+
   let q = supabase.from('matriz_registros').select(CAMPOS).in('numero', numeros)
   if (companyId) q = q.eq('company_id', companyId)
   const { data } = await q
-  return NextResponse.json({ registros: data ?? [] })
+  return NextResponse.json({ registros: data ?? [], sinPendientes })
 }
 
 /** Borrar un registro creado aquí. Lo que vino del PDF se borra en el Excel. */

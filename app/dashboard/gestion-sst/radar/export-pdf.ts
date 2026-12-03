@@ -126,18 +126,25 @@ export async function exportarRadarPDF(asuntos: Asunto[], empresa = '') {
   const resueltos = historicoResuelto(asuntos)
   if (resueltos.length) {
     const desde = (doc as any).lastAutoTable?.finalY ?? y
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(15, 42, 32)
+    doc.text(`Lo resuelto en ${new Date().getFullYear()} · ${resueltos.length} asuntos`, 10, desde + 6)
     autoTable(doc, {
-      head: [[`Lo resuelto en ${new Date().getFullYear()} · ${resueltos.length} asuntos`, '', '', '']],
+      head: [['Asunto', 'Responsable', 'Cerrado el', 'Cómo quedó']],
       body: resueltos.map(a => [
         `${a.codigo ?? ''} ${a.titulo}`.trim(),
         a.responsable ?? 'Sin asignar',
-        `Cerrado el ${dia(a.fecha_cierre ?? a.ultimo_movimiento_real)}`,
-        (a.gestion_sst || a.situacion || '').replace(/\s+/g, ' ').trim().slice(0, 220)
+        dia(a.fecha_cierre ?? a.ultimo_movimiento_real),
+        // Cómo quedó, completo: autoTable parte el texto en renglones, así
+        // que no hay por qué cortarlo con puntos suspensivos.
+        (a.situacion || a.gestion_sst || '').replace(/\s+/g, ' ').trim()
           || `${a.total_registros} registros de la Matriz, cerrados`,
       ]),
-      startY: desde + 8,
+      startY: desde + 9,
       margin: { top: 24, left: 10, right: 10, bottom: 12 },
       theme: 'grid',
+      // Una fila no se parte entre dos páginas: partida, la primera hoja
+      // termina con un pedazo de frase sin asunto al lado.
+      rowPageBreak: 'avoid',
       styles: { fontSize: 7, cellPadding: 1.5, overflow: 'linebreak', valign: 'middle' },
       headStyles: { fillColor: [16, 185, 129], textColor: 255, fontStyle: 'bold', fontSize: 8 },
       alternateRowStyles: { fillColor: [244, 250, 247] },

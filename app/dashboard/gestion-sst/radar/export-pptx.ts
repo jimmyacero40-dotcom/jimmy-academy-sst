@@ -399,58 +399,77 @@ ${a.responsable || 'Sin responsable'}`,
     }
   })
 
-  /* ── Lo resuelto en el año, en una sola lámina ──
+  /* ── Lo resuelto en el año ──
    *
    * No lleva una lámina por asunto: es constancia de lo trabajado, y lo que
    * gerencia necesita de cada uno es el título, quién lo sacó adelante,
-   * cuándo se cerró y con qué se resolvió.
+   * cuándo se cerró y cómo quedó.
+   *
+   * Nada se corta. Un texto cortado con puntos suspensivos obliga a abrir la
+   * plataforma para saber cómo terminó la frase, que es justo lo que esta
+   * lámina venía a evitar. Se mide lo que ocupa cada fila y, cuando no cabe
+   * más, sigue en la lámina siguiente.
    */
   const resueltos = historicoResuelto(asuntos)
   if (resueltos.length) {
-    const h = lamina(paraPresentar.length + (top5.length ? 4 : 3))
-    h.addText('LO RESUELTO EN EL AÑO',
-      { x: 0.41, y: 0.3, w: 9, h: 0.35, fontSize: 18, bold: true, color: VERDE, fontFace: TIPO })
-    h.addText(`${resueltos.length} ${resueltos.length === 1 ? 'asunto cerrado' : 'asuntos cerrados'}`
-      + ` en ${new Date().getFullYear()}, sin contar los de esta semana`,
-      { x: 0.41, y: 0.68, w: 9, h: 0.25, fontSize: 11, color: GRIS, fontFace: TIPO })
+    const ANCHOS = [0.72, 2.3, 1.2, 1.0, 3.96]
+    const ARRIBA = 1.05
+    const ABAJO = 4.55
 
-    /*
-     * «Con qué se resolvió» tiene que decir qué se hizo, no cuántos registros
-     * tenía: un informe donde esa columna repite «2 registros de la Matriz»
-     * no le dice nada a quien lo lee.
-     */
-    const conQue = (a: typeof resueltos[number]) => {
-      const t = (a.gestion_sst || a.situacion || '').replace(/\s+/g, ' ').trim()
-      if (t) return t.length > 150 ? t.slice(0, 147) + '…' : t
-      return `${a.total_registros} ${a.total_registros === 1 ? 'registro' : 'registros'} de la Matriz, cerrados.`
+    // Cómo quedó: la situación actual es la que cierra el tema. Si no está,
+    // sirve lo que hizo SST, y si tampoco, al menos los registros.
+    const comoQuedo = (a: typeof resueltos[number]) => {
+      const t = (a.situacion || a.gestion_sst || '').replace(/\s+/g, ' ').trim()
+      return t || `${a.total_registros} ${a.total_registros === 1 ? 'registro' : 'registros'} de la Matriz, cerrados.`
     }
 
-    const filas = resueltos.slice(0, 8).map(a => [
-      a.codigo ?? '',
-      a.titulo,
-      a.responsable ?? '—',
-      dia(a.fecha_cierre ?? a.ultimo_movimiento_real),
-      conQue(a),
-    ])
+    const encabezado = ['N.º', 'ASUNTO', 'RESPONSABLE', 'CERRADO EL', 'CÓMO QUEDÓ'].map(t => ({
+      text: t, options: { bold: true, color: BLANCO, fill: { color: VERDE } },
+    }))
 
-    h.addTable(
-      [[
-        { text: 'N.º', options: { bold: true, color: BLANCO, fill: { color: VERDE } } },
-        { text: 'ASUNTO', options: { bold: true, color: BLANCO, fill: { color: VERDE } } },
-        { text: 'RESPONSABLE', options: { bold: true, color: BLANCO, fill: { color: VERDE } } },
-        { text: 'CERRADO EL', options: { bold: true, color: BLANCO, fill: { color: VERDE } } },
-        { text: 'CON QUÉ SE RESOLVIÓ', options: { bold: true, color: BLANCO, fill: { color: VERDE } } },
-      ], ...filas],
-      {
-        x: 0.41, y: 1.05, w: 9.18, colW: [0.72, 2.5, 1.25, 1.03, 3.68],
+    const todas = resueltos.map(a => {
+      const texto = comoQuedo(a)
+      // El alto lo manda la columna más exigente de la fila.
+      const alto = Math.max(
+        0.36,
+        altoDe(texto, ANCHOS[4] - 0.2, 8) + 0.14,
+        altoDe(a.titulo, ANCHOS[1] - 0.2, 8) + 0.14,
+      )
+      return {
+        alto,
+        celdas: [a.codigo ?? '', a.titulo, a.responsable ?? '—',
+          dia(a.fecha_cierre ?? a.ultimo_movimiento_real), texto],
+      }
+    })
+
+    // Se reparten en tantas láminas como hagan falta.
+    const porLamina: (typeof todas)[] = []
+    let actual: typeof todas = []
+    let alto = 0.38                      // el encabezado de la tabla
+    for (const fila of todas) {
+      if (actual.length && ARRIBA + alto + fila.alto > ABAJO) {
+        porLamina.push(actual); actual = []; alto = 0.38
+      }
+      actual.push(fila); alto += fila.alto
+    }
+    if (actual.length) porLamina.push(actual)
+
+    porLamina.forEach((grupo, k) => {
+      const h = lamina(paraPresentar.length + (top5.length ? 4 : 3) + k)
+      h.addText('LO RESUELTO EN EL AÑO',
+        { x: 0.41, y: 0.3, w: 9, h: 0.35, fontSize: 18, bold: true, color: VERDE, fontFace: TIPO })
+      h.addText(`${resueltos.length} ${resueltos.length === 1 ? 'asunto cerrado' : 'asuntos cerrados'}`
+        + ` en ${new Date().getFullYear()}, sin contar los de esta semana`
+        + (porLamina.length > 1 ? ` · ${k + 1} de ${porLamina.length}` : ''),
+        { x: 0.41, y: 0.68, w: 9, h: 0.25, fontSize: 11, color: GRIS, fontFace: TIPO })
+
+      h.addTable([encabezado, ...grupo.map(f => f.celdas)], {
+        x: 0.41, y: ARRIBA, w: 9.18, colW: ANCHOS,
+        rowH: [0.38, ...grupo.map(f => f.alto)],
         fontSize: 8, fontFace: TIPO, border: { type: 'solid', color: 'DDE4E0', pt: 0.5 },
-        valign: 'middle', rowH: 0.42, autoPage: false,
+        valign: 'top', autoPage: false,
       })
-
-    if (resueltos.length > 8) {
-      h.addText(`y ${resueltos.length - 8} más, en la plataforma.`,
-        { x: 0.41, y: 4.9, w: 6, h: 0.25, fontSize: 9, color: GRIS, fontFace: TIPO })
-    }
+    })
   }
 
   // ── 5. Cierre, como la plantilla ──

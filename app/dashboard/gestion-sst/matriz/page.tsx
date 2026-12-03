@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import {
-  Table2, Loader2, AlertTriangle, Plus, X, Search, FileDown, Upload, Merge,
+  Table2, Loader2, AlertTriangle, Plus, X, Search, FileDown, Upload, Merge, CheckCircle,
   Layers, Sparkles, Trash2, Check, ChevronRight, Radar as RadarIcon,
   Inbox, ArrowRightLeft,
 } from 'lucide-react'
@@ -35,6 +35,11 @@ interface ReportePendiente {
   /** Hallazgos abiertos que se parecen, para no abrir un duplicado. */
   parecidos?: { numero: string; puntaje: number; descripcion: string | null; zona: string | null
     estado: string | null; responsable: string | null }[]
+}
+
+interface AsuntoSinPendientes {
+  id: string; codigo: string | null; titulo: string
+  situacion: string | null; total: number
 }
 
 const inp = 'w-full px-3 py-2 rounded-lg text-sm outline-none'
@@ -68,6 +73,8 @@ export default function MatrizPage() {
   const [creando, setCreando] = useState(false)
   const [marcados, setMarcados] = useState<Set<string>>(new Set())
   const [sugeridos, setSugeridos] = useState<GrupoSugerido[] | null>(null)
+  /** Asuntos del Radar que se quedaron sin hallazgos abiertos. */
+  const [porCerrar, setPorCerrar] = useState<AsuntoSinPendientes[]>([])
   /** Cuentas que pueden ejecutar: para que el hallazgo le llegue a su pantalla. */
   const [cuentas, setCuentas] = useState<{ id: string; nombre: string; cargo?: string | null }[]>([])
 
@@ -670,6 +677,13 @@ export default function MatrizPage() {
           usados={usados}
           onCerrar={() => { setAbierto(null); setCreando(false) }}
           onGuardado={() => { setAbierto(null); setCreando(false); cargar() }}
+          onCerrarAsuntos={lista => { setAbierto(null); setCreando(false); setPorCerrar(lista); cargar() }}
+          onError={setError} />
+      )}
+
+      {porCerrar.length > 0 && (
+        <CerrarAsuntos lista={porCerrar}
+          onListo={() => { setPorCerrar([]); cargar() }}
           onError={setError} />
       )}
     </div>
@@ -738,13 +752,103 @@ function Lista({ campo, valor, usados = [], onCambio }: {
   )
 }
 
-function Ficha({ registro, nuevo, siguiente, asuntos, cuentas, usados, onCerrar, onGuardado, onError }: {
+/**
+ * «Con esto se cerró el último hallazgo del asunto. ¿Lo cerramos?»
+ *
+ * Un asunto del Radar vive de sus hallazgos. Cuando se cierra el último, el
+ * asunto se queda abierto sin nada debajo y en el informe sigue pidiéndole a
+ * gerencia una decisión sobre algo que ya se resolvió. Nadie se acuerda de ir
+ * al Radar a cerrarlo, así que se pregunta aquí, que es donde uno está.
+ *
+ * Lo que se escriba reemplaza la situación actual: es la frase con la que el
+ * asunto queda cerrado y la que sale en «Lo resuelto en el año». Y si falta
+ * vincular más hallazgos, se dice que no y el asunto sigue como estaba.
+ */
+function CerrarAsuntos({ lista, onListo, onError }: {
+  lista: AsuntoSinPendientes[]
+  onListo: () => void
+  onError: (e: string) => void
+}) {
+  const [i, setI] = useState(0)
+  const a = lista[i]
+  const [texto, setTexto] = useState(a?.situacion ?? '')
+  const [guardando, setGuardando] = useState(false)
+
+  const siguiente = () => {
+    if (i + 1 < lista.length) { setI(i + 1); setTexto(lista[i + 1].situacion ?? '') }
+    else onListo()
+  }
+
+  async function cerrar() {
+    setGuardando(true)
+    const r = await fetch('/api/radar/asuntos', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: a.id, estado: 'cerrado', situacion: texto.trim() || a.situacion }),
+    })
+    setGuardando(false)
+    if (!r.ok) { onError((await r.json().catch(() => ({}))).error ?? 'No se pudo cerrar el asunto'); return }
+    siguiente()
+  }
+
+  if (!a) return null
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.55)' }}>
+      <div className="w-full max-w-xl rounded-2xl shadow-2xl p-5 space-y-3"
+        style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+        <div className="flex items-center gap-2">
+          <CheckCircle size={18} style={{ color: '#10B981' }} />
+          <h3 className="text-base font-bold" style={{ color: 'var(--text)' }}>
+            Se cerró el último hallazgo de {a.codigo}
+          </h3>
+        </div>
+        <p className="text-sm" style={{ color: 'var(--text-dim)' }}>
+          <strong>{a.titulo}</strong> ya no tiene hallazgos abiertos: sus {a.total}{' '}
+          {a.total === 1 ? 'registro está cerrado' : 'registros están cerrados'}. Mientras siga
+          abierto en el Radar, el informe le va a seguir pidiendo una decisión a gerencia.
+        </p>
+
+        <div>
+          <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>
+            Cómo queda el asunto
+          </label>
+          <textarea rows={4} value={texto} onChange={e => setTexto(e.target.value)}
+            placeholder="Con qué se resolvió. Esto reemplaza la situación actual y es lo que sale en «Lo resuelto en el año»."
+            className={inp} style={{ ...estilo, resize: 'none' }} />
+        </div>
+
+        {lista.length > 1 && (
+          <p className="text-[11px]" style={{ color: 'var(--text-faint)' }}>
+            Asunto {i + 1} de {lista.length}.
+          </p>
+        )}
+
+        <div className="flex gap-2 pt-1">
+          <button onClick={siguiente}
+            className="flex-1 px-4 py-2 rounded-lg text-sm font-semibold"
+            style={{ border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+            Todavía no, voy a vincular más
+          </button>
+          <button onClick={cerrar} disabled={guardando}
+            className="flex-1 flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-sm font-bold disabled:opacity-60"
+            style={{ background: '#10B981', color: '#fff' }}>
+            {guardando ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle size={13} />}
+            Cerrar {a.codigo}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Ficha({ registro, nuevo, siguiente, asuntos, cuentas, usados, onCerrar, onGuardado, onCerrarAsuntos, onError }: {
   registro: Registro | null
   nuevo: boolean
   siguiente: string
   asuntos: AsuntoBreve[]
   /** Lo que ya está escrito en la matriz, por campo, para no perderlo. */
   usados: Record<string, string[]>
+  /** Los asuntos que quedaron sin hallazgos abiertos tras guardar. */
+  onCerrarAsuntos: (lista: AsuntoSinPendientes[]) => void
   cuentas: { id: string; nombre: string; cargo?: string | null }[]
   onCerrar: () => void
   onGuardado: () => void
@@ -776,7 +880,8 @@ function Ficha({ registro, nuevo, siguiente, asuntos, cuentas, usados, onCerrar,
           body: JSON.stringify({ numero: f.numero, ...cuerpo, asunto_id: asunto || null }),
         })
     setGuardando(false)
-    if (!r.ok) { onError((await r.json().catch(() => ({}))).error ?? 'No se pudo guardar'); return }
+    const resp = await r.json().catch(() => ({}))
+    if (!r.ok) { onError(resp.error ?? 'No se pudo guardar'); return }
 
     if (nuevo && asunto) {
       await fetch('/api/radar/registros', {
@@ -784,6 +889,10 @@ function Ficha({ registro, nuevo, siguiente, asuntos, cuentas, usados, onCerrar,
         body: JSON.stringify({ numero: f.numero, asunto_id: asunto }),
       })
     }
+
+    // Si con este cierre algún asunto del Radar se quedó sin hallazgos
+    // abiertos, se pregunta aquí mismo en vez de dejarlo abierto para siempre.
+    if (resp.sinPendientes?.length) { onCerrarAsuntos(resp.sinPendientes); return }
     onGuardado()
   }
 
