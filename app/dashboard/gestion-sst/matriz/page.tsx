@@ -105,6 +105,17 @@ export default function MatrizPage() {
   const responsables = useMemo(
     () => [...new Set(registros.map(r => r.responsable).filter(Boolean))].sort() as string[], [registros])
 
+  /** Los valores que la matriz ya usa, para que el desplegable los ofrezca. */
+  const usados = useMemo(() => {
+    const de = (campo: keyof Registro) =>
+      [...new Set(registros.map(r => r[campo]).filter(Boolean))] as string[]
+    return {
+      responsable: de('responsable'), origen: de('origen'),
+      tipo_accion: de('tipo_accion'), estado: de('estado'),
+      prioridad: de('prioridad'), accion_eficaz: de('accion_eficaz'),
+    }
+  }, [registros])
+
   const visibles = useMemo(() => {
     const q = busca.trim().toLowerCase()
     return registros.filter(r => {
@@ -656,6 +667,7 @@ export default function MatrizPage() {
           siguiente={siguiente}
           asuntos={asuntos}
           cuentas={cuentas}
+          usados={usados}
           onCerrar={() => { setAbierto(null); setCreando(false) }}
           onGuardado={() => { setAbierto(null); setCreando(false); cargar() }}
           onError={setError} />
@@ -665,11 +677,74 @@ export default function MatrizPage() {
 }
 
 /** La ficha de un hallazgo: todos los campos del Excel, en sus tres bloques. */
-function Ficha({ registro, nuevo, siguiente, asuntos, cuentas, onCerrar, onGuardado, onError }: {
+/**
+ * Un campo de lista, con su desplegable de verdad.
+ *
+ * Antes era un `datalist`: Chrome solo muestra las opciones cuando uno empieza
+ * a escribir, así que parecía un campo de texto libre y había que acordarse de
+ * memoria de los valores. Con eso aparecieron «Preventiva» junto a
+ * «PREVENTIVA» y «si» junto a «SI», que al agrupar o al contar son cosas
+ * distintas.
+ *
+ * Responsable y origen llevan «Otro…»: esas dos listas sí crecen con el
+ * tiempo, y cerrarlas del todo obligaría a tocar el código cada vez que entra
+ * un contratista nuevo. Estado, prioridad, tipo de acción y acción eficaz no:
+ * esas son cerradas, y de ahí sale el conteo de lo que está pendiente.
+ */
+function Lista({ campo, valor, usados = [], onCambio }: {
+  campo: string; valor: string; usados?: string[]; onCambio: (v: string) => void
+}) {
+  /*
+   * A la lista de siempre se le suman los valores que ya usa la matriz.
+   *
+   * La matriz trae noventa y tantas zonas y una treintena de orígenes
+   * escritos a lo largo del año. Si la lista solo trae los canónicos, casi
+   * todos los registros caen en «Otro…» y el desplegable estorba en vez de
+   * ayudar.
+   */
+  const opciones = useMemo(
+    () => [...new Set([...(OPCIONES[campo] ?? []), ...usados.filter(Boolean)])].sort(),
+    [campo, usados])
+  const abierta = campo === 'responsable' || campo === 'origen'
+  const fuera = !!valor && !opciones.includes(valor)
+  const [escribiendo, setEscribiendo] = useState(fuera)
+
+  if (abierta && escribiendo) {
+    return (
+      <div className="flex gap-1.5">
+        <input value={valor} autoFocus
+          onChange={e => onCambio(e.target.value)}
+          onBlur={e => onCambio(e.target.value.toUpperCase())}
+          placeholder="Escríbalo y quedará en mayúsculas" className={inp} style={estilo} />
+        <button type="button" onClick={() => { setEscribiendo(false); onCambio('') }}
+          className="px-2 rounded-lg text-[11px] font-bold flex-shrink-0"
+          style={{ border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+          Ver lista
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <select value={valor} className={inp} style={estilo}
+      onChange={e => {
+        if (e.target.value === '__otro__') { setEscribiendo(true); onCambio('') }
+        else onCambio(e.target.value)
+      }}>
+      <option value="">Sin diligenciar</option>
+      {opciones.map(o => <option key={o} value={o}>{o}</option>)}
+      {abierta && <option value="__otro__">Otro…</option>}
+    </select>
+  )
+}
+
+function Ficha({ registro, nuevo, siguiente, asuntos, cuentas, usados, onCerrar, onGuardado, onError }: {
   registro: Registro | null
   nuevo: boolean
   siguiente: string
   asuntos: AsuntoBreve[]
+  /** Lo que ya está escrito en la matriz, por campo, para no perderlo. */
+  usados: Record<string, string[]>
   cuentas: { id: string; nombre: string; cargo?: string | null }[]
   onCerrar: () => void
   onGuardado: () => void
@@ -763,9 +838,9 @@ function Ficha({ registro, nuevo, siguiente, asuntos, cuentas, onCerrar, onGuard
                         {MESES.map(m => <option key={m} value={m}>{m}</option>)}
                       </select>
                     ) : c.tipo === 'lista' ? (
-                      <input list={`op-${c.campo}`} value={f[c.campo] ?? ''}
-                        onChange={e => set(c.campo, e.target.value.toUpperCase())}
-                        className={inp} style={estilo} />
+                      <Lista campo={c.campo} valor={f[c.campo] ?? ''}
+                        usados={usados[c.campo] ?? []}
+                        onCambio={v => set(c.campo, v)} />
                     ) : c.tipo === 'fecha' ? (
                       <input type="date" value={(f[c.campo] ?? '').slice(0, 10)}
                         onChange={e => set(c.campo, e.target.value)} className={inp} style={estilo} />
@@ -775,17 +850,21 @@ function Ficha({ registro, nuevo, siguiente, asuntos, cuentas, onCerrar, onGuard
                         className={inp} style={{ ...estilo, resize: 'none' }} />
                     ) : (
                       <input value={f[c.campo] ?? ''} readOnly={soloLectura}
-                        onChange={e => set(c.campo, c.campo === 'zona' || c.campo === 'tarea'
-                          ? e.target.value.toUpperCase() : e.target.value)}
+                        onChange={e => set(c.campo, e.target.value)}
+                        onBlur={e => {
+                          // A mayúsculas al salir del campo, no en cada tecla:
+                          // convirtiendo mientras se escribe, React vuelve a
+                          // pintar el campo y el cursor se va al final del
+                          // renglón en cada letra.
+                          if (c.campo === 'zona' || c.campo === 'tarea') {
+                            set(c.campo, e.target.value.toUpperCase())
+                          }
+                        }}
                         placeholder={c.campo === 'foto_antes' || c.campo === 'foto_despues'
                           ? 'La fotografía está en el registro de Excel' : ''}
                         className={inp} style={{ ...estilo, opacity: soloLectura ? 0.7 : 1 }} />
                     )}
-                    {c.tipo === 'lista' && (
-                      <datalist id={`op-${c.campo}`}>
-                        {(OPCIONES[c.campo] ?? []).map(o => <option key={o} value={o} />)}
-                      </datalist>
-                    )}
+
                   </div>
                 )
               })}

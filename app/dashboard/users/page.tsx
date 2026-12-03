@@ -1791,7 +1791,8 @@ export default function UsersPage() {
                   {cargoNuevo ? (
                     <div className="flex gap-2">
                       <input type="text" value={form.cargo} autoFocus
-                        onChange={e => setForm(f => ({ ...f, cargo: e.target.value.toUpperCase() }))}
+                        onChange={e => setForm(f => ({ ...f, cargo: e.target.value }))}
+                        onBlur={e => setForm(f => ({ ...f, cargo: e.target.value.toUpperCase() }))}
                         placeholder="SUPERVISOR DE MONTAJE" className="terra-input flex-1" />
                       <button type="button" onClick={() => { setCargoNuevo(false); setForm(f => ({ ...f, cargo: '' })) }}
                         className="terra-btn-outline px-3 text-xs">Volver a la lista</button>
@@ -1820,7 +1821,8 @@ export default function UsersPage() {
                       <Building2 size={12} style={{ color: 'var(--primary)' }} /> Sede
                     </label>
                     <input type="text" value={form.sede} list="sedes-conocidas"
-                      onChange={e => setForm(f => ({ ...f, sede: e.target.value.toUpperCase() }))}
+                      onChange={e => setForm(f => ({ ...f, sede: e.target.value }))}
+                      onBlur={e => setForm(f => ({ ...f, sede: e.target.value.toUpperCase() }))}
                       placeholder="FINCA LA ESPERANZA" className="terra-input" />
                     <datalist id="sedes-conocidas">
                       {sedesExistentes.map((s: string) => <option key={s} value={s} />)}

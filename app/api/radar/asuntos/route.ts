@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
+import { estaCerrado } from '@/lib/matriz'
 import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
 
 export const dynamic = 'force-dynamic'
@@ -72,7 +73,7 @@ export async function GET() {
     const mios = numeros.map(n => porNumero.get(n)).filter(Boolean) as any[]
     const reps = (reportes ?? []).filter((r: any) => r.asunto_id === a.id)
 
-    const abiertos = mios.filter(r => r.estado !== 'CERRADA')
+    const abiertos = mios.filter(r => !estaCerrado(r.estado))
     const vencidos = abiertos.filter(r => r.fecha_compromiso && r.fecha_compromiso < hoy)
 
     // El último hecho, venga de donde venga.
@@ -112,7 +113,7 @@ export async function GET() {
   // Lo que todavía no pertenece a ningún asunto: es lo que hay que organizar.
   const enlazados = new Set((enlaces ?? []).map((e: any) => e.numero))
   const sueltos = (registros ?? [])
-    .filter((r: any) => !enlazados.has(r.numero) && r.estado !== 'CERRADA')
+    .filter((r: any) => !enlazados.has(r.numero) && !estaCerrado(r.estado))
     .map((r: any) => ({
       numero: r.numero, descripcion: r.descripcion, zona: r.zona, origen: r.origen,
       prioridad: r.prioridad, responsable: r.responsable, estado: r.estado,

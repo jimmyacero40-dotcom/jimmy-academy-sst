@@ -898,7 +898,8 @@ export default function AsignarCapacitacion({
                   <label className="text-[11px] font-bold uppercase tracking-wider mb-1.5 block" style={{ color: 'var(--text-dim)' }}>
                     Responsable <span className="font-normal normal-case tracking-normal" style={{ color: 'var(--text-faint)' }}>(opcional)</span>
                   </label>
-                  <input value={responsable} onChange={e => setResponsable(e.target.value.toUpperCase())}
+                  <input value={responsable} onChange={e => setResponsable(e.target.value)}
+                    onBlur={e => setResponsable(e.target.value.toUpperCase())}
                     placeholder="QUIÉN LA DICTA" className={inp} style={estiloInp} />
                 </div>
 

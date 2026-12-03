@@ -72,7 +72,10 @@ export const COLUMNAS: { campo: keyof Registro; titulo: string; grupo: string; t
 
 /** Lo que se escoge de una lista, para que no haya quince formas de lo mismo. */
 export const OPCIONES: Record<string, string[]> = {
-  estado: ['ABIERTA', 'EN PROCESO', 'CERRADA'],
+  // «NO VIABLE» es un cierre con su propio significado: se estudió y no se
+  // puede hacer. Sin ese estado, esos hallazgos quedaban como ABIERTA para
+  // siempre y ensuciaban el conteo de lo que de verdad está pendiente.
+  estado: ['ABIERTA', 'EN PROCESO', 'NO VIABLE', 'CERRADA'],
   prioridad: ['INMEDIATA', 'ALTA', 'MEDIA', 'BAJA'],
   tipo_accion: ['CORRECTIVA', 'PREVENTIVA', 'MEJORA', 'INTERVENCIÓN', 'ORDEN DE TRABAJO'],
   accion_eficaz: ['SI', 'NO', 'EN VERIFICACIÓN'],
@@ -88,6 +91,17 @@ export const OPCIONES: Record<string, string[]> = {
   ],
 }
 
+/**
+ * Un hallazgo que ya no está pendiente.
+ *
+ * «CERRADA» es que se hizo; «NO VIABLE» es que se estudió y no se puede
+ * hacer. Son cierres distintos pero los dos dejan de ser trabajo pendiente:
+ * si «NO VIABLE» contara como abierto, seguiría apareciendo en los vencidos y
+ * en lo que gerencia tiene por decidir, que es justo de lo que se quería sacar.
+ */
+export const estaCerrado = (estado: string | null | undefined) =>
+  estado === 'CERRADA' || estado === 'NO VIABLE'
+
 export const MESES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO',
   'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE']
 
@@ -100,19 +114,19 @@ const aDia = (f: string) => Math.floor(Date.parse(f + 'T12:00:00Z') / 86400000)
 /** Cuántos días lleva abierta; si cerró, cuántos tardó. */
 export function diasAbierta(r: Registro): number | null {
   if (!r.fecha) return null
-  const hasta = r.estado === 'CERRADA' && r.fecha_ejecucion ? r.fecha_ejecucion : hoyCol()
+  const hasta = estaCerrado(r.estado) && r.fecha_ejecucion ? r.fecha_ejecucion : hoyCol()
   return Math.max(0, aDia(hasta) - aDia(r.fecha))
 }
 
 /** Días de atraso contra la fecha comprometida. */
 export function diasAtraso(r: Registro): number {
-  if (!r.fecha_compromiso || r.estado === 'CERRADA') return 0
+  if (!r.fecha_compromiso || estaCerrado(r.estado)) return 0
   return Math.max(0, aDia(hoyCol()) - aDia(r.fecha_compromiso))
 }
 
 /** Si cerró tarde, cuántos días se pasó. */
 export function diasDeMas(r: Registro): number {
-  if (r.estado !== 'CERRADA' || !r.fecha_compromiso || !r.fecha_ejecucion) return 0
+  if (!estaCerrado(r.estado) || !r.fecha_compromiso || !r.fecha_ejecucion) return 0
   return Math.max(0, aDia(r.fecha_ejecucion) - aDia(r.fecha_compromiso))
 }
 
@@ -135,7 +149,7 @@ export function antiguedad(r: Registro): string | null {
  * comprometida no puede estar atrasado nunca, y así se vuelve invisible.
  */
 export function alertaDe(r: Registro): { clave: string; label: string; color: string } | null {
-  if (r.estado === 'CERRADA') {
+  if (estaCerrado(r.estado)) {
     const tarde = diasDeMas(r)
     return tarde > 0
       ? { clave: 'cerrada_tarde', label: `Cerrada ${tarde} d tarde`, color: '#F59E0B' }
@@ -281,7 +295,7 @@ export interface GrupoSugerido {
  */
 export function sugerirGrupos(registros: Registro[], umbral = 0.38): GrupoSugerido[] {
   const pesos = pesosDe(registros)
-  const abiertos = registros.filter(r => r.estado !== 'CERRADA' && !r.asunto)
+  const abiertos = registros.filter(r => !estaCerrado(r.estado) && !r.asunto)
   const sinUsar = new Set(abiertos.map(r => r.numero))
   const grupos: GrupoSugerido[] = []
 

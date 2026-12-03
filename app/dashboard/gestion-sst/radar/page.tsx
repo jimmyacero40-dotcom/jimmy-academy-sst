@@ -623,7 +623,8 @@ function Detalle({ asunto, sueltos, onCerrar, onGuardado, onError }: {
           </div>
           <div>
             <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>Responsable</label>
-            <input value={f.responsable} onChange={e => set('responsable', e.target.value.toUpperCase())}
+            <input value={f.responsable} onChange={e => set('responsable', e.target.value)}
+              onBlur={e => set('responsable', e.target.value.toUpperCase())}
               placeholder="GERENCIA, MANTENIMIENTO, SST…" className={inp} style={estilo} />
           </div>
           {f.nivel === 'decision' && (
@@ -805,7 +806,8 @@ function Nuevo({ sueltos, onCerrar, onListo }: {
           </div>
           <div>
             <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>Responsable</label>
-            <input value={f.responsable} onChange={e => set('responsable', e.target.value.toUpperCase())}
+            <input value={f.responsable} onChange={e => set('responsable', e.target.value)}
+              onBlur={e => set('responsable', e.target.value.toUpperCase())}
               placeholder="GERENCIA, MANTENIMIENTO…" className={inp} style={estilo} />
           </div>
         </div>

@@ -538,7 +538,8 @@ export default function AreasPage() {
                   <div>
                     <label className="block text-xs font-semibold mb-1.5" style={{ color: 'var(--text-dim)' }}>Nombre del área *</label>
                     <input type="text" value={form.name}
-                      onChange={e => setForm({ ...form, name: e.target.value.toUpperCase() })}
+                      onChange={e => setForm({ ...form, name: e.target.value })}
+                      onBlur={e => setForm({ ...form, name: e.target.value.toUpperCase() })}
                       placeholder="ej. PRODUCCIÓN, LOGÍSTICA, ADMINISTRATIVO"
                       className="terra-input" autoFocus />
                   </div>

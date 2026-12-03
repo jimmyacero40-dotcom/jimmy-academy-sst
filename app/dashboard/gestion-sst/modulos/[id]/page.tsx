@@ -799,7 +799,8 @@ function Ajustes({
             Cuál {form.dirigido_a === 'area' ? 'área' : form.dirigido_a === 'cargo' ? 'cargo' : 'finca'}
           </label>
           <input value={form.dirigido_valor}
-            onChange={e => setForm(f => ({ ...f, dirigido_valor: e.target.value.toUpperCase() }))}
+            onChange={e => setForm(f => ({ ...f, dirigido_valor: e.target.value }))}
+            onBlur={e => setForm(f => ({ ...f, dirigido_valor: e.target.value.toUpperCase() }))}
             placeholder="Tal como está escrito en la ficha del trabajador"
             className={inp} style={estiloInp} />
           <p className="text-[11px] mt-1" style={{ color: 'var(--text-faint)' }}>

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
-import { mesDe, parecido, pesosDe, type Registro } from '@/lib/matriz'
+import { mesDe, parecido, pesosDe, estaCerrado, type Registro } from '@/lib/matriz'
 import { estadoReporteDesdeHallazgo } from '@/lib/seguimiento-reporte'
 import { sellarRecibido } from '@/lib/recibir-reporte'
 
@@ -147,7 +147,7 @@ export async function GET() {
         // A qué se parece de lo que ya está abierto. Dos trabajadores
         // reportando lo mismo con días de diferencia no son dos hallazgos.
         const parecidos = (data ?? [])
-          .filter((x: any) => x.estado !== 'CERRADA')
+          .filter((x: any) => !estaCerrado(x.estado))
           .map((x: any) => ({ registro: x, puntaje: Math.round(parecido(comoRegistro, x as Registro, pesos) * 100) }))
           // Un reporte de celular trae tres o cuatro palabras: exigirle un
           // parecido alto es no avisar nunca. Se muestra desde 12 y se dice

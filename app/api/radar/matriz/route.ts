@@ -3,7 +3,7 @@ import { createHash } from 'crypto'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
 import { leerMatrizPDF, aFecha, estadoDe } from '@/lib/matriz-pdf'
-import { mesDe } from '@/lib/matriz'
+import { mesDe, estaCerrado } from '@/lib/matriz'
 
 export const dynamic = 'force-dynamic'
 // Leer ocho páginas de tabla toma su tiempo; el tope de diez segundos no basta.
@@ -100,7 +100,7 @@ export async function POST(req: NextRequest) {
     const p = previo.get(f.numero)
     return p && p.huella !== f.huella
   })
-  const cerradosAhora = movidos.filter(f => f.estado === 'CERRADA' && previo.get(f.numero)?.estado !== 'CERRADA')
+  const cerradosAhora = movidos.filter(f => estaCerrado(f.estado) && !estaCerrado(previo.get(f.numero)?.estado))
 
   const protegidos = filas.filter(f => (previo.get(f.numero)?.editado_en_plataforma ?? []).length).length
 
@@ -111,7 +111,7 @@ export async function POST(req: NextRequest) {
     movidos: movidos.length,
     cerradosAhora: cerradosAhora.length,
     sinCambio: filas.length - nuevos.length - movidos.length,
-    abiertos: filas.filter(f => f.estado !== 'CERRADA').length,
+    abiertos: filas.filter(f => !estaCerrado(f.estado)).length,
     muestra: filas.slice(0, 5),
     detalleMovidos: movidos.slice(0, 20).map(f => ({ numero: f.numero, estado: f.estado, descripcion: f.descripcion })),
   }
