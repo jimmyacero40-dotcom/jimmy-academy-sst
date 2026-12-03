@@ -124,7 +124,14 @@ export const PERMISOS_POR_ROL: Record<string, string[]> = {
   ],
 }
 
-/** Los roles de plataforma, para no repetir nombres y colores en cada pantalla. */
+/**
+ * Los roles de plataforma, para no repetir nombres y colores en cada pantalla.
+ *
+ * OJO: la tabla `users` tiene una restricción con esta misma lista. Agregar un
+ * rol aquí y no allá hace que crear el usuario falle con un error de la base,
+ * que es lo que pasó con «comite» y antes con el estado «devuelto» de los
+ * reportes. Se cambian los dos, en la misma entrega.
+ */
 export const ROLES: { id: string; label: string; descripcion: string; color: string }[] = [
   { id: 'consulta',   label: 'Consulta',           color: '#8B5CF6', descripcion: 'solo lectura, sin registrar nada' },
   { id: 'portero',    label: 'Portero',            color: '#06B6D4', descripcion: 'acceso solo a portería/ingreso/salida' },
