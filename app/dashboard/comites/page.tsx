@@ -15,7 +15,8 @@ import {
   Users, Loader2, AlertTriangle, Plus, X, CalendarClock, ShieldCheck, Lock, Pencil,
 } from 'lucide-react'
 import {
-  TIPOS_COMITE, ROLES_COMITE, alertasDeComite, diasParaVencer, finDeVigencia, quorum,
+  TIPOS_COMITE, ROLES_COMITE, CONDICIONES_COMITE, alertasDeComite, diasParaVencer,
+  finDeVigencia, quorum,
   type Comite, type TipoComite,
 } from '@/lib/comites'
 
@@ -103,7 +104,7 @@ export default function ComitesPage() {
           const t = TIPOS_COMITE[c.tipo as TipoComite] ?? TIPOS_COMITE.copasst
           const alertas = alertasDeComite(c)
           const vence = diasParaVencer(c)
-          const q = quorum(c.integrantes.length, c.integrantes.length)
+          const q = quorum(c.integrantes)
 
           return (
             <motion.div key={c.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
@@ -169,7 +170,11 @@ export default function ComitesPage() {
                   style={{ color: 'var(--text-faint)' }}>
                   {c.integrantes.length} {c.integrantes.length === 1 ? 'integrante' : 'integrantes'}
                   {c.grupo_nombre ? ` · del grupo ${c.grupo_nombre}` : ' · sin grupo asignado'}
-                  {c.integrantes.length > 0 && ` · quórum: ${q.minimo}`}
+                  {c.integrantes.length > 0 && (
+                    q.sobrePrincipales
+                      ? ` · ${q.principales} principales · quórum: ${q.minimo}`
+                      : ` · quórum: ${q.minimo}`
+                  )}
                 </p>
                 <div className="space-y-1">
                   {c.integrantes.map(i => (
@@ -179,27 +184,52 @@ export default function ComitesPage() {
                         {i.cargo && <span style={{ color: 'var(--text-faint)' }}> · {i.cargo}</span>}
                       </span>
                       {puedeAdministrar && c.group_id ? (
-                        <select value={i.rol_comite ?? ''} className="text-[10px] px-2 py-1 rounded-lg flex-shrink-0"
-                          style={{ ...estilo, width: 210 }}
-                          onChange={async e => {
-                            await fetch('/api/comites', {
-                              method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({ rol_de: {
-                                group_id: c.group_id, user_id: i.user_id, rol_comite: e.target.value } }),
-                            })
-                            cargar()
-                          }}>
-                          <option value="">Sin papel asignado</option>
-                          {ROLES_COMITE.map(r => <option key={r} value={r}>{r}</option>)}
-                        </select>
+                        <div className="flex gap-1.5 flex-shrink-0">
+                          <select value={i.rol_comite ?? ''} className="text-[10px] px-2 py-1 rounded-lg"
+                            style={{ ...estilo, width: 190 }}
+                            onChange={async e => {
+                              await fetch('/api/comites', {
+                                method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ rol_de: {
+                                  group_id: c.group_id, user_id: i.user_id, rol_comite: e.target.value } }),
+                              })
+                              cargar()
+                            }}>
+                            <option value="">Sin papel asignado</option>
+                            {ROLES_COMITE.map(r => <option key={r} value={r}>{r}</option>)}
+                          </select>
+                          <select value={i.condicion_comite ?? ''} className="text-[10px] px-2 py-1 rounded-lg"
+                            style={{ ...estilo, width: 105 }}
+                            title="Solo los principales cuentan para el quórum"
+                            onChange={async e => {
+                              await fetch('/api/comites', {
+                                method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ rol_de: {
+                                  group_id: c.group_id, user_id: i.user_id, condicion_comite: e.target.value } }),
+                              })
+                              cargar()
+                            }}>
+                            <option value="">Sin marcar</option>
+                            {CONDICIONES_COMITE.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}
+                          </select>
+                        </div>
                       ) : (
-                        <span className="text-[10px] font-bold flex-shrink-0"
+                        <span className="text-[10px] font-bold flex-shrink-0 text-right"
                           style={{ color: i.rol_comite ? t.color : 'var(--text-faint)' }}>
                           {i.rol_comite ?? 'Sin papel'}
+                          {i.condicion_comite && (
+                            <span style={{ color: 'var(--text-faint)' }}> · {i.condicion_comite}</span>
+                          )}
                         </span>
                       )}
                     </div>
                   ))}
+                  {c.integrantes.length > 0 && !q.sobrePrincipales && (
+                    <p className="text-[10px] mt-1.5" style={{ color: '#F59E0B' }}>
+                      Marque quién es principal y quién suplente: el quórum se cuenta sobre los
+                      principales, que son los que sesionan.
+                    </p>
+                  )}
                   {!c.integrantes.length && (
                     <p className="text-[11px]" style={{ color: '#F59E0B' }}>
                       Este comité no tiene integrantes. Se toman del grupo de Personal: agréguelos

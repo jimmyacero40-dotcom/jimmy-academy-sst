@@ -28,7 +28,7 @@ export const TIPOS_COMITE: Record<TipoComite, {
     label: 'Comité de Convivencia Laboral', corto: 'Convivencia', color: '#8B5CF6',
     periodicidad: 30, reservado: true,
     sustento: 'Se reúne una vez al mes. Sus actas son confidenciales '
-      + '(Resolución 652 de 2012): trata casos con nombres de personas.',
+      + '(Resolución 3461 de 2025): trata casos con nombres de personas.',
   },
   brigadas: {
     label: 'Brigadas de Emergencia', corto: 'Brigadas', color: '#DC2626',
@@ -42,16 +42,26 @@ export const TIPOS_COMITE: Record<TipoComite, {
   },
 }
 
-/** Los papeles dentro de un comité, como los nombra la norma. */
+/** El papel que ocupa dentro del comité. */
 export const ROLES_COMITE = [
   'PRESIDENTE',
   'SECRETARIO',
   'REPRESENTANTE DEL EMPLEADOR',
   'REPRESENTANTE DE LOS TRABAJADORES',
-  'SUPLENTE DEL EMPLEADOR',
-  'SUPLENTE DE LOS TRABAJADORES',
   'BRIGADISTA',
   'INTEGRANTE',
+]
+
+/**
+ * Principal o suplente, que es cosa aparte del papel.
+ *
+ * Alguien puede ser representante de los trabajadores y ser suplente: el papel
+ * dice qué representa, la condición dice si va a sesionar. A las reuniones van
+ * los principales, y por eso el quórum se cuenta sobre ellos.
+ */
+export const CONDICIONES_COMITE = [
+  { id: 'principal', label: 'Principal' },
+  { id: 'suplente',  label: 'Suplente' },
 ]
 
 export interface Integrante {
@@ -60,6 +70,7 @@ export interface Integrante {
   cedula: string | null
   cargo: string | null
   rol_comite: string | null
+  condicion_comite: 'principal' | 'suplente' | null
 }
 
 export interface Comite {
@@ -150,11 +161,24 @@ export function alertasDeComite(c: Comite): AlertaComite[] {
 /**
  * El quórum, calculado y no escrito.
  *
- * La mitad más uno de los integrantes. Es de las casillas donde más se
- * equivoca uno llenando el acta a mano, y de las primeras que mira quien
- * audita: un acta sin quórum no tiene decisiones válidas.
+ * Se cuenta sobre los principales, no sobre todos los integrantes. El comité
+ * de convivencia tiene cuatro —dos principales y dos suplentes— y a las
+ * reuniones van los dos principales: contando los cuatro, el mínimo daría
+ * tres y el comité nunca tendría quórum aunque fuera completo.
+ *
+ * Si nadie marcó la condición, se cuentan todos: es lo que había antes y es
+ * mejor que no dar ningún número.
  */
-export function quorum(totalIntegrantes: number, asistentes: number) {
-  const minimo = totalIntegrantes > 0 ? Math.floor(totalIntegrantes / 2) + 1 : 0
-  return { minimo, hay: totalIntegrantes > 0 && asistentes >= minimo }
+export function quorum(integrantes: Integrante[], asistentes = 0) {
+  const marcados = integrantes.filter(i => i.condicion_comite)
+  const base = marcados.length
+    ? integrantes.filter(i => i.condicion_comite === 'principal')
+    : integrantes
+  const minimo = base.length > 0 ? Math.floor(base.length / 2) + 1 : 0
+  return {
+    minimo,
+    principales: base.length,
+    sobrePrincipales: marcados.length > 0,
+    hay: base.length > 0 && asistentes >= minimo,
+  }
 }

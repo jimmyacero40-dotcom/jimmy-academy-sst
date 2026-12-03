@@ -37,7 +37,7 @@ export async function GET() {
 
   const grupos = [...new Set((comites ?? []).map(c => c.group_id).filter(Boolean))]
   const { data: enGrupo } = grupos.length
-    ? await supabase.from('user_groups').select('group_id, user_id, rol_comite').in('group_id', grupos)
+    ? await supabase.from('user_groups').select('group_id, user_id, rol_comite, condicion_comite').in('group_id', grupos)
     : { data: [] as any[] }
   const { data: gruposInfo } = grupos.length
     ? await supabase.from('groups').select('id, name').in('id', grupos)
@@ -74,6 +74,7 @@ export async function GET() {
           user_id: e.user_id, nombre: p?.name ?? 'Sin nombre',
           cedula: p?.cedula ?? null, cargo: p?.cargo ?? null,
           rol_comite: e.rol_comite ?? null,
+          condicion_comite: e.condicion_comite ?? null,
         }
       })
       .sort((a: any, b: any) => a.nombre.localeCompare(b.nombre))
@@ -157,12 +158,18 @@ export async function PATCH(req: NextRequest) {
   // El papel de un integrante vive en su membresía del grupo, no en el comité:
   // es lo que esa persona es dentro de ese grupo.
   if (b.rol_de) {
-    const { group_id, user_id, rol_comite } = b.rol_de
+    const { group_id, user_id, rol_comite, condicion_comite } = b.rol_de
     if (!group_id || !user_id) {
       return NextResponse.json({ error: 'Falta el grupo o la persona' }, { status: 400 })
     }
+    const cambio: Record<string, any> = {}
+    if (rol_comite !== undefined) cambio.rol_comite = String(rol_comite ?? '').trim() || null
+    if (condicion_comite !== undefined) {
+      const v = String(condicion_comite ?? '').trim()
+      cambio.condicion_comite = v === 'principal' || v === 'suplente' ? v : null
+    }
     const { error } = await supabase.from('user_groups')
-      .update({ rol_comite: String(rol_comite ?? '').trim() || null })
+      .update(cambio)
       .eq('group_id', group_id).eq('user_id', user_id)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     return NextResponse.json({ ok: true })
