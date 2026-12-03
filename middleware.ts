@@ -42,6 +42,10 @@ export default withAuth(
     // Quien ejecuta lo que sale de un reporte: mantenimiento, el jefe de
     // campo, gerencia. Entra a una sola pantalla, la de sus acciones.
     const isResponsable = role === 'responsable'
+    // Quien levanta las actas de su comité. Es también trabajador de la
+    // empresa, así que conserva su portal: su perfil, sus capacitaciones y
+    // sus reportes. Lo que no ve es la matriz ni el Radar.
+    const isComite = role === 'comite'
 
     const permisos = (token?.permissions as string[] | null | undefined) ?? []
     const puedeEntregas = permisos.includes('sst.entregas.registrar')
@@ -158,6 +162,26 @@ export default withAuth(
       ]
       if (path === '/dashboard' || !permite(RUTAS_RESPONSABLE)) {
         return NextResponse.redirect(new URL('/dashboard/mis-acciones', req.url))
+      }
+      return NextResponse.next()
+    }
+
+    if (isComite) {
+      const RUTAS_COMITE = [
+        '/dashboard', '/dashboard/comites', '/dashboard/inicio',
+        '/dashboard/my-profile', '/dashboard/my-plan', '/dashboard/my-signature',
+        '/dashboard/certificates', '/dashboard/reportal', '/dashboard/tu-cuentas',
+        '/dashboard/mis-entregas',
+        '/dashboard/settings', '/dashboard/configuracion',
+      ]
+      // La capacitación que le asignaron, igual que a cualquier trabajador.
+      const suCurso = /^\/dashboard\/trainings\/(?!create(?:\/|$))[^/]+/.test(path)
+      if (suCurso) return NextResponse.next()
+      if (path === '/dashboard') {
+        return NextResponse.redirect(new URL('/dashboard/comites', req.url))
+      }
+      if (!permite(RUTAS_COMITE)) {
+        return NextResponse.redirect(new URL('/dashboard/comites', req.url))
       }
       return NextResponse.next()
     }

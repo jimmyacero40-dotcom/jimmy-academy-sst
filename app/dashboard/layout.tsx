@@ -248,6 +248,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   // Mantenimiento, el jefe de campo, gerencia: entran a ejecutar lo que se les
   // asignó de un reporte, y a nada más.
   const esResponsable = userRole === 'responsable'
+  // Quien levanta las actas de su comité. Sigue siendo trabajador de la
+  // empresa, así que conserva su portal: lo suyo se suma, no reemplaza.
+  const esComite = userRole === 'comite'
   const puedeRepartir = permisosDelUsuario.includes('sst.entregas.registrar')
     || permisosDelUsuario.includes('sst.entregas.ver')
 
@@ -400,7 +403,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               )}
               <div className="text-[8px] font-bold uppercase tracking-[0.16em]"
                 style={{ color: 'var(--sidebar-faint)' }}>
-                {sessionLoading ? ' ' : isAdmin ? 'Gestión del Personal' : isPortero ? 'Control de Acceso' : isConsulta ? 'Consulta' : 'Portal Trabajador'}
+                {sessionLoading ? ' ' : isAdmin ? 'Gestión del Personal'
+                  : isPortero ? 'Control de Acceso'
+                  : isConsulta ? 'Consulta'
+                  : esComite ? 'Comités'
+                  : 'Portal Trabajador'}
               </div>
             </div>
           )}
@@ -602,6 +609,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           ) : (
             /* ── Worker nav ── */
             <div className="pt-1 space-y-0.5">
+              {esComite && (
+                <Link href="/dashboard/comites"
+                  className={`nav-item ${isActive('/dashboard/comites') ? 'active' : ''}`}>
+                  <Users size={16} strokeWidth={2} className="flex-shrink-0" />
+                  <span className="truncate">Comités</span>
+                </Link>
+              )}
               {esResponsable && (
                 <Link href="/dashboard/mis-acciones"
                   className={`nav-item ${isActive('/dashboard/mis-acciones') ? 'active' : ''}`}>
