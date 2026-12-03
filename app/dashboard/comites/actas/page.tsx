@@ -296,7 +296,8 @@ function Acta({ id, comites, pendientes, onCerrar, onError }: {
     </div>
   )
 
-  const cuentan = datos.asistentes.filter((a: any) => a.cuenta_quorum)
+  // El quórum se cuenta sobre los principales que de verdad asistieron.
+  const cuentan = datos.asistentes.filter((a: any) => a.cuenta_quorum && a.asistio)
   const minimo = cuentan.length > 0 ? Math.floor(cuentan.length / 2) + 1 : 0
 
   return (
@@ -389,7 +390,7 @@ function Acta({ id, comites, pendientes, onCerrar, onError }: {
         {/* ── 2. Quórum ── */}
         <Punto titulo="2. Verificación del quórum">
           <div className="flex items-center gap-4 flex-wrap text-xs" style={{ color: 'var(--text)' }}>
-            <span><strong>{cuentan.length}</strong> integrantes que cuentan</span>
+            <span><strong>{cuentan.length}</strong> principales que asistieron</span>
             <span>mínimo requerido: <strong>{minimo}</strong></span>
             <span className="font-bold px-2 py-1 rounded-lg"
               style={cuentan.length >= minimo && minimo > 0

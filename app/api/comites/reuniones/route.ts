@@ -169,6 +169,14 @@ export async function POST(req: NextRequest) {
       rol_comite: m.rol_comite ?? null,
       es_invitado: false,
       cuenta_quorum: hayMarcas ? m.condicion_comite === 'principal' : true,
+      /*
+       * Los suplentes arrancan sin asistir.
+       *
+       * Van cuando falta su principal, no siempre. Marcarlos a todos daría
+       * una asistencia falsa y un quórum inflado; dejarlos fuera de la lista
+       * obligaría a escribirlos a mano el día que sí van.
+       */
+      asistio: hayMarcas ? m.condicion_comite !== 'suplente' : true,
       orden: i,
     }))
     if (filas.length) await supabase.from('comite_asistentes').insert(filas)

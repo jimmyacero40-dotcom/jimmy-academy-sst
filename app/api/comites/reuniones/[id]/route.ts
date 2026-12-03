@@ -77,12 +77,17 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   // ── Quién asistió, y los invitados ──
   if (b.asistencia) {
     if (firmada) return NextResponse.json({ error: 'El acta ya está firmada' }, { status: 409 })
-    const { id, asistio, cuenta_quorum } = b.asistencia
-    if (asistio === false) {
+    const { id, asistio, cuenta_quorum, quitar } = b.asistencia
+    if (quitar) {
       await supabase.from('comite_asistentes').delete().eq('id', id).eq('reunion_id', params.id)
       return NextResponse.json({ ok: true })
     }
     const cambio: any = {}
+    if (asistio !== undefined) {
+      cambio.asistio = !!asistio
+      // Quien deja de asistir no deja firma: la firma prueba que estuvo.
+      if (!asistio) { cambio.firma = null; cambio.firmado_at = null; cambio.confirmado_at = null }
+    }
     if (cuenta_quorum !== undefined) cambio.cuenta_quorum = !!cuenta_quorum
     await supabase.from('comite_asistentes').update(cambio).eq('id', id).eq('reunion_id', params.id)
     return NextResponse.json({ ok: true })
@@ -101,6 +106,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       es_invitado: true,
       // Un invitado no es integrante: no cuenta para el quórum.
       cuenta_quorum: false,
+      asistio: true,
       orden: (cuantos?.length ?? 0) + 100,
     }).select().single()
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
@@ -146,13 +152,18 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (b.cerrar) {
     if (firmada) return NextResponse.json({ error: 'El acta ya está firmada' }, { status: 409 })
     const { data: asistentes } = await supabase.from('comite_asistentes')
-      .select('id, firma, cuenta_quorum').eq('reunion_id', params.id)
-    const sinFirmar = (asistentes ?? []).filter((a: any) => !a.firma)
+      .select('id, nombre, firma, cuenta_quorum, asistio').eq('reunion_id', params.id)
+    // Solo se le exige firma a quien asistió. Los suplentes que no fueron
+    // quedan en la lista sin firmar, como en el papel.
+    const sinFirmar = (asistentes ?? []).filter((a: any) => a.asistio && !a.firma)
     if (sinFirmar.length) {
       return NextResponse.json({
-        error: `Faltan ${sinFirmar.length} ${sinFirmar.length === 1 ? 'firma' : 'firmas'}. `
-          + 'Quien no asistió se quita de la lista; quien asistió tiene que firmar.',
+        error: `Falta la firma de ${sinFirmar.map((a: any) => a.nombre).join(', ')}. `
+          + 'Cada quien la confirma desde su cuenta, en «Mi comité».',
       }, { status: 409 })
+    }
+    if (!(asistentes ?? []).some((a: any) => a.asistio)) {
+      return NextResponse.json({ error: 'Marque quién asistió a la reunión' }, { status: 409 })
     }
     const { error } = await supabase.from('comite_reuniones').update({
       estado: 'firmada', firmada_at: new Date().toISOString(), updated_at: new Date().toISOString(),
