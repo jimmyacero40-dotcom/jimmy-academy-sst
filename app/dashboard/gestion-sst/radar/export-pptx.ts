@@ -17,7 +17,7 @@
 import {
   NIVELES, ESTADOS_ASUNTO, PRIORIDADES_ASUNTO, DIAS_QUIETO,
   alertasDe, ordenGerencial, ordenPorCodigo, topGerencial, dia,
-  cerradoReciente, cerradoHace, historicoResuelto, DIAS_CIERRE_RECIENTE,
+  cerradoReciente, cerradoHace, historicoResuelto, DIAS_CIERRE_RECIENTE, movimientosDe,
   type Asunto,
 } from '@/lib/radar-asuntos'
 
@@ -299,6 +299,18 @@ ${a.responsable || 'Sin responsable'}`,
         + `${plural(cerradosAqui, 'cerrado', 'cerrados')} y ${plural(a.registros_abiertos, 'abierto', 'abiertos')}.`)
     }
     if (a.reportes.length) hechos.push(`${plural(a.reportes.length, 'reporte', 'reportes')} de RePortal asociados.`)
+
+    /*
+     * Qué se movió, con nombre y apellido.
+     *
+     * «3 registros: 1 cerrado y 2 abiertos» no dice cuál se cerró ni con qué.
+     * En el comité la pregunta que sigue es siempre esa, y si la respuesta hay
+     * que buscarla en otra pantalla, el informe no sirvió de nada.
+     */
+    for (const m of movimientosDe(a, 30).slice(0, 3)) {
+      hechos.push(`${m.numero} ${m.cerrado ? 'se cerró' : 'se movió'} el ${dia(m.fecha)}`
+        + (m.que ? `: ${m.que.slice(0, 110)}` : '.'))
+    }
     hechos.push(`Abierto hace ${a.dias_abierto ?? 0} días. Último movimiento: ${dia(a.ultimo_movimiento_real)}.`)
     if (a.registros_vencidos) {
       hechos.push(`${plural(a.registros_vencidos, 'acción pasada', 'acciones pasadas')} de su fecha comprometida.`)

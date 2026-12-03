@@ -20,7 +20,7 @@ import {
 import {
   NIVELES, ESTADOS_ASUNTO, PRIORIDADES_ASUNTO, DIAS_QUIETO,
   alertasDe, ordenGerencial, ordenPorCodigo, topGerencial, dia, hoyCol,
-  cerradoHace, cerradoReciente,
+  cerradoHace, cerradoReciente, movimientosDe,
   type Asunto, type Nivel, type EstadoAsunto, type Prioridad,
 } from '@/lib/radar-asuntos'
 import { Bloque, BarrasH, ColumnasAgrupadas, Circular, Cifra, TINTA, pct } from '@/components/panel/Graficos'
@@ -551,6 +551,7 @@ function Detalle({ asunto, sueltos, onCerrar, onGuardado, onError }: {
   const [registros, setRegistros] = useState<string[]>(asunto.registros.map(r => r.numero))
   const [guardando, setGuardando] = useState(false)
   const set = (k: string, v: string) => setF(p => ({ ...p, [k]: v }))
+  const movimientos = useMemo(() => movimientosDe(asunto), [asunto])
 
 
   async function guardar() {
@@ -640,6 +641,41 @@ function Detalle({ asunto, sueltos, onCerrar, onGuardado, onError }: {
             </div>
           )}
         </div>
+
+        {/* Lo que se movió, sacado de la matriz. No lo escribe nadie: si un
+            registro se cerró allá, aquí aparece con su fecha y con lo que
+            quedó de evidencia. Es la respuesta a «cambié algo en la matriz,
+            ¿el Radar se enteró?». */}
+        {movimientos.length > 0 && (
+          <div className="p-3 rounded-xl"
+            style={{ background: 'rgba(16,185,129,0.06)', border: '1px solid rgba(16,185,129,0.25)' }}>
+            <p className="text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5"
+              style={{ color: '#10B981' }}>
+              <CheckCircle size={11} /> Lo que se movió en la matriz, últimos 30 días
+            </p>
+            <div className="space-y-1.5 mt-2">
+              {movimientos.map(m => (
+                <div key={m.numero + m.fecha} className="flex items-start gap-2">
+                  <span className="text-[10px] font-black px-1.5 py-0.5 rounded flex-shrink-0"
+                    style={m.cerrado
+                      ? { background: 'rgba(16,185,129,0.16)', color: '#10B981' }
+                      : { background: 'var(--bg-card)', color: 'var(--text-dim)', border: '1px solid var(--border)' }}>
+                    {m.numero}
+                  </span>
+                  <p className="text-[11px] min-w-0" style={{ color: 'var(--text-dim)' }}>
+                    <strong style={{ color: m.cerrado ? '#10B981' : 'var(--text)' }}>
+                      {m.cerrado ? 'se cerró' : 'se movió'} el {dia(m.fecha)}
+                    </strong>
+                    {m.que ? ` · ${m.que.slice(0, 180)}` : ''}
+                  </p>
+                </div>
+              ))}
+            </div>
+            <p className="text-[10px] mt-2" style={{ color: 'var(--text-faint)' }}>
+              Esto sale solo de la matriz. Lo de abajo es lo que usted redacta para el comité.
+            </p>
+          </div>
+        )}
 
         <div>
           <label className="block text-[11px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>

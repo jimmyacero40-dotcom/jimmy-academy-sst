@@ -15,6 +15,7 @@ export interface RegistroDeAsunto {
   responsable: string | null
   fecha_compromiso: string | null
   fecha_ejecucion: string | null
+  evidencia_cierre: string | null
   movido_at: string | null
 }
 
@@ -79,6 +80,39 @@ export const DIAS_QUIETO = 20
  * abierto.
  */
 export const DIAS_CIERRE_RECIENTE = 7
+
+/**
+ * Qué se movió en el asunto, contado desde sus registros.
+ *
+ * El Radar ya sumaba bien —cerrar un registro bajaba el conteo y actualizaba
+ * la fecha—, pero no lo decía: los números cambiaban y nadie sabía cuál
+ * cambió ni por qué. Esto lo narra solo, sin que nadie lo escriba: qué
+ * registro se cerró, cuándo y con qué quedó cerrado.
+ *
+ * Va aparte de «qué ha hecho SST», que es redactado a mano para el comité.
+ * Esto son los hechos; aquello es el relato.
+ */
+export function movimientosDe(a: Asunto, dias = 30) {
+  const corte = Date.now() - dias * 86400000
+  return a.registros
+    .filter(r => {
+      const f = r.fecha_ejecucion ?? r.movido_at
+      return !!f && new Date(String(f).slice(0, 10) + 'T12:00:00').getTime() >= corte
+    })
+    .map(r => ({
+      numero: r.numero,
+      cerrado: estaCerradoReg(r.estado),
+      fecha: (r.fecha_ejecucion ?? r.movido_at)!.slice(0, 10),
+      que: estaCerradoReg(r.estado)
+        ? (r.evidencia_cierre || r.descripcion || '').replace(/\s+/g, ' ').trim()
+        : (r.descripcion || '').replace(/\s+/g, ' ').trim(),
+    }))
+    .sort((x, y) => y.fecha.localeCompare(x.fecha))
+}
+
+/** Un registro que ya no está pendiente. Igual que en la matriz. */
+const estaCerradoReg = (estado: string | null) =>
+  estado === 'CERRADA' || estado === 'NO VIABLE'
 
 /** Hace cuántos días se cerró. Null si no está cerrado o no hay fecha. */
 export function cerradoHace(a: Asunto): number | null {

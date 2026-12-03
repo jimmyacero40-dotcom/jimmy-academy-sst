@@ -49,7 +49,7 @@ export async function GET() {
     dela(supabase.from('radar_asuntos').select(CAMPOS)),
     supabase.from('asunto_registros').select('asunto_id, numero'),
     dela(supabase.from('matriz_registros').select(
-      'numero, descripcion, zona, origen, prioridad, responsable, estado, fecha, fecha_compromiso, fecha_ejecucion, movido_at')),
+      'numero, descripcion, zona, origen, prioridad, responsable, estado, fecha, fecha_compromiso, fecha_ejecucion, evidencia_cierre, movido_at')),
     dela(supabase.from('hse_reports').select(
       'id, codigo, descripcion, estado, asunto_id, responsable_nombre, fecha_reporte, fecha_asignacion, fecha_compromiso, ejecucion_at, fecha_cierre, created_at')
       .neq('estado', 'borrador')),
@@ -93,6 +93,8 @@ export async function GET() {
         numero: r.numero, descripcion: r.descripcion, zona: r.zona, estado: r.estado,
         responsable: r.responsable, fecha_compromiso: r.fecha_compromiso,
         fecha_ejecucion: r.fecha_ejecucion, movido_at: r.movido_at,
+        // Con qué quedó cerrado: es lo que cuenta qué se movió.
+        evidencia_cierre: r.evidencia_cierre,
       })),
       reportes: reps.map((r: any) => ({
         id: r.id, codigo: r.codigo, descripcion: r.descripcion, estado: r.estado,
