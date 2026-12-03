@@ -9,7 +9,7 @@
 import { logoAgrosafe, encabezadoMarca, pieMarca, barrasPDF } from '@/lib/pdf-marca'
 import {
   NIVELES, ESTADOS_ASUNTO, PRIORIDADES_ASUNTO, DIAS_QUIETO,
-  alertasDe, ordenGerencial, dia,
+  alertasDe, ordenGerencial, dia, cerradoReciente, historicoResuelto,
   type Asunto, type Nivel,
 } from '@/lib/radar-asuntos'
 
@@ -76,7 +76,10 @@ export async function exportarRadarPDF(asuntos: Asunto[], empresa = '') {
   })
   y = Math.max(finA, finB) + 6
 
-  const lista = [...asuntos].sort(ordenGerencial)
+  // La tabla principal es de lo que sigue abierto. Lo resuelto va aparte: si
+  // va revuelto, la mitad de los renglones son cosas que ya no hay que mirar.
+  const lista = [...asuntos].filter(a => a.estado !== 'cerrado' || cerradoReciente(a))
+    .sort(ordenGerencial)
 
   autoTable(doc, {
     head: [['Asunto', 'Nivel', 'Estado', 'Responsable', 'Abierto', 'Sin mover', 'Registros', 'Qué se necesita de Gerencia']],
@@ -118,6 +121,37 @@ export async function exportarRadarPDF(asuntos: Asunto[], empresa = '') {
       pieMarca(doc, { anchoHoja: W, altoHoja: H, pagina: datos.pageNumber })
     },
   })
+
+  // Lo resuelto en el año, como constancia y en una tabla corta.
+  const resueltos = historicoResuelto(asuntos)
+  if (resueltos.length) {
+    const desde = (doc as any).lastAutoTable?.finalY ?? y
+    autoTable(doc, {
+      head: [[`Lo resuelto en ${new Date().getFullYear()} · ${resueltos.length} asuntos`, '', '', '']],
+      body: resueltos.map(a => [
+        `${a.codigo ?? ''} ${a.titulo}`.trim(),
+        a.responsable ?? 'Sin asignar',
+        `Cerrado el ${dia(a.fecha_cierre ?? a.ultimo_movimiento_real)}`,
+        (a.gestion_sst || a.situacion || '').replace(/\s+/g, ' ').trim().slice(0, 220)
+          || `${a.total_registros} registros de la Matriz, cerrados`,
+      ]),
+      startY: desde + 8,
+      margin: { top: 24, left: 10, right: 10, bottom: 12 },
+      theme: 'grid',
+      styles: { fontSize: 7, cellPadding: 1.5, overflow: 'linebreak', valign: 'middle' },
+      headStyles: { fillColor: [16, 185, 129], textColor: 255, fontStyle: 'bold', fontSize: 8 },
+      alternateRowStyles: { fillColor: [244, 250, 247] },
+      columnStyles: { 0: { cellWidth: 110 }, 1: { cellWidth: 45 }, 2: { cellWidth: 45 }, 3: { cellWidth: 62 } },
+      didDrawPage: (datos: any) => {
+        if (datos.pageNumber > 1) {
+          encabezadoMarca(doc, logo, {
+            titulo: 'Radar de asuntos SST', subtitulo: `Corte al ${hoy}`, anchoHoja: W, altoLogo: 8,
+          })
+        }
+        pieMarca(doc, { anchoHoja: W, altoHoja: H, pagina: datos.pageNumber })
+      },
+    })
+  }
 
   doc.save(`radar_asuntos_${new Date().toISOString().slice(0, 10)}.pdf`)
 }

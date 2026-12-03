@@ -17,6 +17,7 @@
 import {
   NIVELES, ESTADOS_ASUNTO, PRIORIDADES_ASUNTO, DIAS_QUIETO,
   alertasDe, ordenGerencial, ordenPorCodigo, topGerencial, dia,
+  cerradoReciente, cerradoHace, historicoResuelto, DIAS_CIERRE_RECIENTE,
   type Asunto,
 } from '@/lib/radar-asuntos'
 
@@ -248,16 +249,28 @@ ${a.responsable || 'Sin responsable'}`,
   }
 
   // ── 4. Una lámina por asunto, en el orden en que se presentan ──
+  /*
+   * Quién se lleva lámina propia.
+   *
+   * Los abiertos, siempre. Y lo cerrado en los últimos siete días, porque que
+   * algo se resolvió es la noticia de la semana y es el logro del área. Lo
+   * cerrado hace más tiempo no desaparece: se va a la lámina de resueltos,
+   * como constancia, sin quitarle el lugar a lo que sigue abierto.
+   */
   const paraPresentar = [...asuntos].sort(ordenPorCodigo)
-    .filter(a => a.estado !== 'cerrado' || (a.dias_sin_movimiento ?? 99) < 30)
+    .filter(a => a.estado !== 'cerrado' || cerradoReciente(a))
 
   paraPresentar.forEach((a, i) => {
     const s = lamina(i + (top5.length ? 4 : 3))
     const nivel = NIVELES[a.nivel]
     const color = COLOR_NIVEL[a.nivel]
 
-    s.addText(`${a.codigo ?? ''} · ${nivel.label.toUpperCase()}`,
-      { x: 0.41, y: 0.28, w: 9.2, h: 0.25, fontSize: 10, bold: true, color, charSpacing: 1, fontFace: TIPO })
+    const reciencerrado = cerradoReciente(a)
+    s.addText(reciencerrado
+      ? `${a.codigo ?? ''} · RESUELTO ESTA SEMANA`
+      : `${a.codigo ?? ''} · ${nivel.label.toUpperCase()}`,
+      { x: 0.41, y: 0.28, w: 9.2, h: 0.25, fontSize: 10, bold: true,
+        color: reciencerrado ? VERDE_CLARO : color, charSpacing: 1, fontFace: TIPO })
     s.addText(a.titulo,
       { x: 0.41, y: 0.55, w: 9.2, h: 0.5, fontSize: 17, bold: true, color: VERDE, fontFace: TIPO })
 
@@ -342,15 +355,24 @@ ${a.responsable || 'Sin responsable'}`,
 
     // Lo que se le pide a gerencia, al lado y destacado. El recuadro también
     // se estira según lo que diga, sin pasarse de donde empieza el logo.
-    const pedido = a.decision_requerida || 'Sin requerimiento registrado.'
+    // En lo que se acaba de cerrar, el recuadro no pide nada: cuenta cómo
+    // quedó. Mantener ahí «requiere decisión» sobre un asunto resuelto es la
+    // clase de descuido que le hace perder credibilidad al informe entero.
+    const pedido = reciencerrado
+      ? `Resuelto${cerradoHace(a) !== null ? ` hace ${cerradoHace(a)} días` : ''}.`
+        + ` ${a.total_registros} ${a.total_registros === 1 ? 'registro' : 'registros'} de la Matriz,`
+        + ` ${a.total_registros - a.registros_abiertos} cerrados.`
+      : (a.decision_requerida || 'Sin requerimiento registrado.')
     const tamanoPedido = altoDe(pedido, 3.2, 10.5) > 2.0 ? 9 : 10.5
     const altoPedido = Math.min(2.6, Math.max(1.3, altoDe(pedido, 3.2, tamanoPedido) + 0.5))
     s.addShape(pptx.ShapeType.roundRect, {
       x: 6.1, y: 1.55, w: 3.5, h: altoPedido,
-      fill: { color: 'FEF2F2' }, line: { color, width: 1 }, rectRadius: 0.08,
+      fill: { color: reciencerrado ? 'ECFDF5' : 'FEF2F2' },
+      line: { color: reciencerrado ? VERDE_CLARO : color, width: 1 }, rectRadius: 0.08,
     })
-    s.addText(nivel.label.toUpperCase(),
-      { x: 6.25, y: 1.63, w: 3.2, h: 0.22, fontSize: 9, bold: true, color, charSpacing: 1, fontFace: TIPO })
+    s.addText(reciencerrado ? 'RESUELTO' : nivel.label.toUpperCase(),
+      { x: 6.25, y: 1.63, w: 3.2, h: 0.22, fontSize: 9, bold: true,
+        color: reciencerrado ? VERDE_CLARO : color, charSpacing: 1, fontFace: TIPO })
     s.addText(pedido, {
       x: 6.25, y: 1.87, w: 3.2, h: altoPedido - 0.4,
       fontSize: tamanoPedido, color: '1F2937', valign: 'top', fontFace: TIPO,
@@ -364,6 +386,60 @@ ${a.responsable || 'Sin responsable'}`,
       })
     }
   })
+
+  /* ── Lo resuelto en el año, en una sola lámina ──
+   *
+   * No lleva una lámina por asunto: es constancia de lo trabajado, y lo que
+   * gerencia necesita de cada uno es el título, quién lo sacó adelante,
+   * cuándo se cerró y con qué se resolvió.
+   */
+  const resueltos = historicoResuelto(asuntos)
+  if (resueltos.length) {
+    const h = lamina(paraPresentar.length + (top5.length ? 4 : 3))
+    h.addText('LO RESUELTO EN EL AÑO',
+      { x: 0.41, y: 0.3, w: 9, h: 0.35, fontSize: 18, bold: true, color: VERDE, fontFace: TIPO })
+    h.addText(`${resueltos.length} ${resueltos.length === 1 ? 'asunto cerrado' : 'asuntos cerrados'}`
+      + ` en ${new Date().getFullYear()}, sin contar los de esta semana`,
+      { x: 0.41, y: 0.68, w: 9, h: 0.25, fontSize: 11, color: GRIS, fontFace: TIPO })
+
+    /*
+     * «Con qué se resolvió» tiene que decir qué se hizo, no cuántos registros
+     * tenía: un informe donde esa columna repite «2 registros de la Matriz»
+     * no le dice nada a quien lo lee.
+     */
+    const conQue = (a: typeof resueltos[number]) => {
+      const t = (a.gestion_sst || a.situacion || '').replace(/\s+/g, ' ').trim()
+      if (t) return t.length > 150 ? t.slice(0, 147) + '…' : t
+      return `${a.total_registros} ${a.total_registros === 1 ? 'registro' : 'registros'} de la Matriz, cerrados.`
+    }
+
+    const filas = resueltos.slice(0, 8).map(a => [
+      a.codigo ?? '',
+      a.titulo,
+      a.responsable ?? '—',
+      dia(a.fecha_cierre ?? a.ultimo_movimiento_real),
+      conQue(a),
+    ])
+
+    h.addTable(
+      [[
+        { text: 'N.º', options: { bold: true, color: BLANCO, fill: { color: VERDE } } },
+        { text: 'ASUNTO', options: { bold: true, color: BLANCO, fill: { color: VERDE } } },
+        { text: 'RESPONSABLE', options: { bold: true, color: BLANCO, fill: { color: VERDE } } },
+        { text: 'CERRADO EL', options: { bold: true, color: BLANCO, fill: { color: VERDE } } },
+        { text: 'CON QUÉ SE RESOLVIÓ', options: { bold: true, color: BLANCO, fill: { color: VERDE } } },
+      ], ...filas],
+      {
+        x: 0.41, y: 1.05, w: 9.18, colW: [0.72, 2.5, 1.25, 1.03, 3.68],
+        fontSize: 8, fontFace: TIPO, border: { type: 'solid', color: 'DDE4E0', pt: 0.5 },
+        valign: 'middle', rowH: 0.42, autoPage: false,
+      })
+
+    if (resueltos.length > 8) {
+      h.addText(`y ${resueltos.length - 8} más, en la plataforma.`,
+        { x: 0.41, y: 4.9, w: 6, h: 0.25, fontSize: 9, color: GRIS, fontFace: TIPO })
+    }
+  }
 
   // ── 5. Cierre, como la plantilla ──
   const cierre = pptx.addSlide()

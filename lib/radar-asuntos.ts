@@ -70,6 +70,49 @@ export const PRIORIDADES_ASUNTO: Record<Prioridad, { label: string; color: strin
 /** Cuántos días sin movimiento se consideran «quieto». */
 export const DIAS_QUIETO = 20
 
+/**
+ * Cuántos días un asunto cerrado sigue siendo noticia.
+ *
+ * Que algo se resolvió se presenta la semana en que pasa: es el logro del
+ * área y gerencia tiene que verlo. De ahí en adelante ya no es noticia, es
+ * constancia, y repetirlo lámina tras lámina le quita el lugar a lo que sigue
+ * abierto.
+ */
+export const DIAS_CIERRE_RECIENTE = 7
+
+/** Hace cuántos días se cerró. Null si no está cerrado o no hay fecha. */
+export function cerradoHace(a: Asunto): number | null {
+  if (a.estado !== 'cerrado') return null
+  const f = (a.fecha_cierre ?? a.ultimo_movimiento_real)?.slice(0, 10)
+  if (!f) return null
+  const dias = Math.floor((Date.now() - new Date(f + 'T12:00:00').getTime()) / 86400000)
+  return dias < 0 ? 0 : dias
+}
+
+/** Se cerró esta semana: todavía se presenta con lámina propia. */
+export const cerradoReciente = (a: Asunto) => {
+  const d = cerradoHace(a)
+  return d !== null && d <= DIAS_CIERRE_RECIENTE
+}
+
+/**
+ * Lo resuelto que va al histórico del informe.
+ *
+ * Solo lo del año en curso: poniéndolo todo, en dos años esa lámina son
+ * cuatro páginas que nadie lee, y lo de hace tres años ya no le dice nada a
+ * nadie —queda en la plataforma, que para eso guarda todo—.
+ */
+export function historicoResuelto(asuntos: Asunto[]): Asunto[] {
+  const anio = new Date().getFullYear()
+  return asuntos
+    .filter(a => a.estado === 'cerrado' && !cerradoReciente(a))
+    .filter(a => {
+      const f = a.fecha_cierre ?? a.ultimo_movimiento_real
+      return f ? new Date(String(f).slice(0, 10)).getFullYear() === anio : false
+    })
+    .sort((x, y) => String(y.fecha_cierre ?? '').localeCompare(String(x.fecha_cierre ?? '')))
+}
+
 export interface Alerta { clave: string; label: string; color: string }
 
 /**

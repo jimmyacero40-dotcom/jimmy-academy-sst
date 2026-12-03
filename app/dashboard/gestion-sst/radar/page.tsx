@@ -20,6 +20,7 @@ import {
 import {
   NIVELES, ESTADOS_ASUNTO, PRIORIDADES_ASUNTO, DIAS_QUIETO,
   alertasDe, ordenGerencial, ordenPorCodigo, topGerencial, dia, hoyCol,
+  cerradoHace, cerradoReciente,
   type Asunto, type Nivel, type EstadoAsunto, type Prioridad,
 } from '@/lib/radar-asuntos'
 import { Bloque, BarrasH, ColumnasAgrupadas, Circular, Cifra, TINTA, pct } from '@/components/panel/Graficos'
@@ -134,7 +135,7 @@ export default function RadarPage() {
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [busca, setBusca] = useState('')
-  const [filtro, setFiltro] = useState<'abiertos' | 'decision' | 'quietos' | 'vencidos' | 'todos'>('abiertos')
+  const [filtro, setFiltro] = useState<'abiertos' | 'decision' | 'quietos' | 'vencidos' | 'resueltos' | 'todos'>('abiertos')
   /** Por número es como se lee el Radar; por urgencia, como se atiende. */
   const [orden, setOrden] = useState<'codigo' | 'urgencia'>('codigo')
   const [abierto, setAbierto] = useState<Asunto | null>(null)
@@ -199,10 +200,11 @@ export default function RadarPage() {
     else if (filtro === 'decision') lista = porDecidir
     else if (filtro === 'quietos') lista = quietos
     else if (filtro === 'vencidos') lista = conVencidas
+    else if (filtro === 'resueltos') lista = cerrados
     if (q) lista = lista.filter(a => [a.titulo, a.codigo, a.responsable, a.decision_requerida]
       .some(x => (x ?? '').toLowerCase().includes(q)))
     return [...lista].sort(orden === 'codigo' ? ordenPorCodigo : ordenGerencial)
-  }, [asuntos, vivos, porDecidir, quietos, conVencidas, filtro, busca, orden])
+  }, [asuntos, vivos, porDecidir, quietos, conVencidas, cerrados, filtro, busca, orden])
 
   async function subirMatriz(archivo: File) {
     setSubiendo(true); setError(null)
@@ -424,6 +426,7 @@ export default function RadarPage() {
                 ['decision', `Esperando decisión (${porDecidir.length})`],
                 ['quietos', `Quietos (${quietos.length})`],
                 ['vencidos', `Con vencidas (${conVencidas.length})`],
+                ['resueltos', `Resueltos (${cerrados.length})`],
                 ['todos', 'Todos'],
               ] as const).map(([k, l]) => (
                 <button key={k} onClick={() => setFiltro(k)}
@@ -475,6 +478,19 @@ export default function RadarPage() {
                       <span className="text-[11px]" style={{ color: 'var(--text-faint)' }}>
                         último movimiento {dia(a.ultimo_movimiento_real)}
                       </span>
+                      {/* En lo cerrado, cuándo se cerró es el dato que importa.
+                          Lo de esta semana se marca: es lo que sale con lámina
+                          propia en el informe a gerencia. */}
+                      {a.estado === 'cerrado' && cerradoHace(a) !== null && (
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full"
+                          style={cerradoReciente(a)
+                            ? { background: 'rgba(16,185,129,0.14)', color: '#10B981' }
+                            : { color: 'var(--text-faint)' }}>
+                          {cerradoReciente(a)
+                            ? `resuelto esta semana · ${dia(a.fecha_cierre ?? a.ultimo_movimiento_real)}`
+                            : `cerrado hace ${cerradoHace(a)} días`}
+                        </span>
+                      )}
                     </div>
                     {alertas.length > 0 && (
                       <div className="flex flex-wrap gap-1.5 mt-2">
