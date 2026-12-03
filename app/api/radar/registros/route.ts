@@ -3,6 +3,7 @@ import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
 import { mesDe, parecido, pesosDe, type Registro } from '@/lib/matriz'
 import { estadoReporteDesdeHallazgo } from '@/lib/seguimiento-reporte'
+import { sellarRecibido } from '@/lib/recibir-reporte'
 
 export const dynamic = 'force-dynamic'
 
@@ -207,6 +208,8 @@ export async function POST(req: NextRequest) {
 
   const { data, error } = await supabase.from('matriz_registros').insert(fila).select(CAMPOS).single()
   if (!error && b.reporte_id) {
+    // Quien lo pasa a la matriz es quien lo recibió: queda su nombre y su firma.
+    await sellarRecibido(String(b.reporte_id), user as any)
     await supabase.from('registro_reportes').upsert({
       reporte_id: String(b.reporte_id), company_id: companyId, numero,
       adjuntado_por_nombre: user.name ?? null,
@@ -342,6 +345,8 @@ export async function PATCH(req: NextRequest) {
     if (companyId) qu = qu.eq('company_id', companyId)
     await qu
 
+    // Adjuntarlo a un hallazgo abierto también es recibirlo.
+    await sellarRecibido(String(b.adjuntar_reporte), user as any)
     await avisarAlReporte([numero], companyId)
     return NextResponse.json({ ok: true, numero })
   }

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { requierePermiso } from '@/lib/get-company'
 import { tienePermiso } from '@/lib/permisos'
+import { estadoReporteDesdeHallazgo } from '@/lib/seguimiento-reporte'
+import { sellarRecibido } from '@/lib/recibir-reporte'
 
 // Lo único que SST puede tocar. Nada de lo que escribió el trabajador aparece
 // aquí: su reporte queda tal como lo envió.
@@ -45,10 +47,39 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!data) return NextResponse.json({ error: 'Reporte no encontrado' }, { status: 404 })
 
+  /*
+   * El hallazgo al que pertenece, si ya pasó a la matriz.
+   *
+   * Se lee aquí, no se confía en la copia guardada en el reporte: así la
+   * ficha y el PDF del formato dicen siempre el número que de verdad tiene
+   * —lo abran como orden nueva o adjunto a una que ya estaba abierta—, y el
+   * recuadro «N° de seguimiento en matriz de Mejoras» nunca sale vacío
+   * cuando hay número que poner.
+   */
+  const { data: enlace } = await supabase.from('registro_reportes')
+    .select('numero').eq('reporte_id', params.id).maybeSingle()
+  let hallazgo: any = null
+  if (enlace?.numero) {
+    const { data: h } = await supabase.from('matriz_registros')
+      .select('numero, estado, responsable, fecha_compromiso')
+      .eq('numero', enlace.numero).maybeSingle()
+    hallazgo = h ?? null
+  }
+  const reporte = hallazgo
+    ? {
+        ...data,
+        matriz_numero: hallazgo.numero,
+        estado: estadoReporteDesdeHallazgo(hallazgo.estado, !!hallazgo.responsable),
+        responsable_nombre: hallazgo.responsable ?? data.responsable_nombre,
+        fecha_compromiso: hallazgo.fecha_compromiso ?? data.fecha_compromiso,
+        hallazgo_estado: hallazgo.estado,
+      }
+    : { ...data, matriz_numero: enlace?.numero ?? null }
+
   const { data: bitacora } = await supabase.from('hse_report_events')
     .select('*').eq('report_id', params.id).order('created_at', { ascending: false })
 
-  return NextResponse.json({ reporte: data, bitacora: bitacora ?? [] })
+  return NextResponse.json({ reporte, bitacora: bitacora ?? [] })
 }
 
 /** Registra el trámite. Cada cambio queda en la bitácora, nada se pisa en silencio. */
@@ -86,6 +117,10 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     }
   }
   if (!Object.keys(cambios).length) return NextResponse.json({ reporte: actual, sinCambios: true })
+
+  // Guardar la gestión por primera vez es recibir la solicitud: queda el
+  // nombre y la firma de quien lo hizo, que es lo que pide el formato.
+  await sellarRecibido(params.id, user as any)
 
   // El nombre del responsable se guarda junto al id: si la cuenta cambia o se
   // retira, el histórico sigue diciendo a quién se le asignó.

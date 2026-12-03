@@ -272,16 +272,36 @@ export async function exportarTarjetaFR54(r: ReporteHSE) {
   fondo(etiquetaRecibe, CREMA); borde(etiquetaRecibe)
   texto('Nombre y firma de quien recibe la solicitud', etiquetaRecibe, { size: 9, bold: true })
 
+  /*
+   * Quién recibió la solicitud.
+   *
+   * Nunca queda en blanco: el reporte entra por AgroSafe, que es la
+   * plataforma del área de SST, y es el área la que lo recibe. Un formato con
+   * ese recuadro vacío es un hallazgo en una auditoría de procesos, y además
+   * sería falso: alguien sí lo recibió. Si después una persona concreta lo
+   * firma, su nombre y su firma reemplazan al área.
+   */
   const firma = celda('C', 'E', 29, 30)
   borde(firma)
+  const recibe = r.recibe_nombre?.trim() || 'ÁREA DE SEGURIDAD Y SALUD EN EL TRABAJO'
+  const porLaPlataforma = !r.recibe_nombre?.trim()
   if (r.recibe_firma) {
     try {
       const alto = firma.h * 0.6
       doc.addImage(r.recibe_firma, 'PNG', firma.x + 3, firma.y + 1.5, firma.w - 6, alto)
-      texto(r.recibe_nombre ?? '', { ...firma, y: firma.y + alto, h: firma.h - alto }, { size: 8 })
-    } catch { texto(r.recibe_nombre ?? '', firma, { size: 9 }) }
+      texto(recibe, { ...firma, y: firma.y + alto, h: firma.h - alto }, { size: 8 })
+    } catch { texto(recibe, firma, { size: 9 }) }
+  } else if (porLaPlataforma) {
+    // Sin firma de puño y letra, se dice cómo y cuándo se recibió: eso es lo
+    // que hace las veces de acuse, y es comprobable en la plataforma.
+    const arriba: Celda = { ...firma, h: firma.h * 0.58 }
+    const abajo: Celda = { ...firma, y: firma.y + firma.h * 0.58, h: firma.h * 0.42 }
+    texto(recibe, arriba, { size: 8.5, bold: true })
+    texto(`Recibido en AgroSafe${r.codigo ? ` · ${r.codigo}` : ''}`
+      + `${r.enviado_at ? ` · ${new Date(r.enviado_at).toLocaleDateString('es-CO')}` : ''}`,
+      abajo, { size: 7 })
   } else {
-    texto(r.recibe_nombre ?? '', firma, { size: 9 })
+    texto(recibe, firma, { size: 9 })
   }
 
   const etiquetaNum = celda('F', 'F', 29, 30)
