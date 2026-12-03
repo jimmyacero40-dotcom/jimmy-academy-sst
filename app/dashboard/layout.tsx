@@ -248,8 +248,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   // Mantenimiento, el jefe de campo, gerencia: entran a ejecutar lo que se les
   // asignó de un reporte, y a nada más.
   const esResponsable = userRole === 'responsable'
-  // Quien levanta las actas de su comité. Sigue siendo trabajador de la
-  // empresa, así que conserva su portal: lo suyo se suma, no reemplaza.
+  /*
+   * La cuenta del comité es de oficio, como la del almacén: pertenece al
+   * puesto, no a una persona. El trabajador que además es presidente del
+   * COPASST tiene su propia cuenta para su perfil y sus capacitaciones; esta
+   * sirve para levantar las actas y nada más.
+   */
   const esComite = userRole === 'comite'
   const puedeRepartir = permisosDelUsuario.includes('sst.entregas.registrar')
     || permisosDelUsuario.includes('sst.entregas.ver')
@@ -329,12 +333,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, [])
 
   useEffect(() => {
-    if (isAdmin) return
+    // El saludo usa el nombre de pila del trabajador. Las cuentas de oficio no
+    // son personas: partirle el nombre a «COMITÉ PARITARIO DE SEGURIDAD Y
+    // SALUD EN EL TRABAJO» daba «Bienvenido, DE SEGURIDAD Y SALUD EN EL
+    // TRABAJO». Esas se saludan con su nombre completo.
+    // Hasta no saber el rol no se pide nada: si no, el primer render dispara
+    // la consulta y la cuenta de oficio termina saludada como persona.
+    if (sessionLoading || isAdmin || esComite || esCuentaDeOficio) return
     fetch('/api/profile')
       .then(r => r.ok ? r.json() : {})
       .then((d: any) => { const f = d?.nombres?.trim(); if (f) setWorkerDisplayName(f) })
       .catch(() => {})
-  }, [isAdmin])
+  }, [sessionLoading, isAdmin, esComite, esCuentaDeOficio])
 
   useEffect(() => { setMobileOpen(false) }, [pathname])
 
@@ -638,7 +648,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   capacitaciones que hacer. El analista de SST sí consulta
                   algunas cosas más. */}
               {WORKER_NAV.filter(x => {
-                if (userRole === 'almacen' || esResponsable) return false
+                if (userRole === 'almacen' || esResponsable || esComite) return false
                 if (userRole === 'analista_sst') {
                   return ['/dashboard/inicio', '/dashboard/my-profile', '/dashboard/my-plan'].includes(x.href)
                 }

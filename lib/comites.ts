@@ -78,6 +78,7 @@ export interface Comite {
   tipo: TipoComite
   nombre: string
   group_id: string | null
+  cuenta_id: string | null
   grupo_nombre: string | null
   vigencia_inicio: string | null
   vigencia_fin: string | null

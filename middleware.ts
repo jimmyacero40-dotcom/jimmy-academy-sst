@@ -167,16 +167,12 @@ export default withAuth(
     }
 
     if (isComite) {
+      // Cuenta de oficio: su módulo y su configuración. El perfil, las
+      // capacitaciones y los reportes son de la cuenta personal de cada quien.
       const RUTAS_COMITE = [
-        '/dashboard', '/dashboard/comites', '/dashboard/inicio',
-        '/dashboard/my-profile', '/dashboard/my-plan', '/dashboard/my-signature',
-        '/dashboard/certificates', '/dashboard/reportal', '/dashboard/tu-cuentas',
-        '/dashboard/mis-entregas',
+        '/dashboard', '/dashboard/comites',
         '/dashboard/settings', '/dashboard/configuracion',
       ]
-      // La capacitación que le asignaron, igual que a cualquier trabajador.
-      const suCurso = /^\/dashboard\/trainings\/(?!create(?:\/|$))[^/]+/.test(path)
-      if (suCurso) return NextResponse.next()
       if (path === '/dashboard') {
         return NextResponse.redirect(new URL('/dashboard/comites', req.url))
       }

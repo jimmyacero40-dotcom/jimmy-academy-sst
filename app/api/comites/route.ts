@@ -32,6 +32,15 @@ export async function GET() {
 
   let q = supabase.from('comites').select('*').order('tipo')
   if (companyId) q = q.eq('company_id', companyId)
+  /*
+   * La cuenta de un comité solo ve el suyo.
+   *
+   * Es una cuenta de oficio, y el comité de convivencia es reservado: la
+   * cuenta de brigadas no tiene por qué ver quién lo integra ni, más adelante,
+   * sus actas. Se filtra aquí y no solo en la pantalla, porque ocultar el
+   * botón no impide escribir la dirección.
+   */
+  if (user.role === 'comite') q = q.eq('cuenta_id', user.id)
   const { data: comites, error } = await q
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
@@ -100,8 +109,14 @@ export async function GET() {
     }
   })
 
+  // Las cuentas de oficio de comité, para poder amarrarlas desde la ficha.
+  const { data: cuentas } = administra(user)
+    ? await supabase.from('users').select('id, name, email, cedula').eq('role', 'comite')
+    : { data: [] as any[] }
+
   return NextResponse.json({
     comites: salida,
+    cuentas: cuentas ?? [],
     puedeAdministrar: administra(user),
   })
 }
@@ -124,6 +139,7 @@ export async function POST(req: NextRequest) {
   const fila = {
     company_id: companyId,
     group_id: b.group_id || null,
+    cuenta_id: b.cuenta_id || null,
     tipo,
     nombre: String(b.nombre ?? base.label).trim().slice(0, 200),
     vigencia_inicio: b.vigencia_inicio || null,
@@ -138,9 +154,11 @@ export async function POST(req: NextRequest) {
   if (error) {
     const repetido = /duplicate key/i.test(error.message)
     return NextResponse.json({
-      error: repetido
-        ? 'Ya hay un comité de ese tipo con esa misma fecha de inicio de vigencia'
-        : error.message,
+      error: /comites_cuenta_unica/.test(error.message)
+        ? 'Esa cuenta ya opera otro comité. Cada cuenta de comité maneja uno solo.'
+        : repetido
+          ? 'Ya hay un comité de ese tipo con esa misma fecha de inicio de vigencia'
+          : error.message,
     }, { status: repetido ? 409 : 500 })
   }
   return NextResponse.json(data, { status: 201 })
@@ -187,6 +205,7 @@ export async function PATCH(req: NextRequest) {
   for (const campo of ['group_id', 'activo', 'reservado']) {
     if (b[campo] !== undefined) cambios[campo] = b[campo]
   }
+  if (b.cuenta_id !== undefined) cambios.cuenta_id = b.cuenta_id || null
   if (b.periodicidad_dias !== undefined) {
     cambios.periodicidad_dias = Math.max(1, Number(b.periodicidad_dias) || 30)
   }

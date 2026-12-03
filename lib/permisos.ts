@@ -114,9 +114,10 @@ export const PERMISOS_POR_ROL: Record<string, string[]> = {
   // Quien ejecuta lo que sale de un reporte: mantenimiento, el jefe de campo,
   // gerencia. Solo ve lo que se le asignó y no cierra nada.
   responsable: ['sst.reportes.responder'],
-  // El comité levanta sus actas y propone acciones, pero no entra a la matriz
-  // ni al Radar: lo que propone pasa por la revisión de SST.
-  comite: ['comites.ver', 'comites.actas', 'personal.ver'],
+  // Cuenta de oficio del comité: levanta sus actas y propone acciones, pero no
+  // entra a la matriz ni al Radar —lo que propone pasa por la revisión de
+  // SST— ni al portal del trabajador, que es de la cuenta personal.
+  comite: ['comites.ver', 'comites.actas'],
   analista_sst: [
     'personal.ver', 'formacion.ver',
     'sst.entregas.ver', 'sst.entregas.registrar',

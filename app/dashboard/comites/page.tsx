@@ -33,6 +33,7 @@ const dia = (f: string | null | undefined) => {
 export default function ComitesPage() {
   const [comites, setComites] = useState<Comite[]>([])
   const [grupos, setGrupos] = useState<{ id: string; name: string }[]>([])
+  const [cuentas, setCuentas] = useState<{ id: string; name: string; email: string }[]>([])
   const [puedeAdministrar, setPuede] = useState(false)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -45,6 +46,7 @@ export default function ComitesPage() {
       const d = await r.json()
       if (!r.ok) throw new Error(d.error || 'No se pudo cargar')
       setComites(d.comites ?? [])
+      setCuentas(d.cuentas ?? [])
       setPuede(!!d.puedeAdministrar)
       setError(null)
     } catch (e: any) { setError(e.message) }
@@ -244,7 +246,7 @@ export default function ComitesPage() {
       </div>
 
       {(creando || editando) && (
-        <Ficha comite={editando} grupos={grupos}
+        <Ficha comite={editando} grupos={grupos} cuentas={cuentas}
           onCerrar={() => { setCreando(false); setEditando(null) }}
           onGuardado={() => { setCreando(false); setEditando(null); cargar() }}
           onError={setError} />
@@ -271,15 +273,17 @@ function Dato({ titulo, valor, pie }: { titulo: string; valor: string; pie?: str
  * La vigencia termina dos años después del inicio y se calcula sola; queda
  * editable porque un comité se puede reconformar antes de tiempo.
  */
-function Ficha({ comite, grupos, onCerrar, onGuardado, onError }: {
+function Ficha({ comite, grupos, cuentas, onCerrar, onGuardado, onError }: {
   comite: Comite | null
   grupos: { id: string; name: string }[]
+  /** Las cuentas de oficio de comité, para amarrar una a este. */
+  cuentas: { id: string; name: string; email: string }[]
   onCerrar: () => void
   onGuardado: () => void
   onError: (e: string) => void
 }) {
   const [f, setF] = useState<any>(comite ?? {
-    tipo: 'copasst', nombre: TIPOS_COMITE.copasst.label, group_id: '',
+    tipo: 'copasst', nombre: TIPOS_COMITE.copasst.label, group_id: '', cuenta_id: '',
     vigencia_inicio: '', vigencia_fin: '', documento_codigo: '', documento_fecha: '',
     periodicidad_dias: TIPOS_COMITE.copasst.periodicidad,
     reservado: TIPOS_COMITE.copasst.reservado, activo: true,
@@ -333,6 +337,18 @@ function Ficha({ comite, grupos, onCerrar, onGuardado, onError }: {
           <Campo titulo="Nombre como aparece en el acta">
             <input value={f.nombre ?? ''} onChange={e => set('nombre', e.target.value)}
               className={inp} style={estilo} />
+          </Campo>
+
+          <Campo titulo="Cuenta que levanta las actas de este comité" ancho>
+            <select value={(f as any).cuenta_id ?? ''} onChange={e => set('cuenta_id', e.target.value)}
+              className={inp} style={estilo}>
+              <option value="">Sin cuenta asignada</option>
+              {cuentas.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+            <p className="text-[10px] mt-1" style={{ color: 'var(--text-faint)' }}>
+              Es una cuenta de oficio, como la del almacén: solo ve este comité. Quien la usa
+              conserva aparte su cuenta personal de trabajador.
+            </p>
           </Campo>
 
           <Campo titulo="Grupo de Personal del que salen los integrantes" ancho>
