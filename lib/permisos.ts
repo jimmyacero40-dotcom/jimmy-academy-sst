@@ -40,6 +40,14 @@ export const CATALOGO_PERMISOS: GrupoPermisos[] = [
     ],
   },
   {
+    grupo: 'Comités',
+    permisos: [
+      { id: 'comites.ver',          label: 'Consultar comités',  descripcion: 'Ver los comités, sus integrantes y sus actas' },
+      { id: 'comites.actas',        label: 'Diligenciar actas',  descripcion: 'Programar reuniones y levantar el acta de su propio comité' },
+      { id: 'comites.administrar',  label: 'Administrar comités', descripcion: 'Registrar comités, su vigencia, su documento de conformación y el papel de cada integrante' },
+    ],
+  },
+  {
     grupo: 'Gestión SST',
     permisos: [
       { id: 'sst.participacion.ver',      label: 'Consultar participaciones', descripcion: 'Ver quién participó en la identificación de peligros y sus respuestas' },
@@ -106,6 +114,9 @@ export const PERMISOS_POR_ROL: Record<string, string[]> = {
   // Quien ejecuta lo que sale de un reporte: mantenimiento, el jefe de campo,
   // gerencia. Solo ve lo que se le asignó y no cierra nada.
   responsable: ['sst.reportes.responder'],
+  // El comité levanta sus actas y propone acciones, pero no entra a la matriz
+  // ni al Radar: lo que propone pasa por la revisión de SST.
+  comite: ['comites.ver', 'comites.actas', 'personal.ver'],
   analista_sst: [
     'personal.ver', 'formacion.ver',
     'sst.entregas.ver', 'sst.entregas.registrar',
@@ -120,6 +131,7 @@ export const ROLES: { id: string; label: string; descripcion: string; color: str
   { id: 'almacen',    label: 'Almacén',            color: '#0EA5E9', descripcion: 'entrega de EPP y elementos, nada más' },
   { id: 'analista_sst', label: 'Analista SST',     color: '#14B8A6', descripcion: 'entregas y consulta de lo del SG-SST' },
   { id: 'responsable', label: 'Responsable de acción', color: '#6366F1', descripcion: 'ejecuta las acciones de los reportes que se le asignan' },
+  { id: 'comite',     label: 'Comités',            color: '#A855F7', descripcion: 'levanta las actas de su comité y propone acciones a la matriz' },
   { id: 'admin',      label: 'Administrador',      color: '#F59E0B', descripcion: 'gestión del personal y SSTudio' },
   { id: 'superadmin', label: 'Superadministrador', color: '#EF4444', descripcion: 'control total de la plataforma' },
 ]

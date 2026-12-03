@@ -149,6 +149,9 @@ const ADMIN_NAV: NavEntry[] = [
       // respirador, la dotación. Es la misma forma, y quien entrega define
       // qué entrega.
       { href: '/dashboard/gestion-sst/entregas',      icon: HardHat,       label: 'Entregas' },
+      // Los cuatro comités en un solo módulo: comparten el formato de acta
+      // AVC-FR46, así que no tiene sentido una pantalla para cada uno.
+      { href: '/dashboard/comites',                   icon: Users,         label: 'Comités' },
       { href: null, icon: Layers,        label: 'Documentos',     disabled: true },
       { href: null, icon: AlertTriangle, label: 'Emergencias',    disabled: true },
       { href: null, icon: MessageSquare, label: 'Comunicaciones', disabled: true },
