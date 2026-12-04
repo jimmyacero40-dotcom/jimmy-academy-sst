@@ -34,6 +34,49 @@ async function puedeTocar(id: string) {
   return { user, reunion, admin }
 }
 
+/**
+ * Al firmar, se sella el cierre de lo que la matriz ya cerró.
+ *
+ * Esta acta es donde quedó informado el cierre, así que es esta la que lo
+ * sigue mostrando y las siguientes las que ya no. Sin el sello habría que
+ * recalcularlo contra la fecha de cada acta, y un cierre que se hiciera en la
+ * matriz después cambiaría lo que dice un acta ya firmada.
+ */
+async function sellarCierresInformados(reunionId: string, comiteId: string, user: any) {
+  const { data: actas } = await supabase.from('comite_reuniones')
+    .select('id').eq('comite_id', comiteId)
+  const ids = (actas ?? []).map((a: any) => a.id).filter((x: string) => x !== reunionId)
+  if (!ids.length) return
+
+  const { data: abiertos } = await supabase.from('comite_compromisos')
+    .select('id, matriz_numero').in('reunion_id', ids)
+    .is('cerrado_en_reunion_id', null).not('matriz_numero', 'is', null)
+  const numeros = [...new Set((abiertos ?? []).map((c: any) => c.matriz_numero))]
+  if (!numeros.length) return
+
+  const { data: hallazgos } = await supabase.from('matriz_registros')
+    .select('numero, estado, fecha_ejecucion').in('numero', numeros as string[])
+  const cerrados = new Map((hallazgos ?? [])
+    .filter((h: any) => h.estado === 'CERRADA' || h.estado === 'NO VIABLE')
+    .map((h: any) => [h.numero, h]))
+
+  const sellar = (abiertos ?? []).filter((c: any) => cerrados.has(c.matriz_numero))
+  if (!sellar.length) return
+
+  const ahora = new Date().toISOString()
+  for (const c of sellar) {
+    const h: any = cerrados.get(c.matriz_numero)
+    await supabase.from('comite_compromisos').update({
+      cerrado_en_reunion_id: reunionId,
+      cerrado_nota: `Cerrado en la Matriz de Mejoras como ${c.matriz_numero} (${h.estado})`
+        + (h.fecha_ejecucion ? ` el ${String(h.fecha_ejecucion).slice(0, 10)}.` : '.'),
+      cerrado_at: ahora,
+      cerrado_por: user?.id ?? null,
+      cerrado_por_nombre: user?.name ?? null,
+    }).eq('id', c.id)
+  }
+}
+
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const { user, reunion } = await puedeTocar(params.id)
   if (!user || !reunion) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
@@ -137,6 +180,67 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     return NextResponse.json(data, { status: 201 })
   }
 
+  /*
+   * §4: informar el cierre de un compromiso de un acta anterior.
+   *
+   * Solo los acuerdos internos, los que no llegaron a la matriz. El que tiene
+   * número se cierra en la Matriz de Mejoras y es SST quien lo cierra: el
+   * comité informa avances allá, no lleva un cierre paralelo aquí. Cuando SST
+   * lo cierra en la matriz, este acta lo muestra cerrado sola.
+   */
+  if (b.cerrar_compromiso) {
+    if (firmada) return NextResponse.json({ error: 'El acta ya está firmada' }, { status: 409 })
+    const { id: cid, nota, reabrir } = b.cerrar_compromiso
+    const { data: c } = await supabase.from('comite_compromisos')
+      .select('id, reunion_id, matriz_numero, cerrado_en_reunion_id').eq('id', cid).maybeSingle()
+    if (!c) return NextResponse.json({ error: 'Ese compromiso no existe' }, { status: 404 })
+    if (c.reunion_id === params.id) {
+      return NextResponse.json({
+        error: 'Ese compromiso es de esta misma acta. Se informa su cierre en una reunión posterior.',
+      }, { status: 409 })
+    }
+    // Que sea de un acta del mismo comité: un comité no cierra lo de otro.
+    const { data: dueno } = await supabase.from('comite_reuniones')
+      .select('comite_id').eq('id', c.reunion_id).maybeSingle()
+    if (!dueno || dueno.comite_id !== reunion.comite_id) {
+      return NextResponse.json({ error: 'Ese compromiso no es de este comité' }, { status: 403 })
+    }
+
+    if (reabrir) {
+      // Solo se deshace el cierre que informó esta misma acta.
+      if (c.cerrado_en_reunion_id !== params.id) {
+        return NextResponse.json({
+          error: 'Ese cierre se informó en otra acta. Allá se corrige.',
+        }, { status: 409 })
+      }
+      await supabase.from('comite_compromisos').update({
+        cerrado_en_reunion_id: null, cerrado_nota: null, cerrado_at: null,
+        cerrado_por: null, cerrado_por_nombre: null,
+      }).eq('id', cid)
+      return NextResponse.json({ ok: true })
+    }
+
+    if (c.matriz_numero) {
+      return NextResponse.json({
+        error: `Ese compromiso está en la Matriz de Mejoras como ${c.matriz_numero}. `
+          + 'Allá lo cierra SST, y aquí aparece cerrado solo.',
+      }, { status: 409 })
+    }
+    const texto = String(nota ?? '').trim()
+    if (!texto) {
+      return NextResponse.json({ error: 'Escriba cómo se cumplió el compromiso' }, { status: 400 })
+    }
+    const { error } = await supabase.from('comite_compromisos').update({
+      cerrado_en_reunion_id: params.id,
+      cerrado_nota: texto,
+      cerrado_at: new Date().toISOString(),
+      cerrado_por: user.id,
+      cerrado_por_nombre: user.name ?? null,
+    }).eq('id', cid)
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ ok: true })
+  }
+
   // ── Los compromisos del punto 7 ──
   if (b.compromiso) {
     if (firmada && !b.compromiso.id) {
@@ -193,6 +297,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       estado: 'firmada', firmada_at: new Date().toISOString(), updated_at: new Date().toISOString(),
     }).eq('id', params.id)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+    await sellarCierresInformados(params.id, reunion.comite_id, user)
     return NextResponse.json({ ok: true })
   }
 

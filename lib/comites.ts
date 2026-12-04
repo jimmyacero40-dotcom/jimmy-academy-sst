@@ -183,3 +183,91 @@ export function quorum(integrantes: Integrante[], asistentes = 0) {
     hay: base.length > 0 && asistentes >= minimo,
   }
 }
+
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * El compromiso de un acta, visto en el punto 4 de las siguientes.
+ *
+ * Es el mismo registro arrastrado, no una copia: así el número de la matriz,
+ * el responsable y el acta de origen siguen siendo los mismos que se
+ * aprobaron, y cerrar una vez lo cierra en todas.
+ */
+export interface CompromisoArrastrado {
+  id: string
+  reunion_id: string
+  accion: string
+  responsable: string | null
+  fecha_compromiso: string | null
+  evidencia: string | null
+  estado_solicitud: string | null
+  matriz_numero: string | null
+  motivo_rechazo: string | null
+  cerrado_en_reunion_id: string | null
+  cerrado_nota: string | null
+  /** Del acta de origen. */
+  acta?: string | null
+  fecha_acta?: string | null
+  /** Del hallazgo en la matriz, cuando tiene número. */
+  estado_hallazgo?: string | null
+  responsable_hallazgo?: string | null
+}
+
+/** Un hallazgo cerrado en la matriz ya no se arrastra. */
+export const CERRADO_EN_MATRIZ = ['CERRADA', 'NO VIABLE']
+
+/**
+ * El estado del compromiso, como se lee en la columna ESTADO del punto 4.
+ *
+ * Cuando tiene número de la matriz, el estado es el del hallazgo: si SST lo
+ * cerró allá, aquí sale cerrado sin que el comité toque nada. Si no llegó a la
+ * matriz, el estado es el de su trámite.
+ */
+export function estadoDeCompromiso(c: CompromisoArrastrado): string {
+  if (c.cerrado_en_reunion_id) return 'CERRADO'
+  if (c.matriz_numero) return c.estado_hallazgo ?? 'EN LA MATRIZ'
+  if (c.estado_solicitud === 'rechazado') return 'NO APROBADO'
+  if (c.estado_solicitud === 'sin_tramite') return 'ACUERDO INTERNO'
+  return 'EN REVISIÓN'
+}
+
+/**
+ * Lo que va en la columna OBSERVACIONES del punto 4.
+ *
+ * El formato espera ahí el identificador de la Matriz de Mejoras, escrito
+ * completo para que no se confunda con el número del acta: COPASST-2026-001 es
+ * el acta, R-116 es el registro.
+ */
+export function observacionDeCompromiso(c: CompromisoArrastrado): string {
+  if (c.matriz_numero) return `REGISTRO N.º ${c.matriz_numero} – MATRIZ DE MEJORAS`
+  if (c.estado_solicitud === 'rechazado') {
+    return `No aprobado por SST${c.motivo_rechazo ? `: ${c.motivo_rechazo}` : ''}`
+  }
+  if (c.estado_solicitud === 'sin_tramite') return 'Acuerdo interno del comité, sin registro en la matriz'
+  return 'Pendiente de revisión por SST'
+}
+
+/**
+ * ¿Este compromiso se arrastra al punto 4 del acta que se está haciendo?
+ *
+ * Se arrastra mientras siga abierto. El que se cerró se queda en el acta donde
+ * se informó el cierre —ahí está la constancia— y no vuelve a aparecer en las
+ * siguientes. Lo no aprobado por SST tampoco se arrastra: ya tuvo su decisión.
+ */
+export function seArrastra(c: CompromisoArrastrado, reunionActual: string): boolean {
+  if (c.reunion_id === reunionActual) return false       // los de hoy van en el punto 7
+  if (c.estado_solicitud === 'rechazado') return false
+  if (c.cerrado_en_reunion_id) return c.cerrado_en_reunion_id === reunionActual
+  return true
+}
+
+/**
+ * ¿Ya está cerrado el asunto de fondo, aunque nadie lo haya informado todavía?
+ *
+ * Sirve para dos cosas: mostrarlo como CERRADO en el acta que lo informa, y
+ * sellarlo al firmar esa acta para que no siga arrastrándose.
+ */
+export function cierreSinInformar(c: CompromisoArrastrado): boolean {
+  if (c.cerrado_en_reunion_id) return false
+  return !!c.matriz_numero && CERRADO_EN_MATRIZ.includes(String(c.estado_hallazgo ?? ''))
+}

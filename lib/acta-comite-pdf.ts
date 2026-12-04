@@ -13,6 +13,7 @@
  */
 
 import { FR54_IMAGENES } from './tarjeta-hse-imagenes'
+import { estadoDeCompromiso, observacionDeCompromiso } from './comites'
 
 type RGB = [number, number, number]
 
@@ -161,11 +162,9 @@ export async function exportarActaFR46(d: ActaParaPDF) {
    * cuadro se dibuja siempre, esté marcado o no: un formato impreso para
    * firmar a mano tiene que traer los cuadros vacíos.
    */
-  const casilla = (a: string, b: string, alto: number, marcada: boolean) => {
-    const c = col(a, b)
-    borde(c.x, y, c.w, alto)
-    const lado = Math.min(c.w * 0.5, alto * 0.62)
-    const cx = c.x + c.w / 2 - lado / 2
+  const cuadro = (x: number, w: number, alto: number, marcada: boolean) => {
+    const lado = Math.min(w * 0.5, alto * 0.62)
+    const cx = x + w / 2 - lado / 2
     const cy = y + alto / 2 - lado / 2
     doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.35)
     doc.rect(cx, cy, lado, lado, 'S')
@@ -174,6 +173,12 @@ export async function exportarActaFR46(d: ActaParaPDF) {
       doc.setTextColor(0, 0, 0)
       doc.text('X', cx + lado / 2, cy + lado / 2 + lado * 0.34, { align: 'center' })
     }
+  }
+  /** El cuadro ocupando una celda entera, que es como va en los puntos 3 y 8. */
+  const casilla = (a: string, b: string, alto: number, marcada: boolean) => {
+    const c = col(a, b)
+    borde(c.x, y, c.w, alto)
+    cuadro(c.x, c.w, alto, marcada)
   }
 
   const valor = (a: string, b: string, s: string, alto: number, size = 8) => {
@@ -345,11 +350,19 @@ export async function exportarActaFR46(d: ActaParaPDF) {
   etiqueta('D', 'D', 'N° MINIMO REQUERIDO PARA EL QUORUM', ALTO_Q, 5.5)
   valor('E', 'E', String(minimo), ALTO_Q)
   etiqueta('F', 'G', '¿EXISTE QUORUM DELIBERATORIO Y DECISORIO?', ALTO_Q, 5.5)
-  // El SI y el NO llevan la X dentro de su propia celda, como en el formato.
+  /*
+   * El SÍ y el NO, cada uno con su recuadro para la X.
+   *
+   * La celda se parte en dos: la etiqueta y el cuadro. El cuadro se dibuja
+   * siempre, marcado o no, como en los puntos 3 y 8: un formato impreso para
+   * diligenciar a mano tiene que traer los dos cuadros vacíos.
+   */
   for (const [c0, t, on] of [['H', 'SI', hay], ['I', 'NO', !hay]] as const) {
     const c = col(c0)
     fondo(c.x, y, c.w, ALTO_Q, CREMA); borde(c.x, y, c.w, ALTO_Q)
-    texto(on ? `X   ${t}` : t, c.x, y, c.w, ALTO_Q, { size: 7.5, bold: true })
+    const anchoTexto = c.w * 0.55
+    texto(t, c.x, y, anchoTexto, ALTO_Q, { size: 7.5, bold: true })
+    cuadro(c.x + anchoTexto, c.w - anchoTexto, ALTO_Q, on)
   }
   y += ALTO_Q
 
@@ -396,18 +409,33 @@ export async function exportarActaFR46(d: ActaParaPDF) {
     y += 7
   }
   d.pendientes.forEach((p, i) => {
-    const alto = Math.max(9, altoDe(p.accion ?? '', col('B', 'D').w, 7))
+    /*
+     * OBSERVACIONES lleva el identificador de la Matriz de Mejoras, escrito
+     * completo, y debajo el acta de donde viene el compromiso. Los dos números
+     * se nombran para que no se confundan: COPASST-2026-001 es el acta y
+     * R-116 es el registro de la matriz. Va como texto, sin enlaces.
+     */
+    const observacion = [
+      observacionDeCompromiso(p as any),
+      p.acta ? `Viene del acta ${p.acta}` : '',
+      p.cerrado_nota ? `Cierre informado: ${p.cerrado_nota}` : '',
+    ].filter(Boolean).join('\n')
+
+    const alto = Math.max(9,
+      altoDe(p.accion ?? '', col('B', 'D').w, 7),
+      altoDe(observacion, col('H', 'I').w, 6.5))
     if (y + alto > ABAJO) { hoja(); encabezadoPend() }
     const celdas: [string, string, string][] = [
       ['A', 'A', String(i + 1)],
       ['B', 'D', p.accion ?? ''],
       ['E', 'F', p.responsable ?? p.responsable_hallazgo ?? ''],
-      ['G', 'G', p.estado_hallazgo ?? 'PENDIENTE'],
-      ['H', 'I', [p.matriz_numero, p.acta].filter(Boolean).join(' · ')],
+      ['G', 'G', estadoDeCompromiso(p as any)],
+      ['H', 'I', observacion],
     ]
     for (const [x1, x2, t] of celdas) {
       const c = col(x1, x2); borde(c.x, y, c.w, alto)
-      texto(t, c.x, y, c.w, alto, { size: 6.5, align: x1 === 'B' ? 'left' : 'center', pad: 1.5 })
+      texto(t, c.x, y, c.w, alto,
+        { size: 6.5, align: x1 === 'B' || x1 === 'H' ? 'left' : 'center', pad: 1.5 })
     }
     y += alto
   })

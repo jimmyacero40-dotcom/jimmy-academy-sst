@@ -111,7 +111,15 @@ export async function PATCH(req: NextRequest) {
   if (!id) return NextResponse.json({ error: 'Falta la solicitud' }, { status: 400 })
 
   const { data: c } = await supabase.from('comite_compromisos')
-    .select('*, comite_reuniones(numero_acta, fecha, comite_id)').eq('id', id).maybeSingle()
+    /*
+     * Se nombra la llave a propósito.
+     *
+     * El compromiso apunta dos veces a `comite_reuniones`: por el acta donde
+     * nació y por el acta donde se informó su cierre. Sin decir cuál de las
+     * dos, PostgREST no adivina y rechaza la consulta.
+     */
+    .select('*, comite_reuniones!comite_compromisos_reunion_id_fkey(numero_acta, fecha, comite_id)')
+    .eq('id', id).maybeSingle()
   if (!c) return NextResponse.json({ error: 'Esa solicitud no existe' }, { status: 404 })
   if (c.estado_solicitud !== 'pendiente') {
     return NextResponse.json({ error: 'Esa solicitud ya se revisó' }, { status: 409 })

@@ -77,38 +77,39 @@ export async function GET(req: NextRequest) {
   }))
 
   /*
-   * §4 del formato: los compromisos de antes que siguen abiertos.
+   * §4 del formato: los compromisos de las actas anteriores.
    *
-   * No se vuelven a escribir. Se traen de las actas anteriores y, si ya
-   * tienen número de la matriz, su estado sale del hallazgo: si SST lo cerró
-   * allá, aquí aparece cerrado sin que nadie lo toque.
+   * No se vuelven a escribir: se arrastra el mismo registro, con su número de
+   * la matriz, su responsable y su acta de origen. Si ya tiene número, el
+   * estado sale del hallazgo, así que cuando SST lo cierra en la matriz aquí
+   * aparece cerrado sin que el comité toque nada.
+   *
+   * Van todos y el filtro queda en `seArrastra`, que es el mismo que usa la
+   * pantalla y el PDF: cada acta necesita un corte distinto —la que informó un
+   * cierre lo sigue mostrando— y tener dos criterios los haría discrepar.
    */
   const numeros = [...new Set((compromisos ?? [])
     .map((c: any) => c.matriz_numero).filter(Boolean))] as string[]
   const { data: hallazgos } = numeros.length
     ? await supabase.from('matriz_registros')
-        .select('numero, estado, responsable, fecha_compromiso, evidencia_cierre')
+        .select('numero, estado, responsable, fecha_compromiso, fecha_ejecucion, evidencia_cierre')
         .in('numero', numeros)
     : { data: [] as any[] }
   const hallazgo = new Map((hallazgos ?? []).map((h: any) => [h.numero, h]))
 
-  const pendientes = (compromisos ?? [])
-    .filter((c: any) => {
-      const h = c.matriz_numero ? hallazgo.get(c.matriz_numero) : null
-      if (h) return h.estado !== 'CERRADA' && h.estado !== 'NO VIABLE'
-      return c.estado_solicitud !== 'rechazado'
-    })
-    .map((c: any) => {
-      const h = c.matriz_numero ? hallazgo.get(c.matriz_numero) : null
-      const dueno = (reuniones ?? []).find((r: any) => r.id === c.reunion_id)
-      return {
-        ...c,
-        acta: dueno?.numero_acta ?? null,
-        fecha_acta: dueno?.fecha ?? null,
-        estado_hallazgo: h?.estado ?? null,
-        responsable_hallazgo: h?.responsable ?? null,
-      }
-    })
+  const pendientes = (compromisos ?? []).map((c: any) => {
+    const h = c.matriz_numero ? hallazgo.get(c.matriz_numero) : null
+    const dueno = (reuniones ?? []).find((r: any) => r.id === c.reunion_id)
+    return {
+      ...c,
+      comite_id: dueno?.comite_id ?? null,
+      acta: dueno?.numero_acta ?? null,
+      fecha_acta: dueno?.fecha ?? null,
+      estado_hallazgo: h?.estado ?? null,
+      responsable_hallazgo: h?.responsable ?? null,
+      fecha_cierre_hallazgo: h?.fecha_ejecucion ?? null,
+    }
+  })
 
   return NextResponse.json({ reuniones: salida, comites, pendientes })
 }

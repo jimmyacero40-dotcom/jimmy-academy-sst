@@ -15,7 +15,10 @@ import {
   FileText, Loader2, AlertTriangle, Plus, X, Trash2, Download, CheckCircle,
   PenLine, UserPlus, Lock,
 } from 'lucide-react'
-import { TIPOS_COMITE, type TipoComite } from '@/lib/comites'
+import {
+  TIPOS_COMITE, type TipoComite,
+  seArrastra, estadoDeCompromiso, observacionDeCompromiso,
+} from '@/lib/comites'
 import { exportarActaFR46 } from '@/lib/acta-comite-pdf'
 import PadFirma from '@/components/comites/PadFirma'
 
@@ -205,6 +208,7 @@ export default function ActasPage() {
       {abierta && (
         <Acta id={abierta} comites={comites} pendientes={pendientes}
           onCerrar={() => { setAbierta(null); cargar() }}
+          onRecargarLista={cargar}
           onError={setError} />
       )}
     </div>
@@ -297,17 +301,20 @@ function AbrirActa({ comites, onCerrar, onAbierta, onError }: {
 }
 
 /** El acta completa, punto por punto como el formato. */
-function Acta({ id, comites, pendientes, onCerrar, onError }: {
+function Acta({ id, comites, pendientes, onCerrar, onRecargarLista, onError }: {
   id: string
   comites: any[]
   pendientes: any[]
   onCerrar: () => void
+  onRecargarLista: () => void
   onError: (e: string) => void
 }) {
   const [datos, setDatos] = useState<any>(null)
   const [f, setF] = useState<any>({})
   const [firmando, setFirmando] = useState<any>(null)
   const [invitando, setInvitando] = useState(false)
+  const [porCerrar, setPorCerrar] = useState<any>(null)
+  const [notaCierre, setNotaCierre] = useState('')
 
   const cargar = useCallback(async () => {
     const r = await fetch(`/api/comites/reuniones/${id}`)
@@ -329,8 +336,23 @@ function Acta({ id, comites, pendientes, onCerrar, onError }: {
     () => comites.find(c => c.id === datos?.reunion?.comite_id), [comites, datos])
   const firmada = datos?.reunion?.estado === 'firmada'
 
+  /*
+   * §4: los compromisos de las actas anteriores de este mismo comité.
+   *
+   * El criterio es `seArrastra`, el mismo del PDF: sigue apareciendo el que
+   * está abierto, y el que se cerró se queda solo en el acta donde se informó
+   * el cierre. Las de otro comité no entran aquí ni cuando la cuenta ve varios.
+   */
   const mios = useMemo(
-    () => pendientes.filter(p => p.reunion_id !== id), [pendientes, id])
+    () => pendientes
+      .filter(p => !datos?.reunion?.comite_id || p.comite_id === datos.reunion.comite_id)
+      .filter(p => seArrastra(p, id)),
+    [pendientes, id, datos])
+
+  async function cerrarCompromiso(c: any, nota: string, reabrir = false) {
+    const ok = await guardar({ cerrar_compromiso: { id: c.id, nota, reabrir } })
+    if (ok) { onRecargarLista(); setPorCerrar(null); setNotaCierre('') }
+  }
 
   async function guardar(cambios: any) {
     const r = await fetch(`/api/comites/reuniones/${id}`, {
@@ -497,24 +519,60 @@ function Acta({ id, comites, pendientes, onCerrar, onError }: {
             </p>
           )}
           <div className="space-y-1.5">
-            {mios.map(p => (
-              <div key={p.id} className="p-2 rounded-lg text-[11px]"
-                style={{ background: 'var(--bg)', border: '1px solid var(--border-subtle)' }}>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-mono font-bold" style={{ color: 'var(--text-faint)' }}>{p.acta}</span>
-                  {p.matriz_numero && (
-                    <span className="font-bold" style={{ color: '#6366F1' }}>{p.matriz_numero}</span>
+            {mios.map((p, i) => {
+              const cerrado = !!p.cerrado_en_reunion_id
+              const estado = estadoDeCompromiso(p)
+              return (
+                <div key={p.id} className="p-2 rounded-lg text-[11px]"
+                  style={{
+                    background: 'var(--bg)',
+                    border: `1px solid ${cerrado ? 'rgba(16,185,129,0.35)' : 'var(--border-subtle)'}`,
+                  }}>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-mono font-bold" style={{ color: 'var(--text-faint)' }}>
+                      {i + 1}. {p.acta}
+                    </span>
+                    <span className="font-bold px-1.5 rounded"
+                      style={cerrado
+                        ? { background: 'rgba(16,185,129,0.14)', color: '#10B981' }
+                        : { color: p.matriz_numero ? '#F59E0B' : 'var(--text-faint)' }}>
+                      {estado}
+                    </span>
+                    {p.responsable && (
+                      <span style={{ color: 'var(--text-dim)' }}>· {p.responsable}</span>
+                    )}
+                  </div>
+                  <p style={{ color: 'var(--text)' }}>{p.accion}</p>
+                  {/* OBSERVACIONES: el identificador de la matriz, escrito completo
+                      para que no se confunda con el número del acta. */}
+                  <p className="text-[10px] mt-1 font-mono" style={{ color: 'var(--text-faint)' }}>
+                    {observacionDeCompromiso(p)}
+                  </p>
+                  {cerrado && p.cerrado_nota && (
+                    <p className="text-[10px] mt-0.5" style={{ color: '#10B981' }}>
+                      Cierre informado en esta acta: {p.cerrado_nota}
+                    </p>
                   )}
-                  <span className="font-bold" style={{ color: p.estado_hallazgo ? '#F59E0B' : 'var(--text-faint)' }}>
-                    {p.estado_hallazgo ?? 'en revisión de SST'}
-                  </span>
+                  {!firmada && !cerrado && !p.matriz_numero && (
+                    <button onClick={() => { setPorCerrar(p); setNotaCierre('') }}
+                      className="text-[10px] font-bold mt-1" style={{ color: '#10B981' }}>
+                      Informar el cierre
+                    </button>
+                  )}
+                  {!firmada && cerrado && p.cerrado_en_reunion_id === id && (
+                    <button onClick={() => cerrarCompromiso(p, '', true)}
+                      className="text-[10px] font-bold mt-1" style={{ color: 'var(--text-faint)' }}>
+                      Deshacer el cierre
+                    </button>
+                  )}
                 </div>
-                <p style={{ color: 'var(--text)' }}>{p.accion}</p>
-              </div>
-            ))}
+              )
+            })}
           </div>
           <p className="text-[10px] mt-1.5" style={{ color: 'var(--text-faint)' }}>
-            Se traen solos de las actas anteriores. El estado sale de la Matriz de Mejoras.
+            Se traen solos de las actas anteriores de este comité y siguen apareciendo hasta que se
+            cierren. El estado de los que tienen registro sale de la Matriz de Mejoras: cuando SST
+            los cierra allá, aquí quedan cerrados sin tocar nada.
           </p>
         </Punto>
 
@@ -596,6 +654,40 @@ function Acta({ id, comites, pendientes, onCerrar, onError }: {
       {invitando && (
         <Invitado onCerrar={() => setInvitando(false)}
           onAgregar={async inv => { await guardar({ invitado: inv }); setInvitando(false) }} />
+      )}
+
+      {/* Informar en esta acta el cierre de un compromiso de una anterior. */}
+      {porCerrar && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center p-4"
+          style={{ background: 'rgba(0,0,0,0.6)' }} onClick={() => setPorCerrar(null)}>
+          <div onClick={e => e.stopPropagation()}
+            className="w-full max-w-md p-5 rounded-2xl space-y-3"
+            style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
+            <p className="text-sm font-bold" style={{ color: 'var(--text)' }}>
+              Informar el cierre del compromiso
+            </p>
+            <p className="text-[11px]" style={{ color: 'var(--text-dim)' }}>
+              {porCerrar.accion}
+            </p>
+            <p className="text-[11px]" style={{ color: 'var(--text-faint)' }}>
+              Viene del acta {porCerrar.acta}. Queda la constancia en esta acta y deja de aparecer
+              en las siguientes; el acta de origen y esta lo conservan en su historial.
+            </p>
+            <textarea rows={3} value={notaCierre} onChange={e => setNotaCierre(e.target.value)}
+              placeholder="Cómo se cumplió el compromiso."
+              className={inp} style={{ ...estilo, resize: 'none' }} />
+            <div className="flex gap-2 justify-end">
+              <button onClick={() => setPorCerrar(null)} className="text-xs font-bold px-3 py-2"
+                style={{ color: 'var(--text-faint)' }}>Cancelar</button>
+              <button disabled={!notaCierre.trim()}
+                onClick={() => cerrarCompromiso(porCerrar, notaCierre)}
+                className="text-xs font-bold px-3 py-2 rounded-lg disabled:opacity-40"
+                style={{ background: '#10B981', color: '#0A0F1E' }}>
+                Informar el cierre
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )
