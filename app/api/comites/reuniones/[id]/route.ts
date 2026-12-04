@@ -192,7 +192,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     if (firmada) return NextResponse.json({ error: 'El acta ya está firmada' }, { status: 409 })
     const { id: cid, nota, reabrir } = b.cerrar_compromiso
     const { data: c } = await supabase.from('comite_compromisos')
-      .select('id, reunion_id, matriz_numero, cerrado_en_reunion_id').eq('id', cid).maybeSingle()
+      .select('id, reunion_id, matriz_numero, estado_solicitud, cerrado_en_reunion_id')
+    .eq('id', cid).maybeSingle()
     if (!c) return NextResponse.json({ error: 'Ese compromiso no existe' }, { status: 404 })
     if (c.reunion_id === params.id) {
       return NextResponse.json({
@@ -224,6 +225,12 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       return NextResponse.json({
         error: `Ese compromiso está en la Matriz de Mejoras como ${c.matriz_numero}. `
           + 'Allá lo cierra SST, y aquí aparece cerrado solo.',
+      }, { status: 409 })
+    }
+    if (c.estado_solicitud === 'pendiente') {
+      return NextResponse.json({
+        error: 'Ese compromiso todavía está esperando la revisión de SST. Hasta que SST decida, '
+          + 'el comité no puede darlo por cerrado.',
       }, { status: 409 })
     }
     const texto = String(nota ?? '').trim()

@@ -271,3 +271,18 @@ export function cierreSinInformar(c: CompromisoArrastrado): boolean {
   if (c.cerrado_en_reunion_id) return false
   return !!c.matriz_numero && CERRADO_EN_MATRIZ.includes(String(c.estado_hallazgo ?? ''))
 }
+
+/**
+ * El origen con el que entra a la Matriz de Mejoras lo que decide un comité.
+ *
+ * Es lo que después le permite al comité ver lo suyo en la matriz: busca por
+ * este origen. Por eso no todos entran como «COMITÉ», que no distinguía cuál.
+ */
+export function origenDeComite(tipo: string | null | undefined): string {
+  switch (tipo) {
+    case 'convivencia': return 'ACTIVIDADES DEL COMITÉ DE CONVIVENCIA'
+    case 'brigadas':    return 'ACTIVIDADES DE LA BRIGADA DE EMERGENCIAS'
+    case 'vial':        return 'ACTIVIDADES DEL COMITÉ VIAL'
+    default:            return 'ACTIVIDADES DEL COPASST'
+  }
+}

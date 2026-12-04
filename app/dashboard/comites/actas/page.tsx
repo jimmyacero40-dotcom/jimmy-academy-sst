@@ -140,7 +140,10 @@ export default function ActasPage() {
                 <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-faint)' }}>
                   {r.asistentes.length} en la lista · {firmadas} firmaron ·{' '}
                   {r.compromisos.length} {r.compromisos.length === 1 ? 'compromiso' : 'compromisos'}
-                  {sinRevisar > 0 && ` · ${sinRevisar} esperando revisión de SST`}
+                  {/* En borrador todavía no han salido: a SST llegan al firmar. */}
+                  {sinRevisar > 0 && (r.estado === 'firmada'
+                    ? ` · ${sinRevisar} esperando revisión de SST`
+                    : ` · ${sinRevisar} que irán a SST al firmar el acta`)}
                 </p>
               </div>
               <div className="flex gap-2 flex-shrink-0">
@@ -553,11 +556,26 @@ function Acta({ id, comites, pendientes, onCerrar, onRecargarLista, onError }: {
                       Cierre informado en esta acta: {p.cerrado_nota}
                     </p>
                   )}
-                  {!firmada && !cerrado && !p.matriz_numero && (
+                  {/*
+                    * Informar el cierre solo de los acuerdos internos.
+                    *
+                    * Lo que está esperando revisión de SST todavía no tiene
+                    * decisión, y lo que ya tiene número se cierra en la matriz.
+                    * Dejar cerrar aquí lo uno o lo otro sería saltarse la
+                    * revisión, que es justo lo que no debe pasar.
+                    */}
+                  {!firmada && !cerrado && !p.matriz_numero
+                    && p.estado_solicitud === 'sin_tramite' && (
                     <button onClick={() => { setPorCerrar(p); setNotaCierre('') }}
                       className="text-[10px] font-bold mt-1" style={{ color: '#10B981' }}>
                       Informar el cierre
                     </button>
+                  )}
+                  {!cerrado && p.estado_solicitud === 'pendiente' && !p.matriz_numero && (
+                    <p className="text-[10px] mt-1" style={{ color: 'var(--text-faint)' }}>
+                      Esperando la revisión de SST. Cuando la apruebe, aquí aparece su número de
+                      la matriz y el cierre lo hace SST.
+                    </p>
                   )}
                   {!firmada && cerrado && p.cerrado_en_reunion_id === id && (
                     <button onClick={() => cerrarCompromiso(p, '', true)}
@@ -595,8 +613,12 @@ function Acta({ id, comites, pendientes, onCerrar, onRecargarLista, onError }: {
         {/* ── 7. Compromisos ── */}
         <Punto titulo="7. Decisiones, acuerdos y compromisos">
           <p className="text-[11px] mb-2" style={{ color: 'var(--text-dim)' }}>
-            Al firmar el acta, estos compromisos pasan a revisión de SST. Lo que apruebe queda con
-            su número en la Matriz de Mejoras, aquí mismo.
+            {firmada
+              ? 'Estos compromisos ya están en revisión de SST. Lo que apruebe queda con su número '
+                + 'en la Matriz de Mejoras, aquí mismo.'
+              : 'Mientras el acta esté en borrador, estos compromisos NO han llegado a SST. '
+                + 'Salen a revisión al firmar el acta, y lo que SST apruebe queda con su número '
+                + 'en la Matriz de Mejoras, aquí mismo.'}
           </p>
           <Compromisos compromisos={datos.compromisos} firmada={firmada}
             onGuardar={c => guardar({ compromiso: c })} />

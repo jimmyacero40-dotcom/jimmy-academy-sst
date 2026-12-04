@@ -79,11 +79,26 @@ export const OPCIONES: Record<string, string[]> = {
   prioridad: ['INMEDIATA', 'ALTA', 'MEDIA', 'BAJA'],
   tipo_accion: ['CORRECTIVA', 'PREVENTIVA', 'MEJORA', 'INTERVENCIÓN', 'ORDEN DE TRABAJO'],
   accion_eficaz: ['SI', 'NO', 'EN VERIFICACIÓN'],
+  /*
+   * De dónde salió el hallazgo.
+   *
+   * «INVESTIGACIONES DE EVENTOS NO DESEADOS» reemplaza a la investigación de
+   * accidente y a la de AT/IT: era la misma fuente partida en dos, y el
+   * nombre de ahora cubre también lo que no terminó en lesión.
+   *
+   * Las actividades de cada comité van separadas porque es lo que permite que
+   * el comité vea en la matriz lo suyo y escriba sus avances.
+   */
   origen: [
+    'ACTIVIDADES DEL COPASST', 'ACTIVIDADES DE SST',
+    'ACTIVIDADES DE LA BRIGADA DE EMERGENCIAS', 'ACTIVIDADES DEL COMITÉ DE CONVIVENCIA',
+    'ACTIVIDADES DEL COMITÉ VIAL',
     'INSPECCIONES DE SEGURIDAD', 'MATRIZ DE PELIGROS', 'REVISIÓN DOCUMENTAL',
-    'DIAGNÓSTICO DEL SG-SST', 'OBSERVACIÓN DEL SISTEMA', 'COPASST',
-    'INVESTIGACIÓN DE ACCIDENTE', 'ANÁLISIS DE VULNERABILIDAD',
-    'REPORTE DE CONDICIÓN INSEGURA', 'AUDITORÍA', 'SIMULACRO', 'OTRO',
+    'DIAGNÓSTICO DEL SG-SST', 'OBSERVACIÓN DEL SISTEMA',
+    'INVESTIGACIONES DE EVENTOS NO DESEADOS', 'ANÁLISIS DE VULNERABILIDAD',
+    'REPORTE DE CONDICIÓN INSEGURA', 'REPORTE DE ACTO INSEGURO',
+    'REHÚSO DE ACTIVIDAD', 'AUDITORÍA INTERNA', 'AUDITORÍA EXTERNA',
+    'SIMULACRO', 'OTRO',
   ],
   responsable: [
     'SST', 'MANTENIMIENTO', 'GERENCIA', 'ALMACÉN', 'TALENTO HUMANO',

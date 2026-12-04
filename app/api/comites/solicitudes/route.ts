@@ -3,6 +3,7 @@ import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
 import { tienePermiso } from '@/lib/permisos'
 import { mesDe, parecido, pesosDe, estaCerrado, type Registro } from '@/lib/matriz'
+import { origenDeComite } from '@/lib/comites'
 
 export const dynamic = 'force-dynamic'
 
@@ -50,6 +51,7 @@ export async function GET() {
 
   const { data: comites } = await supabase.from('comites').select('id, nombre, tipo')
   const nombreComite = new Map((comites ?? []).map((c: any) => [c.id, c.nombre]))
+  const tipoComite = new Map((comites ?? []).map((c: any) => [c.id, c.tipo]))
   const acta = new Map((firmadas ?? []).map((r: any) => [r.id, r]))
 
   let qr = supabase.from('matriz_registros')
@@ -67,7 +69,7 @@ export async function GET() {
     const comoRegistro = {
       descripcion: c.accion, propuesta: c.evidencia,
       tarea: null, zona: null, responsable: c.responsable,
-      origen: 'COMITÉ',
+      origen: origenDeComite(tipoComite.get(r?.comite_id ?? '')),
     } as Registro
 
     const parecidos = (registros ?? [])
@@ -126,6 +128,8 @@ export async function PATCH(req: NextRequest) {
   }
 
   const r: any = (c as any).comite_reuniones
+  const { data: comite } = await supabase.from('comites')
+    .select('tipo').eq('id', r?.comite_id ?? '').maybeSingle()
   const sello = {
     revisado_por: user.id,
     revisado_por_nombre: user.name ?? null,
@@ -182,7 +186,7 @@ export async function PATCH(req: NextRequest) {
     zona: null,
     tarea: r?.numero_acta ? `ACTA ${r.numero_acta}` : null,
     descripcion: c.accion,
-    origen: 'COMITÉ',
+    origen: origenDeComite(comite?.tipo),
     tipo_accion: 'MEJORA',
     propuesta: c.evidencia,
     foto_antes: 'Fotografía en el registro de Excel',

@@ -13,6 +13,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import {
   Users, Loader2, AlertTriangle, Plus, X, CalendarClock, ShieldCheck, Lock, Pencil, FileText,
+  ClipboardList,
 } from 'lucide-react'
 import {
   TIPOS_COMITE, ROLES_COMITE, CONDICIONES_COMITE, alertasDeComite, diasParaVencer,
@@ -82,6 +83,13 @@ export default function ComitesPage() {
             className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-bold"
             style={{ border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
             <FileText size={14} /> Actas
+          </a>
+          {/* Lo que SST ya aprobó de las actas, para que el comité le siga la
+              pista y escriba sus avances. El cierre sigue siendo de SST. */}
+          <a href="/dashboard/comites/matriz"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-bold"
+            style={{ border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+            <ClipboardList size={14} /> En la matriz
           </a>
         {puedeAdministrar && (
           <button onClick={() => setCreando(true)}
