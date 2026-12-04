@@ -52,18 +52,32 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 
   const groups = (groupLinks || []).map((g: any) => g.groups).filter(Boolean)
 
-  // Fetch sociodemographic profile
+  // La ficha sociodemográfica.
   const { data: workerProfile } = await supabase
     .from('worker_profiles')
     .select('*')
     .eq('user_id', userId)
     .maybeSingle()
 
+  /*
+   * La firma vive en su propia tabla, no en la ficha.
+   *
+   * Esta pantalla la devolvía sin ella, así que la ficha de cualquiera decía
+   * «falta la firma» aunque la persona hubiera firmado: el listado de
+   * trabajadores sí la traía y mostraba 100 %, y las dos pantallas se
+   * contradecían. Se trae igual que allá.
+   */
+  const { data: firma } = await supabase
+    .from('signatures').select('signature_data').eq('user_id', userId)
+    .order('created_at', { ascending: false }).limit(1).maybeSingle()
+
   return NextResponse.json({
     user,
     enrollments,
     certificates: certificates ?? [],
     groups,
-    workerProfile: workerProfile ?? null,
+    workerProfile: workerProfile
+      ? { ...workerProfile, firma_electronica: firma?.signature_data ?? null }
+      : null,
   })
 }
