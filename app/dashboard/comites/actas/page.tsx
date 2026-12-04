@@ -334,8 +334,22 @@ function Acta({ id, comites, pendientes, onCerrar, onError }: {
           <div className="p-2.5 rounded-xl flex items-start gap-2 text-[11px]"
             style={{ background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.3)', color: 'var(--text-dim)' }}>
             <Lock size={12} className="flex-shrink-0 mt-0.5" style={{ color: '#10B981' }} />
-            Esta acta ya se firmó y no se edita. Si hay que corregir algo, se hace con un acta
-            aclaratoria en la siguiente reunión.
+            <div className="min-w-0">
+              Esta acta ya se firmó y no se edita. Si hay que corregir algo, se hace con un acta
+              aclaratoria en la siguiente reunión.
+              {/* Nada queda bajo llave para quien administra: si se cerró por
+                  error, el superadministrador puede devolverla a borrador. */}
+              <button onClick={async () => {
+                if (!window.confirm(
+                  'Reabrir el acta la devuelve a borrador y se podrá editar.' + String.fromCharCode(10, 10)
+                  + 'Hágalo solo si se cerró por error: las firmas que ya dieron se conservan.'
+                  + String.fromCharCode(10, 10) + '¿Reabrir?')) return
+                await guardar({ reabrir: true })
+              }}
+                className="block mt-1.5 font-bold underline" style={{ color: '#F59E0B' }}>
+                Reabrir el acta
+              </button>
+            </div>
           </div>
         )}
 

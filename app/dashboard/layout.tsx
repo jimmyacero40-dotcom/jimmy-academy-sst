@@ -263,6 +263,23 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   // Pre-registros esperando validación: se avisa en el menú para que no haya
   // que entrar a Personas a descubrirlos.
   const [pendientes, setPendientes] = useState(0)
+  /*
+   * ¿Esta persona integra algún comité?
+   *
+   * El botón no sale por rol sino por pertenencia: quien está en el grupo del
+   * COPASST lo ve, sea operario o jefe de área. Y el número es lo que espera
+   * su firma, para que no haya que entrar a descubrirlo.
+   */
+  const [miComite, setMiComite] = useState<{ hay: boolean; porFirmar: number }>({ hay: false, porFirmar: 0 })
+  useEffect(() => {
+    if (sessionLoading || isAdmin || esComite || esCuentaDeOficio || isPortero || isConsulta) return
+    fetch('/api/mi-comite')
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => setMiComite({
+        hay: !!(d?.comites ?? []).length, porFirmar: (d?.porFirmar ?? []).length,
+      }))
+      .catch(() => {})
+  }, [sessionLoading, isAdmin, esComite, esCuentaDeOficio, isPortero, isConsulta])
   useEffect(() => {
     if (!isAdmin) return
     let vivo = true
@@ -619,6 +636,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           ) : (
             /* ── Worker nav ── */
             <div className="pt-1 space-y-0.5">
+              {miComite.hay && (
+                <Link href="/dashboard/mi-comite"
+                  className={`nav-item ${isActive('/dashboard/mi-comite') ? 'active' : ''}`}>
+                  <Users size={16} strokeWidth={2} className="flex-shrink-0" />
+                  <span className="truncate">Mi comité</span>
+                  {miComite.porFirmar > 0 && (
+                    <span className="ml-auto text-[10px] font-black px-1.5 py-0.5 rounded-full flex-shrink-0"
+                      style={{ background: '#F59E0B', color: '#111827' }}>
+                      {miComite.porFirmar}
+                    </span>
+                  )}
+                </Link>
+              )}
               {esComite && (
                 <Link href="/dashboard/comites"
                   className={`nav-item ${isActive('/dashboard/comites') ? 'active' : ''}`}>

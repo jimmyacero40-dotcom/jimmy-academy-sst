@@ -189,21 +189,15 @@ export async function exportarActaFR46(d: ActaParaPDF) {
   // Cada etiqueta con su cuadro al lado, en las mismas columnas del Excel.
   const tipos: [string, string, string, string][] = [
     ['A', 'B', 'C', 'VIGIA SST/COPASST'],
-    ['D', 'D', 'E', 'COPASST'],
+    ['D', 'D', 'E', 'COMITÉ DE CONVIVENCIA LABORAL'],
     ['F', 'F', 'G', 'BRIGADAS DE EMERGENCIA'],
     ['H', 'H', 'I', 'COMITÉ VIAL'],
   ]
-  /*
-   * Cuál de las cuatro casillas se marca.
-   *
-   * El formato trae vigía/COPASST, COPASST, brigadas y comité vial. El comité
-   * de convivencia no tiene casilla propia, así que no se marca ninguna: poner
-   * la X en la de vigía sería decir que es otro comité. Su nombre queda
-   * escrito debajo, que es lo honesto mientras el formato no se actualice.
-   */
+  /** Cuál de las cuatro casillas del formato le corresponde a este comité. */
   const marcado = (t: string) => {
     const x = d.comite.tipo
-    return (x === 'copasst' && t === 'COPASST')
+    return (x === 'copasst' && t.startsWith('VIGIA'))
+      || (x === 'convivencia' && t.includes('CONVIVENCIA'))
       || (x === 'brigadas' && t.startsWith('BRIGADAS'))
       || (x === 'vial' && t.includes('VIAL'))
   }
@@ -214,14 +208,6 @@ export async function exportarActaFR46(d: ActaParaPDF) {
     casilla(caja, caja, 9, marcado(t))
   }
   y += 9
-
-  if (d.comite.tipo === 'convivencia') {
-    const c = col('A', 'I')
-    borde(c.x, y, c.w, 5)
-    texto(`COMITÉ: ${d.comite.nombre}`, c.x, y, c.w, 5,
-      { size: 7, bold: true, align: 'left', pad: 2 })
-    y += 5
-  }
 
   etiqueta('A', 'B', 'PERIODO DE VIGENCIA', 10, 7)
   const periodo = [['INICIO', d.comite.vigencia_inicio], ['FIN', d.comite.vigencia_fin]] as const

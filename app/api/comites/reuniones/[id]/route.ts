@@ -58,7 +58,31 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (!user || !reunion) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const b = await req.json().catch(() => ({}))
-  const firmada = reunion.estado === 'firmada'
+  const esSuper = user.role === 'superadmin'
+
+  /*
+   * Reabrir un acta firmada. Solo el superadministrador.
+   *
+   * La regla sigue siendo que un acta firmada no se edita, porque si no la
+   * firma no probaría nada. Pero no puede quedar nada bajo llave para quien
+   * administra la plataforma: si un acta se cerró por error, alguien tiene
+   * que poder devolverla. Queda dicho en la bitácora quién la reabrió.
+   */
+  if (b.reabrir) {
+    if (!esSuper) {
+      return NextResponse.json({
+        error: 'Solo el superadministrador puede reabrir un acta firmada.',
+      }, { status: 403 })
+    }
+    const { error } = await supabase.from('comite_reuniones').update({
+      estado: 'borrador', firmada_at: null, updated_at: new Date().toISOString(),
+    }).eq('id', params.id)
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ ok: true })
+  }
+
+  // Un acta firmada no se edita, salvo que la abra el superadministrador.
+  const firmada = reunion.estado === 'firmada' && !esSuper
 
   // ── Firmar como asistente ──
   if (b.firmar) {
@@ -195,9 +219,10 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {
   const { user, reunion } = await puedeTocar(params.id)
   if (!user || !reunion) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
-  if (reunion.estado === 'firmada') {
+  if (reunion.estado === 'firmada' && user.role !== 'superadmin') {
     return NextResponse.json({
-      error: 'Un acta firmada no se borra: es parte del registro del comité.',
+      error: 'Un acta firmada no se borra: es parte del registro del comité. '
+        + 'Si de verdad hay que quitarla, lo hace el superadministrador.',
     }, { status: 409 })
   }
   const { error } = await supabase.from('comite_reuniones').delete().eq('id', params.id)

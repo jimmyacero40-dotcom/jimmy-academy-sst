@@ -126,6 +126,8 @@ export default withAuth(
     const RUTAS_TRABAJADOR = [
       '/dashboard', '/dashboard/inicio', '/dashboard/my-profile', '/dashboard/my-plan',
       '/dashboard/tu-cuentas', '/dashboard/reportal',
+      // Lo del comité que integra: confirmar asistencia y consultar sus actas.
+      '/dashboard/mi-comite',
       '/dashboard/my-signature', '/dashboard/certificates',
       '/dashboard/settings', '/dashboard/configuracion',
       // Lo que le entregaron, para confirmarlo.
