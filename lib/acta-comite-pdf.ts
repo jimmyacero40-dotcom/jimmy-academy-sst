@@ -305,9 +305,27 @@ export async function exportarActaFR46(d: ActaParaPDF) {
     if (a.firma) {
       const c = col('H', 'I')
       try { doc.addImage(a.firma, 'PNG', c.x + 2, y + 1, c.w - 4, alto - 2) } catch { /* sigue */ }
+    } else if (r.firmada_en_papel && a.asistio !== false) {
+      /*
+       * Acta firmada a mano: la firma está en el original, no aquí.
+       *
+       * Se dice en la casilla en vez de dejarla vacía, porque una casilla
+       * vacía se lee como que la persona no firmó. Y no se le estampa su
+       * firma registrada: ella firmó el papel, no esto.
+       */
+      const c = col('H', 'I')
+      texto('Firmada en el original', c.x, y, c.w, alto, { size: 5.5, color: GRIS })
     }
     y += alto
   })
+  if (r.firmada_en_papel) {
+    const c = col('A', 'I')
+    borde(c.x, y, c.w, 6)
+    texto('Acta diligenciada y firmada en físico. El original firmado reposa en el archivo del '
+      + 'sistema de gestión; esta impresión es la transcripción del acta.',
+      c.x, y, c.w, 6, { size: 6, align: 'left', pad: 2, color: GRIS })
+    y += 6
+  }
 
   // ── 2. Quórum ──
   seccion('2. VERIFICACIÓN DEL QUORUM')

@@ -37,6 +37,7 @@ export default function ActasPage() {
   const [error, setError] = useState<string | null>(null)
   const [abierta, setAbierta] = useState<string | null>(null)
   const [creando, setCreando] = useState(false)
+  const [porBorrar, setPorBorrar] = useState<any>(null)
 
   const cargar = useCallback(async () => {
     try {
@@ -117,6 +118,13 @@ export default function ActasPage() {
                       : { background: 'rgba(245,158,11,0.14)', color: '#F59E0B' }}>
                     {r.estado === 'firmada' ? 'Firmada' : 'Borrador'}
                   </span>
+                  {/* Firmada a mano: las firmas están en el papel, no en la plataforma. */}
+                  {r.firmada_en_papel && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                      style={{ background: 'rgba(148,163,184,0.16)', color: 'var(--text-faint)' }}>
+                      En físico
+                    </span>
+                  )}
                   {r.tipo_reunion === 'extraordinaria' && (
                     <span className="text-[10px] font-bold" style={{ color: 'var(--text-faint)' }}>
                       Extraordinaria
@@ -138,6 +146,13 @@ export default function ActasPage() {
                   style={{ border: '1px solid var(--border)', color: 'var(--primary)' }}>
                   {r.estado === 'firmada' ? 'Ver acta' : 'Diligenciar'}
                 </button>
+                {/* Borrar el acta. En borrador la borra quien la levanta; una
+                    firmada solo el superadministrador, y avisando qué pierde. */}
+                <button onClick={() => setPorBorrar(r)} title="Eliminar esta acta"
+                  className="text-xs font-bold px-2.5 py-2 rounded-lg"
+                  style={{ border: '1px solid rgba(239,68,68,0.35)', color: '#EF4444' }}>
+                  <Trash2 size={12} />
+                </button>
               </div>
             </motion.div>
           )
@@ -149,6 +164,42 @@ export default function ActasPage() {
           onCerrar={() => setCreando(false)}
           onAbierta={id => { setCreando(false); cargar(); setAbierta(id) }}
           onError={setError} />
+      )}
+
+      {porBorrar && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ background: 'rgba(0,0,0,0.55)' }}>
+          <div className="w-full max-w-md rounded-2xl shadow-2xl p-5 space-y-3"
+            style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+            <h3 className="text-base font-bold" style={{ color: 'var(--text)' }}>
+              ¿Eliminar {porBorrar.numero_acta}?
+            </h3>
+            <p className="text-sm" style={{ color: 'var(--text-dim)' }}>
+              Se borra el acta con su lista de asistencia, sus firmas y sus compromisos.
+              {porBorrar.estado === 'firmada' && ' Esta acta ya está firmada: es parte del registro del comité.'}
+              {' '}No se puede deshacer.
+            </p>
+            <p className="text-[11px]" style={{ color: 'var(--text-faint)' }}>
+              Los hallazgos que ya entraron a la Matriz de Mejoras se quedan: allá tienen vida propia.
+            </p>
+            <div className="flex gap-2 pt-1">
+              <button onClick={() => setPorBorrar(null)}
+                className="flex-1 px-4 py-2 rounded-lg text-sm font-semibold"
+                style={{ border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+                Cancelar
+              </button>
+              <button onClick={async () => {
+                const r = await fetch(`/api/comites/reuniones/${porBorrar.id}`, { method: 'DELETE' })
+                if (!r.ok) { setError((await r.json().catch(() => ({}))).error ?? 'No se pudo eliminar'); return }
+                setPorBorrar(null); cargar()
+              }}
+                className="flex-1 px-4 py-2 rounded-lg text-sm font-bold"
+                style={{ background: '#EF4444', color: '#fff' }}>
+                Eliminar
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {abierta && (
@@ -335,8 +386,12 @@ function Acta({ id, comites, pendientes, onCerrar, onError }: {
             style={{ background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.3)', color: 'var(--text-dim)' }}>
             <Lock size={12} className="flex-shrink-0 mt-0.5" style={{ color: '#10B981' }} />
             <div className="min-w-0">
-              Esta acta ya se firmó y no se edita. Si hay que corregir algo, se hace con un acta
-              aclaratoria en la siguiente reunión.
+              {datos.reunion.firmada_en_papel
+                ? 'Esta acta se diligenció y se firmó en físico; aquí está transcrita. Las firmas '
+                  + 'reposan en el original escaneado, por eso la casilla de firma sale vacía. '
+                  + 'No se edita: si hay que corregir algo, se hace con un acta aclaratoria.'
+                : 'Esta acta ya se firmó y no se edita. Si hay que corregir algo, se hace con un '
+                  + 'acta aclaratoria en la siguiente reunión.'}
               {/* Nada queda bajo llave para quien administra: si se cerró por
                   error, el superadministrador puede devolverla a borrador. */}
               <button onClick={async () => {
