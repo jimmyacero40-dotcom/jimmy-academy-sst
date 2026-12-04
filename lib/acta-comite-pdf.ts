@@ -482,14 +482,29 @@ export async function exportarActaFR46(d: ActaParaPDF) {
     y += 7
   }
   d.compromisos.forEach((c0, i) => {
-    const alto = Math.max(11, altoDe(c0.accion ?? '', col('B', 'D').w, 7))
+    /*
+     * La última columna dice en qué quedó el compromiso.
+     *
+     * Si SST no lo aprobó, lo dice con su motivo. Dejarla en blanco hacía que
+     * un compromiso ya revisado se leyera como uno todavía en espera, y el
+     * acta no mostraba que hubo una decisión ni cuál fue.
+     */
+    const seguimiento = c0.matriz_numero
+      ? c0.matriz_numero
+      : c0.estado_solicitud === 'rechazado'
+        ? ['No aprobado por SST', c0.motivo_rechazo].filter(Boolean).join(': ')
+        : c0.estado_solicitud === 'pendiente' ? 'En revisión' : ''
+
+    const alto = Math.max(11,
+      altoDe(c0.accion ?? '', col('B', 'D').w, 7),
+      altoDe(seguimiento, col('I').w, 6))
     if (y + alto > ABAJO) { hoja(); encabezadoComp() }
     const celdas: [string, string, string][] = [
       ['A', 'A', String(i + 1)],
       ['B', 'D', c0.accion ?? ''],
       ['E', 'F', c0.responsable ?? ''],
       ['G', 'H', [fecha(c0.fecha_compromiso), c0.evidencia].filter(Boolean).join(' · ')],
-      ['I', 'I', c0.matriz_numero ?? (c0.estado_solicitud === 'pendiente' ? 'En revisión' : '')],
+      ['I', 'I', seguimiento],
     ]
     for (const [x1, x2, t] of celdas) {
       const c = col(x1, x2); borde(c.x, y, c.w, alto)

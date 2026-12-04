@@ -749,6 +749,14 @@ function Compromisos({ compromisos, firmada, onGuardar }: {
                       · {c.motivo_rechazo}
                     </span>
                   )}
+                  {/* Quién decidió y cuándo: la constancia vale por eso, no
+                      solo por el motivo. */}
+                  {c.revisado_por_nombre && (
+                    <span className="text-[10px]" style={{ color: 'var(--text-faint)' }}>
+                      · revisó {c.revisado_por_nombre}
+                      {c.revisado_at ? ` el ${dia(c.revisado_at)}` : ''}
+                    </span>
+                  )}
                 </div>
               </div>
               {!firmada && (
