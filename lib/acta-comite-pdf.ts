@@ -154,6 +154,28 @@ export async function exportarActaFR46(d: ActaParaPDF) {
     fondo(c.x, y, c.w, alto, CREMA); borde(c.x, y, c.w, alto)
     texto(s, c.x, y, c.w, alto, { size, bold: true })
   }
+  /**
+   * El recuadro donde va la X.
+   *
+   * En el formato cada etiqueta lleva al lado una celda con un cuadro. El
+   * cuadro se dibuja siempre, esté marcado o no: un formato impreso para
+   * firmar a mano tiene que traer los cuadros vacíos.
+   */
+  const casilla = (a: string, b: string, alto: number, marcada: boolean) => {
+    const c = col(a, b)
+    borde(c.x, y, c.w, alto)
+    const lado = Math.min(c.w * 0.5, alto * 0.62)
+    const cx = c.x + c.w / 2 - lado / 2
+    const cy = y + alto / 2 - lado / 2
+    doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.35)
+    doc.rect(cx, cy, lado, lado, 'S')
+    if (marcada) {
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(lado * 2.4)
+      doc.setTextColor(0, 0, 0)
+      doc.text('X', cx + lado / 2, cy + lado / 2 + lado * 0.34, { align: 'center' })
+    }
+  }
+
   const valor = (a: string, b: string, s: string, alto: number, size = 8) => {
     const c = col(a, b)
     borde(c.x, y, c.w, alto)
@@ -164,9 +186,12 @@ export async function exportarActaFR46(d: ActaParaPDF) {
 
   // ── Identificación legal del comité ──
   seccion('IDENTIFICACIÓN LEGAL DEL COMITÉ')
-  const tipos: [string, string, string][] = [
-    ['A', 'B', 'VIGIA SST/COPASST'], ['C', 'D', 'COPASST'],
-    ['E', 'F', 'BRIGADAS DE EMERGENCIA'], ['G', 'I', 'COMITÉ VIAL'],
+  // Cada etiqueta con su cuadro al lado, en las mismas columnas del Excel.
+  const tipos: [string, string, string, string][] = [
+    ['A', 'B', 'C', 'VIGIA SST/COPASST'],
+    ['D', 'D', 'E', 'COPASST'],
+    ['F', 'F', 'G', 'BRIGADAS DE EMERGENCIA'],
+    ['H', 'H', 'I', 'COMITÉ VIAL'],
   ]
   /*
    * Cuál de las cuatro casillas se marca.
@@ -182,12 +207,13 @@ export async function exportarActaFR46(d: ActaParaPDF) {
       || (x === 'brigadas' && t.startsWith('BRIGADAS'))
       || (x === 'vial' && t.includes('VIAL'))
   }
-  for (const [a, b, t] of tipos) {
+  for (const [a, b, caja, t] of tipos) {
     const c = col(a, b)
-    fondo(c.x, y, c.w, 7, CREMA); borde(c.x, y, c.w, 7)
-    texto(marcado(t) ? `X  ${t}` : t, c.x, y, c.w, 7, { size: 6.5, bold: true })
+    fondo(c.x, y, c.w, 9, CREMA); borde(c.x, y, c.w, 9)
+    texto(t, c.x, y, c.w, 9, { size: 6, bold: true })
+    casilla(caja, caja, 9, marcado(t))
   }
-  y += 7
+  y += 9
 
   if (d.comite.tipo === 'convivencia') {
     const c = col('A', 'I')
@@ -220,20 +246,21 @@ export async function exportarActaFR46(d: ActaParaPDF) {
   // ── Datos de la reunión ──
   const r = d.reunion
   seccion('DATOS DE LA REUNIÓN')
-  etiqueta('A', 'B', 'TIPO DE REUNIÓN', 6)
+  etiqueta('A', 'B', 'TIPO DE REUNIÓN', 7)
   const ordinaria = r.tipo_reunion !== 'extraordinaria'
   const cajas: [string, string, string, boolean][] = [
     ['C', 'D', 'ORDINARIA', ordinaria],
     ['E', 'F', 'EXTRA ORDINARIA', !ordinaria],
   ]
-  for (const [a, b, t, on] of cajas) {
-    const c = col(a, b)
-    fondo(c.x, y, c.w, 6, CREMA); borde(c.x, y, c.w, 6)
-    texto(on ? `X  ${t}` : t, c.x, y, c.w, 6, { size: 6.5, bold: true })
+  for (const [a, caja, t, on] of cajas) {
+    const c = col(a, a)
+    fondo(c.x, y, c.w, 7, CREMA); borde(c.x, y, c.w, 7)
+    texto(t, c.x, y, c.w, 7, { size: 6, bold: true })
+    casilla(caja, caja, 7, on)
   }
-  etiqueta('G', 'G', 'N° ACTA', 6)
-  valor('H', 'I', r.numero_acta ?? '', 6, 8)
-  y += 6
+  etiqueta('G', 'G', 'N° ACTA', 7)
+  valor('H', 'I', r.numero_acta ?? '', 7, 8)
+  y += 7
 
   etiqueta('A', 'B', 'FECHA', 6); valor('C', 'E', fecha(r.fecha), 6)
   etiqueta('F', 'G', 'LUGAR', 6); valor('H', 'I', r.lugar ?? '', 6)
@@ -298,34 +325,51 @@ export async function exportarActaFR46(d: ActaParaPDF) {
 
   // ── 2. Quórum ──
   seccion('2. VERIFICACIÓN DEL QUORUM')
-  const cuentan = d.asistentes.filter(a => a.cuenta_quorum)
+  /*
+   * El quórum se cuenta sobre los principales que asistieron.
+   *
+   * Un suplente va cuando falta su principal; contarlos a todos daría un
+   * quórum que el comité no tuvo.
+   */
+  const cuentan = d.asistentes.filter(a => a.cuenta_quorum && a.asistio !== false)
   const minimo = cuentan.length > 0 ? Math.floor(cuentan.length / 2) + 1 : 0
   const hay = cuentan.length > 0 && cuentan.length >= minimo
-  etiqueta('A', 'C', 'N° TOTAL INTEGRANTES DEL COMITÉ', 10, 6.5)
-  valor('D', 'D', String(cuentan.length), 10)
-  etiqueta('E', 'F', 'N° MINIMO REQUERIDO PARA EL QUORUM', 10, 6)
-  valor('G', 'G', String(minimo), 10)
-  const si = col('H'), no = col('I')
-  fondo(si.x, y, si.w, 10, CREMA); borde(si.x, y, si.w, 10)
-  texto(hay ? 'X  SI' : 'SI', si.x, y, si.w, 10, { size: 7, bold: true })
-  fondo(no.x, y, no.w, 10, CREMA); borde(no.x, y, no.w, 10)
-  texto(!hay ? 'X  NO' : 'NO', no.x, y, no.w, 10, { size: 7, bold: true })
-  y += 10
-  const nota = col('A', 'I')
-  borde(nota.x, y, nota.w, 5)
-  texto('¿EXISTE QUORUM DELIBERATORIO Y DECISORIO? Se cuenta sobre los integrantes principales.',
-    nota.x, y, nota.w, 5, { size: 6, align: 'left', pad: 2, color: GRIS })
-  y += 5
+
+  const ALTO_Q = 11
+  etiqueta('A', 'B', 'N° TOTAL INTEGRANTES DEL COMITÉ', ALTO_Q, 6)
+  valor('C', 'C', String(cuentan.length), ALTO_Q)
+  etiqueta('D', 'D', 'N° MINIMO REQUERIDO PARA EL QUORUM', ALTO_Q, 5.5)
+  valor('E', 'E', String(minimo), ALTO_Q)
+  etiqueta('F', 'G', '¿EXISTE QUORUM DELIBERATORIO Y DECISORIO?', ALTO_Q, 5.5)
+  // El SI y el NO llevan la X dentro de su propia celda, como en el formato.
+  for (const [c0, t, on] of [['H', 'SI', hay], ['I', 'NO', !hay]] as const) {
+    const c = col(c0)
+    fondo(c.x, y, c.w, ALTO_Q, CREMA); borde(c.x, y, c.w, ALTO_Q)
+    texto(on ? `X   ${t}` : t, c.x, y, c.w, ALTO_Q, { size: 7.5, bold: true })
+  }
+  y += ALTO_Q
 
   // ── 3. Acta anterior ──
-  seccion('3. REVISIÓN Y APROBACIÓN DEL ACTA ANTERIOR')
-  const ap = col('A', 'E'), sa = col('F', 'G'), nsa = col('H', 'I')
-  borde(ap.x, y, ap.w, 7)
-  fondo(sa.x, y, sa.w, 7, CREMA); borde(sa.x, y, sa.w, 7)
-  fondo(nsa.x, y, nsa.w, 7, CREMA); borde(nsa.x, y, nsa.w, 7)
-  texto(r.acta_anterior_aprobada === true ? 'X  SE APRUEBA' : 'SE APRUEBA', sa.x, y, sa.w, 7, { size: 7, bold: true })
-  texto(r.acta_anterior_aprobada === false ? 'X  NO SE APRUEBA' : 'NO SE APRUEBA', nsa.x, y, nsa.w, 7, { size: 7, bold: true })
-  y += 7
+  /*
+   * El punto 3 no lleva franja a todo lo ancho.
+   *
+   * En el formato el título verde ocupa de la A a la E y a su derecha van
+   * «SE APRUEBA» y «NO SE APRUEBA», cada uno con su cuadro.
+   */
+  cabe(14)
+  const ALTO_3 = 9
+  const tit3 = col('A', 'E')
+  fondo(tit3.x, y, tit3.w, ALTO_3, VERDE); borde(tit3.x, y, tit3.w, ALTO_3)
+  texto('3. REVISIÓN Y APROBACIÓN DEL ACTA ANTERIOR', tit3.x, y, tit3.w, ALTO_3,
+    { size: 8, bold: true, color: BLANCO })
+  const sa = col('F'), nsa = col('H')
+  fondo(sa.x, y, sa.w, ALTO_3, CREMA); borde(sa.x, y, sa.w, ALTO_3)
+  texto('SE APRUEBA', sa.x, y, sa.w, ALTO_3, { size: 6.5, bold: true })
+  casilla('G', 'G', ALTO_3, r.acta_anterior_aprobada === true)
+  fondo(nsa.x, y, nsa.w, ALTO_3, CREMA); borde(nsa.x, y, nsa.w, ALTO_3)
+  texto('NO SE APRUEBA', nsa.x, y, nsa.w, ALTO_3, { size: 6.5, bold: true })
+  casilla('I', 'I', ALTO_3, r.acta_anterior_aprobada === false)
+  y += ALTO_3
 
   // ── 4. Compromisos pendientes ──
   seccion('4. SEGUIMIENTO A COMPROMISOS PENDIENTES')
