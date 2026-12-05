@@ -271,6 +271,25 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
    * su firma, para que no haya que entrar a descubrirlo.
    */
   const [miComite, setMiComite] = useState<{ hay: boolean; porFirmar: number }>({ hay: false, porFirmar: 0 })
+  /*
+   * Lo que le falta por hacer, para el número del menú.
+   *
+   * Se pide una sola vez y de corrido: son los tres módulos del trabajador y
+   * pedirlos por separado sería tres llamadas en cada carga de pantalla.
+   */
+  const [pendientesMios, setPendientesMios] = useState(
+    { sstudio: 0, tu_cuentas: 0, entregas: 0 })
+  useEffect(() => {
+    if (sessionLoading || isAdmin || esComite || esCuentaDeOficio || isPortero || isConsulta) return
+    fetch('/api/mis-pendientes')
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (d) setPendientesMios({
+        sstudio: d.sstudio ?? 0, tu_cuentas: d.tu_cuentas ?? 0, entregas: d.entregas ?? 0,
+      }) })
+      .catch(() => {})
+    // Se vuelve a contar al cambiar de pantalla: si acaba de confirmar una
+    // entrega, el número tiene que bajar sin recargar la página.
+  }, [pathname, sessionLoading, isAdmin, esComite, esCuentaDeOficio, isPortero, isConsulta])
   useEffect(() => {
     if (sessionLoading || isAdmin || esComite || esCuentaDeOficio || isPortero || isConsulta) return
     fetch('/api/mi-comite')
@@ -636,19 +655,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           ) : (
             /* ── Worker nav ── */
             <div className="pt-1 space-y-0.5">
-              {miComite.hay && (
-                <Link href="/dashboard/mi-comite"
-                  className={`nav-item ${isActive('/dashboard/mi-comite') ? 'active' : ''}`}>
-                  <Users size={16} strokeWidth={2} className="flex-shrink-0" />
-                  <span className="truncate">Mi comité</span>
-                  {miComite.porFirmar > 0 && (
-                    <span className="ml-auto text-[10px] font-black px-1.5 py-0.5 rounded-full flex-shrink-0"
-                      style={{ background: '#F59E0B', color: '#111827' }}>
-                      {miComite.porFirmar}
-                    </span>
-                  )}
-                </Link>
-              )}
               {esComite && (
                 <Link href="/dashboard/comites"
                   className={`nav-item ${isActive('/dashboard/comites') ? 'active' : ''}`}>
@@ -685,18 +691,54 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 return true
               }).map(({ href, icon: Icon, label }) => {
                 const active = isActive(href)
+                /*
+                 * El número de lo que le falta, como el de «Mi comité».
+                 *
+                 * Solo se cuenta lo que puede atender hoy: una ronda cerrada o
+                 * un periodo de participación vencido no son pendientes suyos,
+                 * y mandarlo allá con un número encima es mandarlo a nada.
+                 */
+                const falta = href === '/dashboard/my-plan' ? pendientesMios.sstudio
+                  : href === '/dashboard/tu-cuentas' ? pendientesMios.tu_cuentas
+                    : href === '/dashboard/mis-entregas' ? pendientesMios.entregas
+                      : 0
                 return (
                   <Link key={href} href={href}
                     className={`nav-item ${active ? 'active' : ''}`}>
                     <Icon size={16} strokeWidth={2} className="flex-shrink-0" />
                     <span className="truncate">{label}</span>
-                    {active && (
+                    {falta > 0 ? (
+                      <span className="ml-auto text-[10px] font-black px-1.5 py-0.5 rounded-full flex-shrink-0"
+                        style={{ background: '#F59E0B', color: '#111827' }}
+                        title={href === '/dashboard/my-plan'
+                          ? `${falta} formación(es) por hacer`
+                          : href === '/dashboard/mis-entregas'
+                            ? `${falta} entrega(s) por confirmar`
+                            : `${falta} cosa(s) por responder`}>
+                        {falta}
+                      </span>
+                    ) : active && (
                       <div className="ml-auto w-1.5 h-1.5 rounded-full flex-shrink-0"
                         style={{ background: 'var(--sidebar-active-text)' }} />
                     )}
                   </Link>
                 )
               })}
+
+              {/* Mi comité va al final, debajo de Mis Entregas. */}
+              {miComite.hay && (
+                <Link href="/dashboard/mi-comite"
+                  className={`nav-item ${isActive('/dashboard/mi-comite') ? 'active' : ''}`}>
+                  <Users size={16} strokeWidth={2} className="flex-shrink-0" />
+                  <span className="truncate">Mi comité</span>
+                  {miComite.porFirmar > 0 && (
+                    <span className="ml-auto text-[10px] font-black px-1.5 py-0.5 rounded-full flex-shrink-0"
+                      style={{ background: '#F59E0B', color: '#111827' }}>
+                      {miComite.porFirmar}
+                    </span>
+                  )}
+                </Link>
+              )}
             </div>
           )}
         </nav>
