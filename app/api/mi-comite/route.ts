@@ -36,12 +36,38 @@ export async function GET() {
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
 
   const { comites, membresia } = await susComites(user.id)
-  if (!comites.length) return NextResponse.json({ comites: [], actas: [], porFirmar: [] })
 
-  const { data: reuniones } = await supabase.from('comite_reuniones')
-    .select('*').in('comite_id', comites.map((c: any) => c.id))
-    .order('fecha', { ascending: false })
-  const ids = (reuniones ?? []).map((r: any) => r.id)
+  /*
+   * Las actas donde lo invitaron, aunque no integre el comité.
+   *
+   * Quien trabaja en la empresa ya tiene firma registrada; que la use también
+   * cuando asiste como invitado evita pedirle una segunda firma dibujada con
+   * el mouse y evita tener dos firmas distintas de la misma persona.
+   *
+   * Solo esa acta, no las del comité: lo invitaron a una reunión, no lo
+   * hicieron integrante. Importa sobre todo en convivencia, donde las actas
+   * son reservadas.
+   */
+  const { data: comoInvitado } = await supabase.from('comite_asistentes')
+    .select('reunion_id').eq('user_id', user.id).eq('es_invitado', true)
+  const actasInvitado = [...new Set((comoInvitado ?? []).map((a: any) => a.reunion_id))]
+
+  if (!comites.length && !actasInvitado.length) {
+    return NextResponse.json({ comites: [], actas: [], porFirmar: [] })
+  }
+
+  const deSusComites = comites.length
+    ? (await supabase.from('comite_reuniones')
+        .select('*').in('comite_id', comites.map((c: any) => c.id))).data ?? []
+    : []
+  const invitadas = actasInvitado.length
+    ? (await supabase.from('comite_reuniones')
+        .select('*').in('id', actasInvitado)
+        .not('id', 'in', `(${(deSusComites.map((r: any) => r.id).join(',')) || '00000000-0000-0000-0000-000000000000'})`)).data ?? []
+    : []
+  const reuniones = [...deSusComites, ...invitadas]
+    .sort((a: any, b: any) => String(b.fecha).localeCompare(String(a.fecha)))
+  const ids = reuniones.map((r: any) => r.id)
 
   const { data: asistentes } = ids.length
     ? await supabase.from('comite_asistentes').select('*').in('reunion_id', ids).order('orden')
@@ -50,13 +76,22 @@ export async function GET() {
     ? await supabase.from('comite_compromisos').select('*').in('reunion_id', ids).order('orden')
     : { data: [] as any[] }
 
-  const nombre = new Map(comites.map((c: any) => [c.id, c.nombre]))
+  // Los nombres: los de sus comités y los de aquellos donde solo fue invitado.
+  const faltan = [...new Set(reuniones.map((r: any) => r.comite_id))]
+    .filter(id => !comites.some((c: any) => c.id === id))
+  const { data: otros } = faltan.length
+    ? await supabase.from('comites').select('id, nombre').in('id', faltan)
+    : { data: [] as any[] }
+  const nombre = new Map([...comites, ...(otros ?? [])].map((c: any) => [c.id, c.nombre]))
+
   const actas = (reuniones ?? []).map((r: any) => {
     const suyos = (asistentes ?? []).filter((a: any) => a.reunion_id === r.id)
     const yo = suyos.find((a: any) => a.user_id === user.id)
     return {
       ...r,
       comite_nombre: nombre.get(r.comite_id) ?? null,
+      /** Vine como invitado a esta reunión, no integro el comité. */
+      soy_invitado: !!yo?.es_invitado,
       asistentes: suyos.map((a: any) => ({
         id: a.id, nombre: a.nombre, cargo: a.cargo, rol_comite: a.rol_comite,
         es_invitado: a.es_invitado, asistio: a.asistio, firmo: !!a.firma,

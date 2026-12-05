@@ -128,6 +128,13 @@ export default function MiComitePage() {
                   <span className="text-[11px]" style={{ color: 'var(--text-faint)' }}>
                     {a.comite_nombre}
                   </span>
+                  {/* No integra el comité: lo invitaron a esta reunión. */}
+                  {a.soy_invitado && (
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full"
+                      style={{ background: 'rgba(168,85,247,0.16)', color: '#A855F7' }}>
+                      Lo invitaron
+                    </span>
+                  )}
                 </div>
                 <p className="text-sm font-bold mt-0.5" style={{ color: 'var(--text)' }}>
                   {dia(a.fecha)}

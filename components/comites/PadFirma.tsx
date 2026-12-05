@@ -1,21 +1,29 @@
 'use client'
 
 /**
- * El recuadro donde el asistente firma el acta, en la reunión.
+ * El recuadro donde firma el acta quien viene de afuera.
  *
- * A propósito NO reutiliza la firma que la persona tiene registrada en la
- * plataforma: eso permitiría dar por firmada un acta de alguien que no
- * estuvo. La firma de una asistencia se da en el momento, como en el papel, y
- * quien no asistió se quita de la lista.
+ * Es solo para los invitados externos, que no tienen cuenta ni firma
+ * registrada. Quien trabaja en la empresa confirma desde «Mi comité» con la
+ * firma que ya registró: una sola firma por persona, y así nadie puede dar
+ * por firmada el acta de alguien que no estuvo.
+ *
+ * Firma dibujada o foto de la firma en papel. La foto se comprime antes de
+ * guardarse —una foto de celular llega de 2 MB y queda en decenas de KB—,
+ * con el mismo tratamiento que las firmas del resto de la plataforma.
  */
 
 import { useEffect, useRef, useState } from 'react'
-import { Eraser, Check } from 'lucide-react'
+import { Eraser, Check, Upload, Loader2 } from 'lucide-react'
+import { comprimirFirma } from '@/lib/comprimir-firma'
 
 export default function PadFirma({ onFirmar }: { onFirmar: (firma: string) => void }) {
   const lienzo = useRef<HTMLCanvasElement>(null)
+  const archivo = useRef<HTMLInputElement>(null)
   const [dibujando, setDibujando] = useState(false)
   const [hayTrazo, setHayTrazo] = useState(false)
+  const [subiendo, setSubiendo] = useState(false)
+  const [fallo, setFallo] = useState<string | null>(null)
 
   useEffect(() => {
     const c = lienzo.current
@@ -68,6 +76,23 @@ export default function PadFirma({ onFirmar }: { onFirmar: (firma: string) => vo
     setHayTrazo(false)
   }
 
+  async function desdeArchivo(f: File | undefined) {
+    if (!f) return
+    setFallo(null)
+    if (!f.type.startsWith('image/')) {
+      setFallo('Suba una imagen de la firma (una foto o un escaneado).')
+      return
+    }
+    setSubiendo(true)
+    try {
+      // Recorta el margen, reduce el tamaño y elige el formato que menos pese.
+      onFirmar(await comprimirFirma(f))
+    } catch {
+      setFallo('No se pudo leer esa imagen. Intente con otra foto.')
+    }
+    setSubiendo(false)
+  }
+
   return (
     <div className="space-y-2">
       <canvas ref={lienzo}
@@ -91,6 +116,20 @@ export default function PadFirma({ onFirmar }: { onFirmar: (firma: string) => vo
           <Check size={12} /> Guardar firma
         </button>
       </div>
+
+      {/* O la foto de su firma en papel, para quien no quiere dibujar con el mouse. */}
+      <input ref={archivo} type="file" accept="image/*" className="hidden"
+        onChange={e => { desdeArchivo(e.target.files?.[0]); e.target.value = '' }} />
+      <button onClick={() => archivo.current?.click()} disabled={subiendo}
+        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-50"
+        style={{ border: '1px dashed var(--border)', color: 'var(--text-dim)' }}>
+        {subiendo ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />}
+        {subiendo ? 'Procesando la imagen…' : 'O subir una foto de la firma'}
+      </button>
+      <p className="text-[10px]" style={{ color: 'var(--text-faint)' }}>
+        La imagen se recorta y se comprime antes de guardarse, para que no ocupe de más.
+      </p>
+      {fallo && <p className="text-[11px]" style={{ color: '#EF4444' }}>{fallo}</p>}
     </div>
   )
 }

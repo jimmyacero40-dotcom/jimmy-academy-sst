@@ -456,11 +456,28 @@ function Acta({ id, comites, pendientes, onCerrar, onRecargarLista, onError }: {
                     </span>
                   ) : !firmada && (
                     <>
-                      <button onClick={() => setFirmando(a)}
-                        className="text-[10px] font-bold px-2 py-1 rounded-lg flex items-center gap-1"
-                        style={{ background: '#A855F7', color: '#fff' }}>
-                        <PenLine size={10} /> Firmar
-                      </button>
+                      {/*
+                        * Quien trabaja en la empresa firma desde su cuenta.
+                        *
+                        * Tiene su firma registrada y la estampa él mismo en
+                        * «Mi comité», sea integrante o invitado a esta
+                        * reunión. Dibujársela aquí sería firmar por otro.
+                        * El pad queda para el invitado externo, que no tiene
+                        * cuenta ni firma registrada.
+                        */}
+                      {a.user_id ? (
+                        <span className="text-[10px] font-bold text-right"
+                          style={{ color: '#F59E0B' }}
+                          title="Lo confirma desde su cuenta, en «Mi comité»">
+                          esperando su confirmación
+                        </span>
+                      ) : (
+                        <button onClick={() => setFirmando(a)}
+                          className="text-[10px] font-bold px-2 py-1 rounded-lg flex items-center gap-1"
+                          style={{ background: '#A855F7', color: '#fff' }}>
+                          <PenLine size={10} /> Firmar
+                        </button>
+                      )}
                       <button onClick={() => guardar({ asistencia: { id: a.id, asistio: false } })}
                         title="No asistió: se quita de la lista"
                         className="p-1 rounded-lg" style={{ color: '#EF4444' }}>

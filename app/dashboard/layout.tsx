@@ -294,8 +294,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     if (sessionLoading || isAdmin || esComite || esCuentaDeOficio || isPortero || isConsulta) return
     fetch('/api/mi-comite')
       .then(r => (r.ok ? r.json() : null))
+      // También a quien solo fue invitado a una reunión: tiene que poder
+      // entrar a confirmar su asistencia, aunque no integre el comité.
       .then(d => setMiComite({
-        hay: !!(d?.comites ?? []).length, porFirmar: (d?.porFirmar ?? []).length,
+        hay: !!(d?.comites ?? []).length || !!(d?.actas ?? []).length,
+        porFirmar: (d?.porFirmar ?? []).length,
       }))
       .catch(() => {})
   }, [sessionLoading, isAdmin, esComite, esCuentaDeOficio, isPortero, isConsulta])

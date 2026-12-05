@@ -12,7 +12,15 @@ const ALTO_MAXIMO = 300
 /** Por encima de esto conviene JPEG: la foto tiene ruido y el PNG no lo comprime. */
 const LIMITE_PNG = 60 * 1024
 
-/** Quita el borde en blanco o transparente que rodea al trazo. */
+/**
+ * Quita el borde que rodea al trazo.
+ *
+ * El fondo no siempre es blanco: la foto de una firma en papel sale crema,
+ * grisácea o con sombra, y midiéndola contra el blanco puro no se recortaba
+ * nada —la firma terminaba diminuta dentro de un marco enorme—. Así que el
+ * fondo se deduce de las propias esquinas de la imagen y se descarta todo lo
+ * que se le parezca.
+ */
 function recortar(canvas: HTMLCanvasElement): HTMLCanvasElement {
   const ctx = canvas.getContext('2d')
   if (!ctx) return canvas
@@ -21,13 +29,49 @@ function recortar(canvas: HTMLCanvasElement): HTMLCanvasElement {
   try { datos = ctx.getImageData(0, 0, w, h) } catch { return canvas }
   const p = datos.data
 
+  // El fondo: la mediana de las cuatro esquinas, que es lo que menos se
+  // ensucia con el trazo. Si una esquina tiene sombra, las otras tres mandan.
+  // Margen de tolerancia: el papel tiene grano y la luz no es pareja.
+  const TOLERANCIA = 38
+
+  const esquinas = [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]]
+    .map(([x, y]) => (y * w + x) * 4)
+    // Una esquina transparente no dice nada del color del papel: es un lienzo
+    // dibujado, no una foto. Ahí el fondo es el blanco de siempre.
+    .filter(i => p[i + 3] > 24)
+    .map(i => [p[i], p[i + 1], p[i + 2]] as [number, number, number])
+  const canal = (k: 0 | 1 | 2) => {
+    const v = esquinas.map(e => e[k]).sort((a, b) => a - b)
+    return v.length >= 2 ? (v[Math.floor((v.length - 1) / 2)] + v[Math.ceil((v.length - 1) / 2)]) / 2 : v[0]
+  }
+  const fondo: [number, number, number] = esquinas.length
+    ? [canal(0), canal(1), canal(2)]
+    : [255, 255, 255]
+  /*
+   * ¿El fondo se distingue de la tinta?
+   *
+   * Si la esquina trae casi el mismo color que lo más oscuro de la imagen, no
+   * es el papel: es el propio trazo o una foto donde no se separa nada. Medir
+   * contra ese «fondo» borraría la firma entera, así que en ese caso se
+   * vuelve a la regla de antes, descartar solo lo casi blanco.
+   */
+  let masOscuro = 255
+  for (let i = 0; i < p.length; i += 4 * 97) {        // una muestra, no todo
+    if (p[i + 3] <= 24) continue
+    const lum = (p[i] + p[i + 1] + p[i + 2]) / 3
+    if (lum < masOscuro) masOscuro = lum
+  }
+  const lumFondo = (fondo[0] + fondo[1] + fondo[2]) / 3
+  if (lumFondo - masOscuro < TOLERANCIA * 1.5) { fondo[0] = 255; fondo[1] = 255; fondo[2] = 255 }
   let x0 = w, y0 = h, x1 = -1, y1 = -1
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4
       const alfa = p[i + 3]
-      // Se considera trazo lo que no sea transparente ni casi blanco.
-      const claro = p[i] > 243 && p[i + 1] > 243 && p[i + 2] > 243
+      // Se considera trazo lo que no sea transparente ni del color del fondo.
+      const claro = Math.abs(p[i] - fondo[0]) <= TOLERANCIA
+        && Math.abs(p[i + 1] - fondo[1]) <= TOLERANCIA
+        && Math.abs(p[i + 2] - fondo[2]) <= TOLERANCIA
       if (alfa > 24 && !claro) {
         if (x < x0) x0 = x
         if (x > x1) x1 = x

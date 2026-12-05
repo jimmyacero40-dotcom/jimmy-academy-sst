@@ -130,9 +130,23 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   // ── Firmar como asistente ──
   if (b.firmar) {
     const { data: a } = await supabase.from('comite_asistentes')
-      .select('id, reunion_id').eq('id', b.firmar).maybeSingle()
+      .select('id, reunion_id, user_id, nombre').eq('id', b.firmar).maybeSingle()
     if (!a || a.reunion_id !== params.id) {
       return NextResponse.json({ error: 'Ese asistente no es de esta acta' }, { status: 400 })
+    }
+    /*
+     * Nadie firma por alguien que tiene cuenta.
+     *
+     * Si la persona trabaja en la empresa, tiene su firma registrada y la
+     * estampa ella misma desde «Mi comité», sea integrante o invitada. Que
+     * quien llena el acta pudiera dibujarle una firma haría que la firma no
+     * probara nada, que es justo lo que el acta tiene que probar.
+     */
+    if (a.user_id && a.user_id !== user.id) {
+      return NextResponse.json({
+        error: `${a.nombre} tiene cuenta en la plataforma: confirma su asistencia desde «Mi comité» `
+          + 'y la plataforma estampa la firma que ya registró.',
+      }, { status: 409 })
     }
     if (!b.firma) return NextResponse.json({ error: 'Falta la firma' }, { status: 400 })
     const { error } = await supabase.from('comite_asistentes')
@@ -164,12 +178,31 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     if (firmada) return NextResponse.json({ error: 'El acta ya está firmada' }, { status: 409 })
     const { data: cuantos } = await supabase.from('comite_asistentes')
       .select('id').eq('reunion_id', params.id)
+
+    /*
+     * Si la cédula es de alguien de la empresa, se le amarra su cuenta.
+     *
+     * Así el invitado que trabaja aquí confirma con la firma que ya tiene
+     * registrada, en vez de dibujar una segunda firma distinta de la suya.
+     * El de afuera sigue entrando como texto y firma en el acta.
+     */
+    const cedula = String(b.invitado.cedula ?? '').trim()
+    let cuenta = b.invitado.user_id || null
+    let nombre = String(b.invitado.nombre ?? '').trim().toUpperCase()
+    let cargo = String(b.invitado.cargo ?? '').trim() || null
+    if (!cuenta && cedula) {
+      const { data: u } = await supabase.from('users')
+        .select('id, name, cargo').eq('cedula', cedula)
+        .eq('company_id', reunion.company_id).maybeSingle()
+      if (u) { cuenta = u.id; nombre = u.name ?? nombre; cargo = cargo || u.cargo || null }
+    }
+
     const { data, error } = await supabase.from('comite_asistentes').insert({
       reunion_id: params.id,
-      user_id: b.invitado.user_id || null,
-      nombre: String(b.invitado.nombre ?? '').trim().toUpperCase(),
-      cedula: String(b.invitado.cedula ?? '').trim() || null,
-      cargo: String(b.invitado.cargo ?? '').trim() || null,
+      user_id: cuenta,
+      nombre,
+      cedula: cedula || null,
+      cargo,
       es_invitado: true,
       // Un invitado no es integrante: no cuenta para el quórum.
       cuenta_quorum: false,
