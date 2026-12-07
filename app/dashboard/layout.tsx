@@ -46,6 +46,7 @@ const ALL_NAV_HREFS = [
   '/dashboard/gestion-sst/matriz',
   '/dashboard/gestion-sst/radar',
   '/dashboard/gestion-sst/reportal',
+  '/dashboard/gestion-sst/contratistas',
   '/dashboard/tu-cuentas/peligros',
   '/dashboard/reportal/nuevo',
   '/dashboard/tu-cuentas',
@@ -135,6 +136,7 @@ const ADMIN_NAV: NavEntry[] = [
     label: 'Gestión SST',
     items: [
       { href: '/dashboard/gestion-sst/reportal',       icon: FileText,      label: 'RePortal' },
+      { href: '/dashboard/gestion-sst/contratistas',  icon: FileText,      label: 'Hallazgos de contratistas', superadminOnly: true },
       // El seguimiento de lo que sale de los reportes y de la matriz de
       // mejoras. Es la pantalla donde se ve quién no ha hecho lo suyo, así
       // que la maneja el superadministrador antes de enseñarla.
