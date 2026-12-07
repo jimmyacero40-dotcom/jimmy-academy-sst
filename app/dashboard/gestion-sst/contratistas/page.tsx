@@ -166,10 +166,17 @@ function FormularioMatriz({ hallazgo, procesando, onCancelar, onAceptar }: {
   onAceptar: (datos: any) => void
 }) {
   const contratista = hallazgo.empresa && hallazgo.empresa !== '—' ? hallazgo.empresa : ''
+
+  // La zona se guarda como «FINCA - LUGAR». Si la inspección mandó algo, se
+  // parte en sus dos pedazos; si no mandó nada, la finca se escoge aquí.
+  const zonaCruda = (hallazgo.zona ?? '').trim().toUpperCase()
+  const corte = zonaCruda.indexOf(' - ')
+  const [finca, setFinca] = useState(corte > 0 ? zonaCruda.slice(0, corte).trim() : '')
+  const [fincas, setFincas] = useState<{ nombre: string; usos: number }[]>([])
   const [f, setF] = useState({
     descripcion: hallazgo.descripcion ?? '',
     propuesta: hallazgo.propuesta ?? '',
-    zona: hallazgo.zona ?? '',
+    zona: corte > 0 ? zonaCruda.slice(corte + 3).trim() : zonaCruda, // aquí solo el lugar
     tarea: '',
     origen: 'INSPECCIÓN A CONTRATISTAS',
     tipo_accion: 'CORRECTIVA',
@@ -181,6 +188,19 @@ function FormularioMatriz({ hallazgo, procesando, onCancelar, onAceptar }: {
   })
   const campo = 'w-full px-3 py-2 rounded-lg border border-gray-300 text-sm outline-none focus:border-emerald-500'
   const set = (k: string, v: string) => setF(x => ({ ...x, [k]: v }))
+
+  useEffect(() => {
+    fetch('/api/matriz/fincas').then(r => r.json()).then(d => {
+      const lista = d?.fincas ?? []
+      setFincas(lista)
+      // Si la inspección no trajo finca, se propone la que más se usa, pero
+      // queda editable: la idea es que SST la ajuste antes de aceptar.
+      setFinca(prev => prev || (lista[0]?.nombre ?? ''))
+    }).catch(() => {})
+  }, [])
+
+  // Lo que se guarda en la matriz: «FINCA - LUGAR», o solo uno si falta el otro.
+  const zonaFinal = [finca.trim(), f.zona.trim()].filter(Boolean).join(' - ')
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={onCancelar}>
@@ -205,10 +225,25 @@ function FormularioMatriz({ hallazgo, procesando, onCancelar, onAceptar }: {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="block">
-            <span className="text-xs font-semibold text-gray-600">Zona o lugar</span>
+            <span className="text-xs font-semibold text-gray-600">Finca</span>
+            <input value={finca} onChange={e => setFinca(e.target.value)}
+              onBlur={e => setFinca(e.target.value.toUpperCase())}
+              list="fincas-matriz" placeholder="FINCA BLUE ESMERALDA" className={campo} />
+            <datalist id="fincas-matriz">
+              {fincas.map(x => <option key={x.nombre} value={x.nombre} />)}
+            </datalist>
+            <span className="text-[11px] text-gray-400">
+              {corte > 0
+                ? 'Vino de la inspección; se puede corregir.'
+                : 'La inspección no la trajo: escójala o escriba una nueva.'}
+            </span>
+          </label>
+          <label className="block">
+            <span className="text-xs font-semibold text-gray-600">Lugar dentro de la finca</span>
             <input value={f.zona} onChange={e => set('zona', e.target.value)}
               onBlur={e => set('zona', e.target.value.toUpperCase())}
-              placeholder="FINCA BLUE ESMERALDA - …" className={campo} />
+              placeholder="BLOQUE 8, CARTELERAS, TALLER…" className={campo} />
+            <span className="text-[11px] text-gray-400">Queda como «{zonaFinal || '—'}»</span>
           </label>
           <label className="block">
             <span className="text-xs font-semibold text-gray-600">Tarea o labor</span>
@@ -255,7 +290,7 @@ function FormularioMatriz({ hallazgo, procesando, onCancelar, onAceptar }: {
         <div className="flex justify-end gap-2 pt-1">
           <button onClick={onCancelar} className="px-3 py-2 text-sm font-semibold text-gray-500">Cancelar</button>
           <button disabled={procesando || !f.descripcion.trim()}
-            onClick={() => onAceptar(f)}
+            onClick={() => onAceptar({ ...f, zona: zonaFinal })}
             className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-bold hover:bg-emerald-700 disabled:opacity-50">
             {procesando ? 'Creando…' : 'Aceptar y crear en la matriz'}
           </button>
