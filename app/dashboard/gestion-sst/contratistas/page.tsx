@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
+import { useSession } from 'next-auth/react'
 
 type Hallazgo = {
   id: string; external_id: string; empresa: string; contratista_nit: string | null
@@ -20,6 +21,9 @@ export default function HallazgosContratistasPage() {
   const [cargando, setCargando] = useState(true)
   const [procesando, setProcesando] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [aceptando, setAceptando] = useState<Hallazgo | null>(null)
+  const { data: session } = useSession()
+  const esSuperadmin = (session?.user as any)?.role === 'superadmin'
 
   const cargar = useCallback(async () => {
     setCargando(true)
@@ -33,7 +37,15 @@ export default function HallazgosContratistasPage() {
 
   useEffect(() => { cargar() }, [cargar])
 
-  async function decidir(h: Hallazgo, accion: 'aceptar' | 'rechazar') {
+  /*
+   * Aceptar abre el formulario de la matriz.
+   *
+   * La inspección trae la condición y la propuesta, pero no la zona, el
+   * responsable ni la fecha de compromiso, que es lo que vuelve gestionable
+   * un hallazgo. Aceptarlo sin eso dejaba registros sin responsable y sin
+   * fecha, de los que después no se puede hacer seguimiento.
+   */
+  async function decidir(h: Hallazgo, accion: 'aceptar' | 'rechazar', extra: any = {}) {
     let motivo = ''
     if (accion === 'rechazar') {
       motivo = window.prompt('Motivo del rechazo:') || ''
@@ -43,10 +55,36 @@ export default function HallazgosContratistasPage() {
     try {
       const r = await fetch(`/api/integracion/bandeja/${h.id}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ accion, motivo }),
+        body: JSON.stringify({ accion, motivo, ...extra }),
       })
       const d = await r.json()
       if (!r.ok) { setError(d?.error || 'No se pudo procesar'); return }
+      setAceptando(null)
+      await cargar()
+    } finally { setProcesando(null) }
+  }
+
+  /*
+   * Borrar un hallazgo de la bandeja. Solo el superadministrador.
+   *
+   * Si ya pasó a la matriz, se avisa qué registro se llevaría por delante
+   * antes de borrarlo: ese registro ya es parte de la Matriz de Mejoras.
+   */
+  async function borrar(h: Hallazgo) {
+    if (!window.confirm(`¿Borrar este hallazgo de la bandeja?\n\n${h.descripcion ?? ''}`)) return
+    setProcesando(h.id); setError(null)
+    try {
+      let r = await fetch(`/api/integracion/bandeja/${h.id}`, { method: 'DELETE' })
+      let d = await r.json()
+      if (!r.ok && d?.necesita_confirmacion) {
+        const sigue = window.confirm(
+          `Ese hallazgo ya está en la Matriz de Mejoras como ${d.matriz_numero}.\n\n`
+          + `¿Borrar también el registro ${d.matriz_numero} de la matriz?`)
+        if (!sigue) return
+        r = await fetch(`/api/integracion/bandeja/${h.id}?con_registro=1`, { method: 'DELETE' })
+        d = await r.json()
+      }
+      if (!r.ok) { setError(d?.error || 'No se pudo borrar'); return }
       await cargar()
     } finally { setProcesando(null) }
   }
@@ -89,11 +127,19 @@ export default function HallazgosContratistasPage() {
                   <span className={`text-xs font-semibold px-2 py-0.5 rounded ${est.c}`}>{est.t}</span>
                   {h.estado === 'pendiente_revision' && (
                     <div className="flex gap-2">
-                      <button disabled={procesando === h.id} onClick={() => decidir(h, 'aceptar')}
+                      <button disabled={procesando === h.id} onClick={() => setAceptando(h)}
                         className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50">Aceptar</button>
                       <button disabled={procesando === h.id} onClick={() => decidir(h, 'rechazar')}
                         className="px-3 py-1.5 rounded-lg border border-red-300 text-red-700 text-sm font-semibold hover:bg-red-50 disabled:opacity-50">Rechazar</button>
                     </div>
+                  )}
+                  {/* Para limpiar pruebas. El servidor solo se lo permite al
+                      superadministrador, decida lo que decida esta pantalla. */}
+                  {esSuperadmin && (
+                    <button disabled={procesando === h.id} onClick={() => borrar(h)}
+                      className="text-xs text-gray-400 hover:text-red-600 disabled:opacity-50">
+                      Borrar
+                    </button>
                   )}
                 </div>
               </div>
@@ -101,6 +147,119 @@ export default function HallazgosContratistasPage() {
           )
         })}
         {!cargando && items.length === 0 && <p className="text-gray-500 text-sm py-8 text-center">No hay hallazgos de contratistas todavía.</p>}
+      </div>
+
+      {aceptando && (
+        <FormularioMatriz hallazgo={aceptando} procesando={procesando === aceptando.id}
+          onCancelar={() => setAceptando(null)}
+          onAceptar={datos => decidir(aceptando, 'aceptar', datos)} />
+      )}
+    </div>
+  )
+}
+
+/** Los campos que la Matriz de Mejoras necesita y la inspección no trae. */
+function FormularioMatriz({ hallazgo, procesando, onCancelar, onAceptar }: {
+  hallazgo: Hallazgo
+  procesando: boolean
+  onCancelar: () => void
+  onAceptar: (datos: any) => void
+}) {
+  const contratista = hallazgo.empresa && hallazgo.empresa !== '—' ? hallazgo.empresa : ''
+  const [f, setF] = useState({
+    descripcion: hallazgo.descripcion ?? '',
+    propuesta: hallazgo.propuesta ?? '',
+    zona: hallazgo.zona ?? '',
+    tarea: '',
+    origen: 'INSPECCIÓN A CONTRATISTAS',
+    tipo_accion: 'CORRECTIVA',
+    prioridad: 'MEDIA',
+    // El contratista responde por lo suyo, salvo que SST decida otra cosa.
+    responsable: contratista.toUpperCase(),
+    fecha_compromiso: '',
+    observaciones: '',
+  })
+  const campo = 'w-full px-3 py-2 rounded-lg border border-gray-300 text-sm outline-none focus:border-emerald-500'
+  const set = (k: string, v: string) => setF(x => ({ ...x, [k]: v }))
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={onCancelar}>
+      <div onClick={e => e.stopPropagation()}
+        className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-5 space-y-3 shadow-2xl">
+        <div>
+          <h3 className="text-lg font-bold text-gray-800">Pasar el hallazgo a la Matriz de Mejoras</h3>
+          <p className="text-xs text-gray-500">
+            Entra a la matriz con el consecutivo que sigue. Complete lo que la inspección no trae:
+            sin responsable y sin fecha de compromiso el hallazgo no se puede hacer seguir.
+          </p>
+        </div>
+
+        <label className="block">
+          <span className="text-xs font-semibold text-gray-600">Descripción de la condición</span>
+          <textarea rows={3} value={f.descripcion} onChange={e => set('descripcion', e.target.value)} className={campo} />
+        </label>
+        <label className="block">
+          <span className="text-xs font-semibold text-gray-600">Acción propuesta</span>
+          <textarea rows={2} value={f.propuesta} onChange={e => set('propuesta', e.target.value)} className={campo} />
+        </label>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label className="block">
+            <span className="text-xs font-semibold text-gray-600">Zona o lugar</span>
+            <input value={f.zona} onChange={e => set('zona', e.target.value)}
+              onBlur={e => set('zona', e.target.value.toUpperCase())}
+              placeholder="FINCA BLUE ESMERALDA - …" className={campo} />
+          </label>
+          <label className="block">
+            <span className="text-xs font-semibold text-gray-600">Tarea o labor</span>
+            <input value={f.tarea} onChange={e => set('tarea', e.target.value)}
+              onBlur={e => set('tarea', e.target.value.toUpperCase())} className={campo} />
+          </label>
+          <label className="block">
+            <span className="text-xs font-semibold text-gray-600">Responsable</span>
+            <input value={f.responsable} onChange={e => set('responsable', e.target.value)}
+              onBlur={e => set('responsable', e.target.value.toUpperCase())} className={campo} />
+          </label>
+          <label className="block">
+            <span className="text-xs font-semibold text-gray-600">Fecha de compromiso</span>
+            <input type="date" value={f.fecha_compromiso}
+              onChange={e => set('fecha_compromiso', e.target.value)} className={campo} />
+          </label>
+          <label className="block">
+            <span className="text-xs font-semibold text-gray-600">Prioridad</span>
+            <select value={f.prioridad} onChange={e => set('prioridad', e.target.value)} className={campo}>
+              {['ALTA', 'MEDIA', 'BAJA'].map(v => <option key={v} value={v}>{v}</option>)}
+            </select>
+          </label>
+          <label className="block">
+            <span className="text-xs font-semibold text-gray-600">Tipo de acción</span>
+            <select value={f.tipo_accion} onChange={e => set('tipo_accion', e.target.value)} className={campo}>
+              {['CORRECTIVA', 'PREVENTIVA', 'MEJORA'].map(v => <option key={v} value={v}>{v}</option>)}
+            </select>
+          </label>
+        </div>
+
+        <label className="block">
+          <span className="text-xs font-semibold text-gray-600">Observaciones</span>
+          <textarea rows={2} value={f.observaciones} onChange={e => set('observaciones', e.target.value)}
+            placeholder="Se suman a la nota de la inspección." className={campo} />
+        </label>
+
+        {!f.responsable.trim() || !f.fecha_compromiso ? (
+          <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2">
+            Sin responsable o sin fecha de compromiso el hallazgo entra, pero queda marcado como
+            atrasado en el tablero hasta que se le asigne.
+          </p>
+        ) : null}
+
+        <div className="flex justify-end gap-2 pt-1">
+          <button onClick={onCancelar} className="px-3 py-2 text-sm font-semibold text-gray-500">Cancelar</button>
+          <button disabled={procesando || !f.descripcion.trim()}
+            onClick={() => onAceptar(f)}
+            className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-bold hover:bg-emerald-700 disabled:opacity-50">
+            {procesando ? 'Creando…' : 'Aceptar y crear en la matriz'}
+          </button>
+        </div>
       </div>
     </div>
   )
