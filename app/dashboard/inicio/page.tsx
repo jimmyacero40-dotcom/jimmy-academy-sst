@@ -18,7 +18,7 @@ import {
   columnaInicial, fuenteDe,
   posicionIconosDe, tamanoIconosDe,
   ALTO_MINIMO, ALTO_MAXIMO, ALTOS,
-  vaEnEstaPantalla, dispositivoDe, imagenesDe, ROTACION, accesosDe, accesoFijo, DESTINO,
+  vaEnEstaPantalla, dispositivoDe, focoCss, imagenesDe, ROTACION, accesosDe, accesoFijo, DESTINO,
   type Tarjeta, type TipoTarjeta,
 } from '@/lib/tablero'
 import { Pictograma } from '@/components/tablero/Pictograma'
@@ -413,6 +413,29 @@ export default function InicioPage() {
           .tablero-ancho-3 { grid-column-end: span 2; }
           .tablero-rejilla > [data-col="3"] { grid-column-start: 2; }
         }
+        /* ── La escala que hace que la misma tarjeta sirva en las dos ──
+           Vale 1 siempre, salvo cuando la tarjeta se angosta de verdad. Por
+           eso el computador no se mueve ni un píxel: abajo de 720px es donde
+           la rejilla se vuelve de una sola columna.
+
+           Una tarjeta de una columna mide casi lo mismo en el teléfono que en
+           el computador, así que no se toca. Las de dos y tres columnas sí se
+           aplastan —de 1.100px a 350px— y su letra tiene que bajar con ellas.
+           La bajada no es proporcional del todo: a la mitad del ancho, la
+           letra a la mitad sería ilegible. */
+        @media (max-width: 720px) {
+          .tablero-rejilla > .tablero-ancho-1 { --escala-tablero: 1; }
+          .tablero-rejilla > .tablero-ancho-2 { --escala-tablero: 0.72; }
+          .tablero-rejilla > .tablero-ancho-3 { --escala-tablero: 0.56; }
+        }
+        /* Lo mismo cuando el administrador está espiando el celular desde su
+           computador: ahí la ventana es ancha y el media query no dispara, así
+           que la clave es la clase. Si estas dos reglas se separan, la vista
+           previa deja de decir la verdad. */
+        .rejilla-angosta > .tablero-ancho-1 { --escala-tablero: 1; }
+        .rejilla-angosta > .tablero-ancho-2 { --escala-tablero: 0.72; }
+        .rejilla-angosta > .tablero-ancho-3 { --escala-tablero: 0.56; }
+
         /* Vista previa del celular en una ventana ancha.
            Las reglas de abajo cuelgan del ancho de la VENTANA, y aquí la
            ventana es grande: la angosta es la caja. Por eso se repiten atadas
@@ -851,10 +874,11 @@ function Carrusel({ t }: { t: Tarjeta }) {
       <div className="flex transition-transform duration-500 ease-out"
         style={{ transform: `translateX(-${i * 100}%)` }}>
         {imagenes.map((u, n) => (
-          <div key={u} className="w-full shrink-0" style={alto ? { height: alto } : undefined}>
+          <div key={u} className="w-full shrink-0"
+            style={alto ? { height: `calc(var(--escala-tablero, 1) * ${alto}px)` } : undefined}>
             <img src={u} alt="" loading={n === 0 ? 'eager' : 'lazy'}
               className={`w-full ${alto ? 'h-full' : ''} ${recortada ? 'object-cover' : 'object-contain'}`}
-              style={{ background: 'var(--bg-card-hover)' }} />
+              style={{ background: 'var(--bg-card-hover)', objectPosition: focoCss(t) }} />
           </div>
         ))}
       </div>
@@ -1112,7 +1136,11 @@ function Imagen({ t, color }: { t: Tarjeta; color: string }) {
   }
 
   return (
-    <div ref={caja} className="w-full relative overflow-hidden" style={{ height: alto, background: color }}>
+    <div ref={caja} className="w-full relative overflow-hidden"
+      /* La altura también es un número de computador: en el teléfono baja con
+         la misma escala que la letra, o un recuadro de 330px se traga la
+         pantalla. */
+      style={{ height: `calc(var(--escala-tablero, 1) * ${alto}px)`, background: color }}>
       {!recorta && (
         <div className="absolute inset-0" aria-hidden style={{
           backgroundImage: `url(${t.imagen_url})`, backgroundSize: 'cover', backgroundPosition: 'center',
@@ -1120,6 +1148,9 @@ function Imagen({ t, color }: { t: Tarjeta; color: string }) {
         }} />
       )}
       <img src={t.imagen_url} alt="" loading="lazy"
+        /* `objectPosition` solo pesa cuando se recorta: dice qué parte de la
+           imagen vale la pena salvar cuando no cabe toda. */
+        style={{ objectPosition: focoCss(t) }}
         className={`relative w-full h-full ${recorta ? 'object-cover' : 'object-contain'}`} />
       {manija}
     </div>

@@ -840,8 +840,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           style={{ background: 'var(--header-bg)', borderBottom: '1px solid var(--border)' }}>
 
           <div className="flex items-center gap-3">
+            {/* Quien ya tiene la barra de abajo no necesita este botón: abría
+                un menú lateral que decía exactamente lo mismo que la barra, y
+                era el clic que muchos no daban. Lo de la cuenta —tema,
+                contraseña, salir— se movió al nombre, aquí al lado. */}
             <button onClick={() => setMobileOpen(true)}
-              className="lg:hidden w-9 h-9 rounded-lg flex items-center justify-center"
+              className={`${conBarraInferior ? 'hidden' : 'lg:hidden'} w-9 h-9 rounded-lg flex items-center justify-center`}
               style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
               <Menu size={18} />
             </button>
@@ -861,9 +865,21 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 </kbd>
               </button>
             ) : (
+              /* El nombre deja de ser un rótulo y pasa a ser el acceso a la
+                 cuenta: es donde la gente ya busca «salir». Solo en el
+                 celular; en el computador el menú lateral sigue teniendo todo
+                 y tocarlo sería cambiarle la plataforma a quien no lo pidió. */
+              conBarraInferior ? (
+                <MenuDeCuenta
+                  nombre={workerDisplayName ?? session?.user?.name ?? session?.user?.email?.split('@')[0] ?? 'trabajador'}
+                  correo={session?.user?.email ?? ''}
+                  iniciales={userInitials}
+                  otroTema={otherThemeMeta.name} onTema={() => setTheme(otherTheme)} />
+              ) : (
               <div className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
                 Bienvenido, {workerDisplayName ?? session?.user?.name ?? session?.user?.email?.split('@')[0] ?? 'trabajador'}
               </div>
+              )
             )}
           </div>
 
@@ -896,6 +912,78 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       {conBarraInferior && (
         <BarraInferior enlaces={enlacesDeLaBarra} rutaActual={pathname} />
+      )}
+    </div>
+  )
+}
+
+/**
+ * El nombre de la persona, arriba, que abre lo de su cuenta.
+ *
+ * En el celular el menú lateral se fue: la barra de abajo ya lleva a todos los
+ * módulos y el menú no hacía sino repetirlos detrás de un clic. Pero ahí
+ * vivían tres cosas que no son módulos —el tema, la contraseña y salir— y sin
+ * un sitio nuevo habrían quedado sin puerta.
+ *
+ * Van bajo el nombre porque es donde la gente las busca.
+ */
+function MenuDeCuenta({ nombre, correo, iniciales, otroTema, onTema }: {
+  nombre: string; correo: string; iniciales: string
+  otroTema: string; onTema: () => void
+}) {
+  const [abierto, setAbierto] = useState(false)
+
+  // Un clic en cualquier otra parte lo cierra. Un menú que solo se cierra con
+  // su propio botón se queda abierto tapando la pantalla.
+  useEffect(() => {
+    if (!abierto) return
+    const cerrar = () => setAbierto(false)
+    // En el siguiente turno: si no, el mismo clic que lo abrió lo cierra.
+    const t = setTimeout(() => document.addEventListener('click', cerrar), 0)
+    return () => { clearTimeout(t); document.removeEventListener('click', cerrar) }
+  }, [abierto])
+
+  return (
+    <div className="relative">
+      <button onClick={e => { e.stopPropagation(); setAbierto(v => !v) }}
+        className="flex items-center gap-2.5 pr-2 py-1 rounded-lg"
+        aria-haspopup="menu" aria-expanded={abierto}>
+        <span className="w-9 h-9 rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0"
+          style={{ background: 'var(--primary)' }}>{iniciales}</span>
+        <span className="text-sm font-semibold text-left leading-tight" style={{ color: 'var(--text)' }}>
+          {nombre.split(' ')[0]}
+          <ChevronDown size={13} className="inline ml-1 -mt-0.5" style={{ color: 'var(--text-faint)' }} />
+        </span>
+      </button>
+
+      {abierto && (
+        <div role="menu" onClick={e => e.stopPropagation()}
+          className="absolute left-0 top-full mt-2 w-60 rounded-2xl overflow-hidden z-50"
+          style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', boxShadow: '0 16px 40px rgba(0,0,0,0.3)' }}>
+
+          <div className="px-4 py-3" style={{ borderBottom: '1px solid var(--border)' }}>
+            <p className="text-[13px] font-bold truncate" style={{ color: 'var(--text)' }}>{nombre}</p>
+            {correo && <p className="text-[11px] truncate" style={{ color: 'var(--text-label)' }}>{correo}</p>}
+          </div>
+
+          <button onClick={() => { onTema(); setAbierto(false) }}
+            className="w-full flex items-center gap-2.5 px-4 py-3 text-[13.5px] font-medium text-left"
+            style={{ color: 'var(--text-dim)' }}>
+            <Leaf size={15} /> Cambiar a {otroTema}
+          </button>
+
+          <Link href="/dashboard/configuracion" onClick={() => setAbierto(false)}
+            className="w-full flex items-center gap-2.5 px-4 py-3 text-[13.5px] font-medium"
+            style={{ color: 'var(--text-dim)' }}>
+            <KeyRound size={15} /> Cambiar contraseña
+          </Link>
+
+          <button onClick={() => signOut({ callbackUrl: '/login' })}
+            className="w-full flex items-center gap-2.5 px-4 py-3 text-[13.5px] font-semibold text-left"
+            style={{ color: '#DC2626', borderTop: '1px solid var(--border)' }}>
+            <LogOut size={15} /> Cerrar sesión
+          </button>
+        </div>
       )}
     </div>
   )

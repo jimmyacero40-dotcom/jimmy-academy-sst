@@ -14,6 +14,7 @@ import {
   type Pieza, type PiezaTexto, type Alineacion, type Tamano, type Aire,
   type Disposicion, type Proporcion,
   DISPOSITIVOS, dispositivoDe, imagenesDe, accesosDe, accesoFijo, DESTINOS, DESTINO, ROTACION,
+  FOCOS, focoDe,
   type Dispositivo,
 } from '@/lib/tablero'
 import { comprimirImagen } from '@/lib/comprimir-imagen'
@@ -69,6 +70,7 @@ export function EditorTarjeta({ tarjeta, opciones, onGuardar, onCerrar }: {
     imagenes: imagenesDe(tarjeta),
     rotacion: String(ROTACION(tarjeta)),
     accesos: accesosDe(tarjeta),
+    foco: focoDe(tarjeta),
     fijo: accesoFijo(tarjeta) ?? '',
     hora: tarjeta.datos?.hora ?? '',
     items: Array.isArray(tarjeta.datos?.items) ? tarjeta.datos.items.join(', ') : '',
@@ -222,6 +224,7 @@ export function EditorTarjeta({ tarjeta, opciones, onGuardar, onCerrar }: {
     if (meta.anchoLibre) datos.ancho = f.ancho
     if (tiene('imagen')) { datos.ajuste = f.ajuste; datos.alto = f.alto }
     datos.dispositivo = f.dispositivo
+    datos.foco = f.foco
     if (tiene('imagenes')) {
       datos.imagenes = f.imagenes
       datos.rotacion = Number(f.rotacion) || 0
@@ -447,6 +450,11 @@ export function EditorTarjeta({ tarjeta, opciones, onGuardar, onCerrar }: {
                   <Botones opciones={ALTOS.map(a => ({ id: a.id, texto: a.nombre }))}
                     valor={f.alto} onElegir={v => set('alto', v)} />
                 </Campo>
+                <Campo etiqueta="Si hay que recortarla, ¿qué parte se salva?"
+                  nota="Pesa sobre todo en el celular, donde una imagen ancha casi nunca cabe entera.">
+                  <Botones opciones={FOCOS.map(x => ({ id: x.id, texto: x.nombre }))}
+                    valor={f.foco} onElegir={v => set('foco', v)} />
+                </Campo>
               </div>
             )}
           </>
@@ -522,6 +530,11 @@ export function EditorTarjeta({ tarjeta, opciones, onGuardar, onCerrar }: {
                 <Campo etiqueta="Alto">
                   <Botones opciones={ALTOS.map(a => ({ id: a.id, texto: a.nombre }))}
                     valor={f.alto} onElegir={v => set('alto', v)} />
+                </Campo>
+                <Campo etiqueta="Si hay que recortarla, ¿qué parte se salva?"
+                  nota="Pesa sobre todo en el celular, donde una imagen ancha casi nunca cabe entera.">
+                  <Botones opciones={FOCOS.map(x => ({ id: x.id, texto: x.nombre }))}
+                    valor={f.foco} onElegir={v => set('foco', v)} />
                 </Campo>
               </div>
             )}

@@ -213,6 +213,33 @@ export const ALTOS: { id: Alto; nombre: string; px: number | null }[] = [
   { id: 'alta',  nombre: 'Alta',   px: 330 },
 ]
 
+/*
+ * Hacia dónde se recorta una imagen que no cabe.
+ *
+ * Un banner ancho en un teléfono angosto no tiene salida buena: o se muestra
+ * entero y queda una franja ilegible, o se recorta y se pierden los bordes.
+ * La plataforma recorta, que es lo que deja la imagen nítida, y aquí se dice
+ * qué parte vale la pena salvar: casi siempre el centro, pero si el logo está
+ * a la izquierda o la cara arriba, se corre.
+ */
+export type Foco = 'centro' | 'izquierda' | 'derecha' | 'arriba' | 'abajo'
+
+export const FOCOS: { id: Foco; nombre: string; css: string }[] = [
+  { id: 'centro',    nombre: 'El centro',      css: '50% 50%' },
+  { id: 'izquierda', nombre: 'La izquierda',   css: '0% 50%' },
+  { id: 'derecha',   nombre: 'La derecha',     css: '100% 50%' },
+  { id: 'arriba',    nombre: 'La parte de arriba', css: '50% 0%' },
+  { id: 'abajo',     nombre: 'La parte de abajo', css: '50% 100%' },
+]
+
+export const focoDe = (t: Pick<Tarjeta, 'datos'>): Foco => {
+  const v = t.datos?.foco
+  return FOCOS.some(f => f.id === v) ? v : 'centro'
+}
+
+export const focoCss = (t: Pick<Tarjeta, 'datos'>): string =>
+  FOCOS.find(f => f.id === focoDe(t))!.css
+
 export const AJUSTES: { id: Ajuste; nombre: string; ayuda: string }[] = [
   { id: 'completa',  nombre: 'Completa',  ayuda: 'Se ve toda. Lo que sobre se rellena.' },
   { id: 'recortada', nombre: 'Recortada', ayuda: 'Llena la caja. Puede cortar los bordes.' },
@@ -651,7 +678,25 @@ export function medidaComo(
     ? `${Math.round(px)}px`
     : (TAMANOS.find(x => x.id === t.datos?.tamanos?.[pieza]) ?? tamanoDe(t))[columna]
 
-  return esElastica(t) ? elastico(base) : base
+  /*
+   * La misma tarjeta, proporcionada en las dos pantallas.
+   *
+   * Las medidas de este tablero son píxeles fijos escogidos mirando un
+   * computador. Un título de 48px en una tarjeta de tres columnas (1.100px de
+   * ancho) es una cabecera; esa misma tarjeta en un teléfono mide 350px y los
+   * 48px se comen la pantalla. No era culpa de la imagen ni de quien la sube:
+   * el número estaba atado a un ancho que en el celular no existe.
+   *
+   * `--escala-tablero` corrige esa proporción. Vale 1 en el computador —donde
+   * la medida escrita es exactamente la que se ve, igual que siempre— y baja
+   * en el celular según cuánto se angostó la tarjeta. Las de una columna no
+   * se tocan: ya medían casi lo mismo en los dos lados.
+   *
+   * Quien prefiera la letra elástica de antes la sigue teniendo; esa ya se
+   * mide contra la tarjeta, así que no se le aplica la escala encima.
+   */
+  if (esElastica(t)) return elastico(base)
+  return `calc(var(--escala-tablero, 1) * (${base}))`
 }
 
 export const medidaDe = (t: Pick<Tarjeta, 'datos'>, pieza: PiezaTexto): string =>

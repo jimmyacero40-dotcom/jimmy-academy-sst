@@ -160,10 +160,14 @@ export default function MyPlanPage() {
           style={{ height: 72, width: 'auto', background: '#fff', borderRadius: 12, padding: '8px 14px' }} />
       </div>
 
-      <div className="flex items-start justify-between gap-4 mb-7">
+      {/* En el celular el título y los números se montaban uno encima del
+          otro: iban lado a lado sin permiso para bajar de renglón, y a 375px
+          no caben. Ahora se apilan, y solo se ponen lado a lado cuando hay
+          ancho de sobra. */}
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-7">
         <div className="flex items-center gap-4 min-w-0">
           <div className="min-w-0">
-          <h1 className="text-2xl font-black mb-0.5" style={{ color: 'var(--text)' }}>
+          <h1 className="text-xl sm:text-2xl font-black mb-0.5" style={{ color: 'var(--text)' }}>
             Mi Formación
           </h1>
           <p className="text-sm" style={{ color: 'var(--text-dim)' }}>
@@ -173,7 +177,7 @@ export default function MyPlanPage() {
         </div>
 
         {!loading && enrollments.length > 0 && (
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-4 shrink-0">
             <div className="text-center">
               <div className="text-2xl font-black" style={{ color: '#34D399' }}>{completedCount}</div>
               <div className="text-[10px] uppercase tracking-wider" style={{ color: 'var(--text-faint)' }}>completados</div>
