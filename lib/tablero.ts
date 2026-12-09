@@ -206,12 +206,57 @@ export const TIPO = (id: string) =>
 export type Ajuste = 'completa' | 'recortada'
 export type Alto = 'auto' | 'baja' | 'media' | 'alta'
 
-export const ALTOS: { id: Alto; nombre: string; px: number | null }[] = [
-  { id: 'auto',  nombre: 'La imagen manda', px: null },
-  { id: 'baja',  nombre: 'Baja',   px: 150 },
-  { id: 'media', nombre: 'Media',  px: 230 },
-  { id: 'alta',  nombre: 'Alta',   px: 330 },
+/*
+ * El alto de una imagen, medido contra la PANTALLA y no en píxeles.
+ *
+ * Antes eran 150 / 230 / 330 píxeles. Un número en píxeles no sabe en qué
+ * aparato está: los mismos 330px son media pantalla en un teléfono y una
+ * franja en un monitor. Y «la imagen manda» era peor, porque una foto alta
+ * ocupaba la ventana entera y había que bajar a pulso para ver qué seguía.
+ *
+ * Ahora el alto se dice en porcentaje de la pantalla (`vh`), que es la medida
+ * que sí viaja: «media» es media pantalla aquí y allá. Los topes en píxeles
+ * evitan los dos extremos —una franja invisible en un celular acostado, una
+ * imagen desmedida en un monitor grande.
+ *
+ * Es también el ajuste que el banner ya hacía bien sin que nadie lo pensara, y
+ * por eso el banner era el único que se veía bien en los dos lados.
+ */
+export const ALTOS: { id: Alto; nombre: string; px: number | null; css: string; ayuda: string }[] = [
+  { id: 'auto',  nombre: 'La imagen manda', px: null,
+    css: '', ayuda: 'Conserva su forma. Nunca pasa de poco mas de media pantalla.' },
+  { id: 'baja',  nombre: 'Baja',   px: 150,
+    css: 'clamp(110px, 22vh, 240px)', ayuda: 'Una franja: logos, cabeceras.' },
+  { id: 'media', nombre: 'Media',  px: 230,
+    css: 'clamp(170px, 34vh, 380px)', ayuda: 'Lo normal para una cartelera.' },
+  { id: 'alta',  nombre: 'Alta',   px: 330,
+    css: 'clamp(240px, 48vh, 520px)', ayuda: 'Para que la imagen sea lo primero.' },
 ]
+
+/*
+ * El techo de una imagen sin alto fijo.
+ *
+ * Que la imagen mande no puede significar que se coma la pantalla: quien
+ * entra tiene que alcanzar a ver que debajo hay algo más, o no baja. Seis
+ * décimos de pantalla dejan la imagen grande y el borde de lo que sigue.
+ */
+export const TECHO_IMAGEN = '60vh'
+
+/** El alto de la caja de una imagen, listo para CSS. '' = lo pone la imagen. */
+export function altoCss(t: Pick<Tarjeta, 'datos'>): string {
+  const suelto = Number(t.datos?.altoPx)
+  if (Number.isFinite(suelto) && suelto > 0) {
+    // Un alto puesto a mano se respeta, pero tampoco puede pasarse: se escribió
+    // arrastrando la manija en un computador.
+    const px = Math.min(ALTO_MAXIMO, Math.max(ALTO_MINIMO, Math.round(suelto)))
+    return `min(${px}px, ${TECHO_IMAGEN})`
+  }
+  const encontrado = ALTOS.find(a => a.id === t.datos?.alto)
+  if (!encontrado || !encontrado.css) {
+    return ajusteDe(t) === 'recortada' ? ALTOS[2].css : ''
+  }
+  return encontrado.css
+}
 
 /*
  * Hacia dónde se recorta una imagen que no cabe.

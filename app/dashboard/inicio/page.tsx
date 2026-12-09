@@ -18,7 +18,7 @@ import {
   columnaInicial, fuenteDe,
   posicionIconosDe, tamanoIconosDe,
   ALTO_MINIMO, ALTO_MAXIMO, ALTOS,
-  vaEnEstaPantalla, dispositivoDe, focoCss, imagenesDe, ROTACION, accesosDe, accesoFijo, DESTINO,
+  vaEnEstaPantalla, dispositivoDe, focoCss, altoCss, TECHO_IMAGEN, imagenesDe, ROTACION, accesosDe, accesoFijo, DESTINO,
   type Tarjeta, type TipoTarjeta,
 } from '@/lib/tablero'
 import { Pictograma } from '@/components/tablero/Pictograma'
@@ -832,18 +832,29 @@ function Carrusel({ t }: { t: Tarjeta }) {
   const imagenes = imagenesDe(t)
   const segundos = ROTACION(t)
   const [i, setI] = useState(0)
+  // Mientras la persona está tocando o leyendo, no se le mueve debajo. Pero
+  // vuelve a andar al rato: la primera versión se quedaba quieta para siempre
+  // después del primer toque, y el carrusel se volvía una sola imagen.
   const [quieto, setQuieto] = useState(false)
   const toque = useRef<number | null>(null)
-  const c = COLOR(t.color)
+  const retomar = useRef<any>(null)
 
   const cuantas = imagenes.length
   const ir = (n: number) => setI(((n % cuantas) + cuantas) % cuantas)
+
+  const detenerUnRato = () => {
+    setQuieto(true)
+    clearTimeout(retomar.current)
+    retomar.current = setTimeout(() => setQuieto(false), 10000)
+  }
 
   useEffect(() => {
     if (quieto || segundos <= 0 || cuantas < 2) return
     const reloj = setInterval(() => setI(v => (v + 1) % cuantas), segundos * 1000)
     return () => clearInterval(reloj)
   }, [quieto, segundos, cuantas])
+
+  useEffect(() => () => clearTimeout(retomar.current), [])
 
   if (!cuantas) {
     return (
@@ -854,12 +865,22 @@ function Carrusel({ t }: { t: Tarjeta }) {
     )
   }
 
-  const alto = ALTOS.find(a => a.id === (t.datos?.alto ?? 'auto'))?.px ?? null
+  /*
+   * El alto del carrusel.
+   *
+   * Con un alto escogido, la caja mide eso y la imagen se acomoda dentro.
+   * Con «la imagen manda» NO se fuerza ninguna caja: forzarla dejaba una
+   * imagen baja flotando en medio de un recuadro vacío de media pantalla,
+   * que era justo la sensación de «ocupa muchísimo». Ahí la fila mide lo que
+   * mida la más alta, con el techo de siempre para que no se desborde.
+   */
+  const altoFijo = altoCss(t)
   const recortada = (t.datos?.ajuste ?? 'completa') === 'recortada'
+  const varias = cuantas > 1
 
   return (
     <div className="relative rounded-2xl overflow-hidden"
-      onTouchStart={e => { setQuieto(true); toque.current = e.touches[0].clientX }}
+      onTouchStart={e => { detenerUnRato(); toque.current = e.touches[0].clientX }}
       onTouchEnd={e => {
         const desde = toque.current
         toque.current = null
@@ -874,38 +895,64 @@ function Carrusel({ t }: { t: Tarjeta }) {
       <div className="flex transition-transform duration-500 ease-out"
         style={{ transform: `translateX(-${i * 100}%)` }}>
         {imagenes.map((u, n) => (
-          <div key={u} className="w-full shrink-0"
-            style={alto ? { height: `calc(var(--escala-tablero, 1) * ${alto}px)` } : undefined}>
+          <div key={u} className="w-full shrink-0" style={altoFijo ? { height: altoFijo } : undefined}>
             <img src={u} alt="" loading={n === 0 ? 'eager' : 'lazy'}
-              className={`w-full ${alto ? 'h-full' : ''} ${recortada ? 'object-cover' : 'object-contain'}`}
-              style={{ background: 'var(--bg-card-hover)', objectPosition: focoCss(t) }} />
+              className={`w-full ${altoFijo ? 'h-full' : 'h-auto'} ${recortada ? 'object-cover' : 'object-contain'}`}
+              style={{
+                background: 'var(--bg-card-hover)', objectPosition: focoCss(t),
+                ...(altoFijo ? {} : { maxHeight: TECHO_IMAGEN }),
+              }} />
           </div>
         ))}
       </div>
 
-      {cuantas > 1 && (
+      {varias && (
         <>
-          {/* Flechas: en el celular sobran —se pasa con el dedo— pero en el
-              computador no hay otra forma de adelantar. */}
-          <button onClick={() => ir(i - 1)} aria-label="Imagen anterior"
-            className="hidden lg:flex absolute left-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full items-center justify-center"
-            style={{ background: 'rgba(0,0,0,0.45)', color: '#fff' }}>‹</button>
-          <button onClick={() => ir(i + 1)} aria-label="Imagen siguiente"
-            className="hidden lg:flex absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full items-center justify-center"
-            style={{ background: 'rgba(0,0,0,0.45)', color: '#fff' }}>›</button>
+          {/*
+           * Que se note que hay más.
+           *
+           * El problema no era pasar las imágenes: era que nadie sabía que se
+           * podían pasar. Una persona que ve una foto quieta asume que es una
+           * foto, no toca, y las otras dos no existen para ella.
+           *
+           * Por eso van tres señales juntas, no una: el contador dice cuántas
+           * hay con palabras («1 de 3»), los puntos dicen en cuál va, y las
+           * flechas dicen que esto se mueve. Antes los puntos iban solos y
+           * sobre una imagen clara ni se veían.
+           */}
+          <div className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full text-[11.5px] font-bold tabular-nums"
+            style={{ background: 'rgba(0,0,0,0.55)', color: '#fff', backdropFilter: 'blur(4px)' }}>
+            {i + 1} de {cuantas}
+          </div>
 
-          {/* Los puntos dicen cuántas hay y en cuál va. Sin ellos la gente no
-              sabe que hay más y nunca espera a que rote. */}
-          <div className="absolute bottom-2.5 inset-x-0 flex justify-center gap-1.5">
-            {imagenes.map((u, n) => (
-              <button key={u} onClick={() => ir(n)} aria-label={`Ver la imagen ${n + 1}`}
-                className="rounded-full transition-all"
-                style={{
-                  width: n === i ? 18 : 7, height: 7,
-                  background: n === i ? (c.sobreOscuro ?? '#fff') : 'rgba(255,255,255,0.55)',
-                  boxShadow: '0 1px 3px rgba(0,0,0,0.5)',
-                }} />
-            ))}
+          {/* Las flechas también en el celular. Deslizar es natural para
+              quien ya lo conoce; para quien no, una flecha es una instrucción. */}
+          <button onClick={() => { detenerUnRato(); ir(i - 1) }} aria-label="Imagen anterior"
+            className="absolute left-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center"
+            style={{ background: 'rgba(0,0,0,0.5)', color: '#fff', backdropFilter: 'blur(4px)' }}>
+            <ChevronLeft size={20} />
+          </button>
+          <button onClick={() => { detenerUnRato(); ir(i + 1) }} aria-label="Imagen siguiente"
+            className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center"
+            style={{ background: 'rgba(0,0,0,0.5)', color: '#fff', backdropFilter: 'blur(4px)' }}>
+            <ChevronRight size={20} />
+          </button>
+
+          {/* Los puntos sobre una pastilla oscura: sueltos, sobre una imagen
+              clara, desaparecían. */}
+          <div className="absolute bottom-2.5 inset-x-0 flex justify-center">
+            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full"
+              style={{ background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(4px)' }}>
+              {imagenes.map((u, n) => (
+                <button key={u} onClick={() => { detenerUnRato(); ir(n) }}
+                  aria-label={`Ver la imagen ${n + 1} de ${cuantas}`}
+                  className="rounded-full transition-all"
+                  style={{
+                    width: n === i ? 20 : 8, height: 8,
+                    background: n === i ? '#fff' : 'rgba(255,255,255,0.5)',
+                  }} />
+              ))}
+            </div>
           </div>
         </>
       )}
@@ -1129,7 +1176,13 @@ function Imagen({ t, color }: { t: Tarjeta; color: string }) {
   if (alto == null) {
     return (
       <div ref={caja} className="w-full relative" style={{ background: color }}>
-        <img src={t.imagen_url} alt="" loading="lazy" className="w-full h-auto block" />
+        {/* Techo: que la imagen mande no puede significar que se coma la
+            pantalla. Quien entra tiene que alcanzar a ver que debajo sigue
+            algo, o no baja. `object-contain` la encoge entera en vez de
+            recortarla cuando choca con el techo. */}
+        <img src={t.imagen_url} alt="" loading="lazy"
+          className="w-full h-auto block object-contain"
+          style={{ maxHeight: TECHO_IMAGEN }} />
         {manija}
       </div>
     )
@@ -1140,7 +1193,7 @@ function Imagen({ t, color }: { t: Tarjeta; color: string }) {
       /* La altura también es un número de computador: en el teléfono baja con
          la misma escala que la letra, o un recuadro de 330px se traga la
          pantalla. */
-      style={{ height: `calc(var(--escala-tablero, 1) * ${alto}px)`, background: color }}>
+      style={{ height: altoCss(t), background: color }}>
       {!recorta && (
         <div className="absolute inset-0" aria-hidden style={{
           backgroundImage: `url(${t.imagen_url})`, backgroundSize: 'cover', backgroundPosition: 'center',

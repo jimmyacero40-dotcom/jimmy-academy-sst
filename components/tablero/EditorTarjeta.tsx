@@ -447,7 +447,7 @@ export function EditorTarjeta({ tarjeta, opciones, onGuardar, onCerrar }: {
                     valor={f.ajuste} onElegir={v => set('ajuste', v)} />
                 </Campo>
                 <Campo etiqueta="Alto">
-                  <Botones opciones={ALTOS.map(a => ({ id: a.id, texto: a.nombre }))}
+                  <Botones opciones={ALTOS.map(a => ({ id: a.id, texto: a.nombre, titulo: a.ayuda }))}
                     valor={f.alto} onElegir={v => set('alto', v)} />
                 </Campo>
                 <Campo etiqueta="Si hay que recortarla, ¿qué parte se salva?"
@@ -528,7 +528,7 @@ export function EditorTarjeta({ tarjeta, opciones, onGuardar, onCerrar }: {
                     valor={f.ajuste} onElegir={v => set('ajuste', v)} />
                 </Campo>
                 <Campo etiqueta="Alto">
-                  <Botones opciones={ALTOS.map(a => ({ id: a.id, texto: a.nombre }))}
+                  <Botones opciones={ALTOS.map(a => ({ id: a.id, texto: a.nombre, titulo: a.ayuda }))}
                     valor={f.alto} onElegir={v => set('alto', v)} />
                 </Campo>
                 <Campo etiqueta="Si hay que recortarla, ¿qué parte se salva?"
