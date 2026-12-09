@@ -15,6 +15,7 @@ import {
   Bell, Shield, Leaf, LogIn, DoorOpen, UserX, MapPin, Wrench, Radar as RadarIcon, Table2
 } from 'lucide-react'
 import { CommandPalette } from '@/components/CommandPalette'
+import { BarraInferior, type EnlaceTrabajador } from '@/components/nav/BarraInferior'
 import { useTheme, THEMES, type ThemeId } from '@/components/ThemeProvider'
 import { useRol } from '@/lib/usar-rol'
 
@@ -43,6 +44,8 @@ const ALL_NAV_HREFS = [
   '/dashboard/my-plan',
   '/dashboard/my-profile',
   '/dashboard/gestion-sst/participacion',
+  // Más específica que la matriz: va primero para que gane al marcar el activo.
+  '/dashboard/gestion-sst/matriz/fincas',
   '/dashboard/gestion-sst/matriz',
   '/dashboard/gestion-sst/radar',
   '/dashboard/gestion-sst/reportal',
@@ -144,6 +147,8 @@ const ADMIN_NAV: NavEntry[] = [
       // La matriz de mejoras, con los mismos campos del Excel: es de donde se
       // alimenta el Radar.
       { href: '/dashboard/gestion-sst/matriz',        icon: Table2,        label: 'Matriz de Mejoras', superadminOnly: true },
+      // Las fincas entre las que se escoge la zona de cada registro.
+      { href: '/dashboard/gestion-sst/matriz/fincas', icon: MapPin,        label: 'Fincas', superadminOnly: true },
       // Una sola entrada: dentro vive la identificación de peligros y los
       // módulos que arme la empresa, igual que los ve el trabajador.
       { href: '/dashboard/gestion-sst/tu-cuentas',    icon: MessageSquare, label: 'Tú Cuentas' },
@@ -407,6 +412,51 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const otherTheme = theme === 'light' ? 'verde' : 'light'
   const otherThemeMeta = THEMES.find(t => t.id === otherTheme)!
 
+  /*
+   * Lo que ve el trabajador, en orden, con su número de pendientes.
+   *
+   * Una sola lista para el menú lateral del computador y para la barra de
+   * abajo del celular: si se agrega un módulo nuevo, aparece en los dos sin
+   * tocar nada más, y no pueden decir cosas distintas.
+   */
+  const enlacesTrabajador: EnlaceTrabajador[] = [
+    ...(esComite ? [{ href: '/dashboard/comites', icon: Users, label: 'Comités' }] : []),
+    ...(esResponsable ? [{ href: '/dashboard/mis-acciones', icon: Wrench, label: 'Mis acciones' }] : []),
+    // El trabajador que además reparte —el almacenista— ve la consola de
+    // entregas aunque su rol sea trabajador: lo que manda es el permiso.
+    ...(puedeRepartir ? [{ href: '/dashboard/gestion-sst/entregas', icon: Package, label: 'Entregas' }] : []),
+    /* El almacén solo entrega: su cuenta es de un puesto y no de una persona,
+       así que no tiene perfil que llenar ni capacitaciones que hacer. El
+       analista de SST sí consulta algunas cosas más. */
+    ...WORKER_NAV.filter(x => {
+      if (userRole === 'almacen' || esResponsable || esComite) return false
+      if (userRole === 'analista_sst') {
+        return ['/dashboard/inicio', '/dashboard/my-profile', '/dashboard/my-plan'].includes(x.href)
+      }
+      return true
+    }).map(x => ({
+      ...x,
+      /*
+       * El número de lo que le falta.
+       *
+       * Solo se cuenta lo que puede atender hoy: una ronda cerrada o un
+       * periodo de participación vencido no son pendientes suyos, y mandarlo
+       * allá con un número encima es mandarlo a nada.
+       */
+      falta: x.href === '/dashboard/my-plan' ? pendientesMios.sstudio
+        : x.href === '/dashboard/tu-cuentas' ? pendientesMios.tu_cuentas
+          : x.href === '/dashboard/mis-entregas' ? pendientesMios.entregas
+            : 0,
+    })),
+    // Mi comité va al final, debajo de Mis Entregas.
+    ...(miComite.hay
+      ? [{ href: '/dashboard/mi-comite', icon: Users, label: 'Mi comité', falta: miComite.porFirmar }]
+      : []),
+  ]
+  // La barra de abajo es del trabajador: portería, consulta y administración
+  // siguen con su menú lateral.
+  const conBarraInferior = !sessionLoading && !isAdmin && !isPortero && !isConsulta
+
   return (
     <div className="flex h-screen overflow-hidden" style={{ background: 'var(--bg)' }}>
       <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
@@ -659,60 +709,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </div>
           ) : (
             /* ── Worker nav ── */
+            /* La lista es la misma que pinta la barra de abajo en el celular. */
             <div className="pt-1 space-y-0.5">
-              {esComite && (
-                <Link href="/dashboard/comites"
-                  className={`nav-item ${isActive('/dashboard/comites') ? 'active' : ''}`}>
-                  <Users size={16} strokeWidth={2} className="flex-shrink-0" />
-                  <span className="truncate">Comités</span>
-                </Link>
-              )}
-              {esResponsable && (
-                <Link href="/dashboard/mis-acciones"
-                  className={`nav-item ${isActive('/dashboard/mis-acciones') ? 'active' : ''}`}>
-                  <Wrench size={16} strokeWidth={2} className="flex-shrink-0" />
-                  <span className="truncate">Mis acciones</span>
-                </Link>
-              )}
-              {/* El trabajador que además reparte —el almacenista— ve la
-                  consola de entregas, aunque su rol sea trabajador: lo que
-                  manda es el permiso. */}
-              {puedeRepartir && (
-                <Link href="/dashboard/gestion-sst/entregas"
-                  className={`nav-item ${isActive('/dashboard/gestion-sst/entregas') ? 'active' : ''}`}>
-                  <Package size={16} strokeWidth={2} className="flex-shrink-0" />
-                  <span className="truncate">Entregas</span>
-                </Link>
-              )}
-              {/* El almacén solo entrega: su cuenta es de un puesto y no de
-                  una persona, así que no tiene perfil que llenar ni
-                  capacitaciones que hacer. El analista de SST sí consulta
-                  algunas cosas más. */}
-              {WORKER_NAV.filter(x => {
-                if (userRole === 'almacen' || esResponsable || esComite) return false
-                if (userRole === 'analista_sst') {
-                  return ['/dashboard/inicio', '/dashboard/my-profile', '/dashboard/my-plan'].includes(x.href)
-                }
-                return true
-              }).map(({ href, icon: Icon, label }) => {
+              {enlacesTrabajador.map(({ href, icon: Icon, label, falta }) => {
                 const active = isActive(href)
-                /*
-                 * El número de lo que le falta, como el de «Mi comité».
-                 *
-                 * Solo se cuenta lo que puede atender hoy: una ronda cerrada o
-                 * un periodo de participación vencido no son pendientes suyos,
-                 * y mandarlo allá con un número encima es mandarlo a nada.
-                 */
-                const falta = href === '/dashboard/my-plan' ? pendientesMios.sstudio
-                  : href === '/dashboard/tu-cuentas' ? pendientesMios.tu_cuentas
-                    : href === '/dashboard/mis-entregas' ? pendientesMios.entregas
-                      : 0
                 return (
                   <Link key={href} href={href}
                     className={`nav-item ${active ? 'active' : ''}`}>
                     <Icon size={16} strokeWidth={2} className="flex-shrink-0" />
                     <span className="truncate">{label}</span>
-                    {falta > 0 ? (
+                    {(falta ?? 0) > 0 ? (
                       <span className="ml-auto text-[10px] font-black px-1.5 py-0.5 rounded-full flex-shrink-0"
                         style={{ background: '#F59E0B', color: '#111827' }}
                         title={href === '/dashboard/my-plan'
@@ -729,21 +735,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   </Link>
                 )
               })}
-
-              {/* Mi comité va al final, debajo de Mis Entregas. */}
-              {miComite.hay && (
-                <Link href="/dashboard/mi-comite"
-                  className={`nav-item ${isActive('/dashboard/mi-comite') ? 'active' : ''}`}>
-                  <Users size={16} strokeWidth={2} className="flex-shrink-0" />
-                  <span className="truncate">Mi comité</span>
-                  {miComite.porFirmar > 0 && (
-                    <span className="ml-auto text-[10px] font-black px-1.5 py-0.5 rounded-full flex-shrink-0"
-                      style={{ background: '#F59E0B', color: '#111827' }}>
-                      {miComite.porFirmar}
-                    </span>
-                  )}
-                </Link>
-              )}
             </div>
           )}
         </nav>
@@ -883,8 +874,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
         <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden">
           {children}
+          {/* Hueco para que la barra de abajo no tape el final de la pantalla. */}
+          {conBarraInferior && <div className="lg:hidden h-20" aria-hidden />}
         </main>
       </div>
+
+      {conBarraInferior && (
+        <BarraInferior enlaces={enlacesTrabajador} rutaActual={pathname} />
+      )}
     </div>
   )
 }
