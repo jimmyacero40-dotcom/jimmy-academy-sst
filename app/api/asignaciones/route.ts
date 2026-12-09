@@ -209,7 +209,7 @@ export async function POST(req: NextRequest) {
   if (planItemId) {
     const { data } = await supabase
       .from('plan_items')
-      .select('id, month, training_id, scheduled_date, modalidad, annual_plans!inner(id, year, company_id)')
+      .select('id, month, training_id, scheduled_date, end_date, dias_vigencia, modalidad, annual_plans!inner(id, year, company_id)')
       .eq('id', planItemId).maybeSingle()
     if (!data || (data.annual_plans as any).company_id !== companyId) {
       return NextResponse.json({ error: 'Capacitación del plan no encontrada' }, { status: 404 })
@@ -252,16 +252,25 @@ export async function POST(req: NextRequest) {
     // Si se cambió la fecha, la capacitación se mueve en el calendario -y de
     // mes si hace falta-, porque el plan y lo asignado no pueden decir cosas
     // distintas sobre el mismo día.
+    /*
+     * El plazo del trabajador es el CIERRE de la ronda, no el día en que se
+     * programó. Aquí se estaba pasando `scheduled_date`, así que una ronda de
+     * 15 días creaba inscripciones que vencían el mismo día de asignarlas: la
+     * persona abría SSTudio y le decía «Vence hoy» aunque el plan dijera 24.
+     */
+    let cierreDelItem: string | null = itemDelPlan.end_date ?? null
     if (fecha && fecha !== itemDelPlan.scheduled_date) {
+      // Si se corre la fecha, el cierre se corre con ella: los días de plazo
+      // se cuentan desde el día de la capacitación.
+      cierreDelItem = calcularCierre(fecha, itemDelPlan.dias_vigencia ?? null)
       const { error } = await supabase.from('plan_items')
-        .update({ scheduled_date: fecha, month: mes }).eq('id', itemDelPlan.id)
+        .update({ scheduled_date: fecha, month: mes, end_date: cierreDelItem }).eq('id', itemDelPlan.id)
       if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-      // Las inscripciones que ya existían vencen el día de la capacitación.
-      await supabase.from('enrollments').update({ due_date: fecha })
+      await supabase.from('enrollments').update({ due_date: cierreDelItem ?? fecha })
         .eq('plan_item_id', itemDelPlan.id).neq('status', 'completed')
     }
     return sincronizar(itemDelPlan.id, trainingId, companyId!, idsValidos, userIds,
-      fecha || itemDelPlan.scheduled_date || finDeMes((itemDelPlan.annual_plans as any).year, mes),
+      cierreDelItem || fecha || itemDelPlan.scheduled_date || finDeMes((itemDelPlan.annual_plans as any).year, mes),
       body.sincronizar === true, curso.title, user?.name ?? null,
       body.notificar === true)
   }

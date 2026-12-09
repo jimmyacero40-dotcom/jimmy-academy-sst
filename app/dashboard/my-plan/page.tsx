@@ -40,8 +40,13 @@ const CARD_ACCENT_COLORS = ['#06B6D4','#0891B2','#6BA644','#10B981','#F59E0B','#
 
 function daysUntil(dateStr: string | null): number | null {
   if (!dateStr) return null
-  const diff = new Date(dateStr).getTime() - Date.now()
-  return Math.ceil(diff / 86400000)
+  // Al mediodía, igual que en fmtDate: leída como medianoche UTC, una fecha
+  // suelta en Colombia cae el día anterior y un plazo de mañana ya decía
+  // «Vence hoy». Se comparan días de calendario, no horas.
+  const plano = /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? `${dateStr}T12:00:00` : dateStr
+  const fin = new Date(plano)
+  const hoy = new Date(); hoy.setHours(12, 0, 0, 0)
+  return Math.round((fin.getTime() - hoy.getTime()) / 86400000)
 }
 
 function fmtDate(d: string | null) {

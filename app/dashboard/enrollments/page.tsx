@@ -19,6 +19,17 @@ interface Enrollment {
   trainings: { id: number; title: string; duration: number | null }
 }
 
+/**
+ * Una fecha suelta («2026-12-09») la lee el navegador como medianoche en UTC,
+ * y en Colombia eso es el día anterior: el plazo hasta el 9 se mostraba como
+ * el 8 y se marcaba vencido un día antes. Al mediodía no corre de día en
+ * ninguna zona.
+ */
+function aMediodia(d: string | null): Date | null {
+  if (!d) return null
+  return new Date(/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d}T12:00:00` : d)
+}
+
 const STATUS_META = {
   pending:     { label: 'Pendiente',  color: '#F59E0B', bg: 'rgba(245,158,11,0.1)'  },
   in_progress: { label: 'En curso',   color: 'var(--primary)', bg: 'rgba(59,130,246,0.1)'  },
@@ -305,7 +316,7 @@ export default function EnrollmentsPage() {
             <tbody>
               {filtered.map((e, i) => {
                 const meta = STATUS_META[e.status]
-                const overdue = e.due_date && e.status !== 'completed' && new Date(e.due_date) < new Date()
+                const overdue = e.due_date && e.status !== 'completed' && aMediodia(e.due_date)! < new Date()
                 return (
                   <motion.tr key={e.id}
                     initial={{ opacity: 0 }} animate={{ opacity: 1 }}
@@ -335,7 +346,7 @@ export default function EnrollmentsPage() {
                     <td>
                       <span className="text-xs" style={{ color: overdue ? '#FCA5A5' : 'var(--text-dim)' }}>
                         {e.due_date
-                          ? new Date(e.due_date).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })
+                          ? aMediodia(e.due_date)!.toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })
                           : '—'}
                       </span>
                     </td>
