@@ -74,7 +74,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const { data: abiertos } = await supabase.from('matriz_registros')
     .select('id, numero, descripcion, responsable, estado, fecha, fecha_compromiso, zona, observaciones')
     .eq('company_id', companyId)
-    .not('estado', 'in', '("CERRADA","NO VIABLE")')
+    .not('estado', 'in', '("CERRADA","NO VIABLE")').limit(5000)
   const parecido = (abiertos ?? []).find((r: any) =>
     normalizar(r.descripcion) === normalizar(descripcion)
     && (!contratista || normalizar(r.responsable).includes(normalizar(contratista))))

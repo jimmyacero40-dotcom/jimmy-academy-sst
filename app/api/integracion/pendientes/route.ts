@@ -5,6 +5,9 @@ import { autorizadoIntegracion } from '@/lib/integracion'
 export const dynamic = 'force-dynamic'
 
 const ABIERTOS = ['ABIERTA', 'EN PROCESO']
+const CERRADOS = ['CERRADA', 'NO VIABLE']
+// Lo cerrado hace poco es lo que todavía hay que verificar en campo.
+const DIAS_VERIFICACION = 180
 const normalizar = (v: unknown) => String(v ?? '')
   .normalize('NFD').replace(/[̀-ͯ]/g, '')
   .toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
@@ -39,6 +42,8 @@ export async function GET(req: Request) {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let registros: any[] = []
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let cerrados: any[] = []
   let empresa: string | null = null
 
   if (idsConocidos.length) {
@@ -48,19 +53,32 @@ export async function GET(req: Request) {
     if (companyId) {
       const { data: c } = await supabase.from('companies').select('name').eq('id', companyId).maybeSingle()
       empresa = c?.name ?? null
+      // El `limit` explícito no sobra: sin él la consulta devolvía una fila
+      // menos de las que hay (se perdía justo la última del orden).
       const { data: regs } = await supabase.from('matriz_registros')
-        .select('id, numero, fecha, zona, descripcion, propuesta, estado, origen, responsable, fecha_compromiso, integracion_external_id')
-        .eq('company_id', companyId).in('estado', ABIERTOS).order('numero')
+        .select('id, numero, fecha, zona, descripcion, propuesta, estado, origen, responsable, fecha_compromiso, fecha_ejecucion, integracion_external_id')
+        .eq('company_id', companyId).in('estado', [...ABIERTOS, ...CERRADOS]).order('numero').limit(5000)
       // Lo suyo: lo que entró por la integración de este contratista, o lo que
       // esté a su nombre como responsable (p. ej. lo que SST le abrió a mano).
       const suNombre = normalizar(nombre)
-      registros = (regs ?? []).filter((r: any) =>
+      const suyos = (regs ?? []).filter((r: any) =>
         idsConocidos.includes(r.id)
         || (!!suNombre && normalizar(r.responsable).includes(suNombre)))
+
+      registros = suyos.filter((r: any) => ABIERTOS.includes(r.estado))
+
+      // Cerrados hace poco: el inspector tiene que verificar en campo que de
+      // verdad quedó resuelto antes de darlo por bueno.
+      const corte = Date.now() - DIAS_VERIFICACION * 24 * 3600 * 1000
+      cerrados = suyos.filter((r: any) => {
+        if (!CERRADOS.includes(r.estado)) return false
+        const f = r.fecha_ejecucion ?? r.fecha
+        return !f || new Date(String(f)).getTime() >= corte
+      })
     }
   }
 
-  const pendientes = registros.map((r: any) => ({
+  const mapear = (r: any) => ({
     matriz_registro_id: r.id,
     numero: r.numero,
     fecha: r.fecha ?? null,
@@ -71,8 +89,13 @@ export async function GET(req: Request) {
     origen: r.origen ?? null,
     responsable: r.responsable ?? null,
     fecha_compromiso: r.fecha_compromiso ?? null,
+    fecha_cierre: r.fecha_ejecucion ?? null,
     external_id: r.integracion_external_id ?? null,
-  }))
+  })
 
-  return NextResponse.json({ empresa, contratista: nombre, nit, pendientes })
+  return NextResponse.json({
+    empresa, contratista: nombre, nit,
+    pendientes: registros.map(mapear),
+    cerradas: cerrados.map(mapear),
+  })
 }

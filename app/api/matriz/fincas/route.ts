@@ -24,8 +24,9 @@ export async function GET() {
     .select('id, nombre, activa').eq('company_id', companyId).order('nombre')
 
   // Lugares y usos, contados sobre la matriz real.
+  // Con `limit` explícito: sin él la consulta deja fuera la última fila.
   const { data: registros } = await supabase.from('matriz_registros')
-    .select('zona').eq('company_id', companyId)
+    .select('zona').eq('company_id', companyId).limit(5000)
 
   const usos = new Map<string, number>()
   const lugares = new Map<string, Set<string>>()
