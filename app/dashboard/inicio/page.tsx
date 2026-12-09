@@ -8,7 +8,7 @@ import {
   Award, Users, ArrowRight, Megaphone, ShieldCheck, Loader2, PenLine,
   Image as ImageIcon, GripVertical, Eye, EyeOff, Trash2, Plus, Check,
   ChevronLeft, ChevronRight, List, Rows3, Type, Bold, AlignLeft, AlignCenter, AlignRight, Smile,
-  Smartphone, Monitor, FileText, MessageSquare, Briefcase,
+  Smartphone, Monitor, FileText, MessageSquare, Briefcase, X, Info,
 } from 'lucide-react'
 import {
   COLOR, TIPO, anchoDe, ajusteDe, altoDe, pictogramasDe,
@@ -18,7 +18,7 @@ import {
   columnaInicial, fuenteDe,
   posicionIconosDe, tamanoIconosDe,
   ALTO_MINIMO, ALTO_MAXIMO, ALTOS,
-  vaEnEstaPantalla, dispositivoDe, focoCss, altoCss, TECHO_IMAGEN, imagenesDe, ROTACION, accesosDe, accesoFijo, DESTINO,
+  vaEnEstaPantalla, dispositivoDe, focoCss, altoCss, TECHO_IMAGEN, sinTecho, imagenesDe, ROTACION, accesosDe, accesoFijo, DESTINO,
   type Tarjeta, type TipoTarjeta,
 } from '@/lib/tablero'
 import { Pictograma } from '@/components/tablero/Pictograma'
@@ -94,6 +94,7 @@ export default function InicioPage() {
    * filtro que corre en el teléfono, metido en un ancho de teléfono. Lo que
    * se ve aquí es lo que hay.
    */
+  const [enGrande, setEnGrande] = useState<string | null>(null)
   const [anchoCelular, setAnchoCelular] = useState(false)
   const [verComo, setVerComo] = useState<'auto' | 'celular' | 'computador'>('auto')
 
@@ -249,6 +250,7 @@ export default function InicioPage() {
   }
 
   return (
+    <Lupa.Provider value={setEnGrande}>
     <Diseno.Provider value={{ activo: diseñando, guardarAlto, guardarIconos, bloquear: setBloqueado, guias: setGuiando, guiasAlto: setRayasAlto }}>
     <div className="space-y-5 pb-10">
       {/* Sin encabezado: la fecha y el subtítulo ocupaban dos renglones que no
@@ -459,7 +461,9 @@ export default function InicioPage() {
         }
       `}</style>
     </div>
+    {enGrande && <VisorDeImagen url={enGrande} onCerrar={() => setEnGrande(null)} />}
     </Diseno.Provider>
+    </Lupa.Provider>
   )
 }
 
@@ -828,6 +832,60 @@ function Controles({ t, primera, ultima, onMover, onAncho, onColumna, onEditar, 
  * Se pasa con el dedo, con las flechas o solo. Si la persona lo toca, deja de
  * pasar solo: estaba leyendo ese, y arrebatárselo es peor que no rotar.
  */
+/*
+ * Ver una imagen en grande.
+ *
+ * Una cartelera de veinte normas no se lee en el tablero, ni en el celular ni
+ * en el computador: la letra de cada recuadro es menuda y la pantalla es la
+ * que es. Encogerla para que quepa la vuelve adorno.
+ *
+ * La salida no es pelear con el tamaño en el tablero: ahí va la vista de
+ * conjunto, y un toque la abre a pantalla completa, donde sí se puede acercar
+ * con los dedos y leerla. Es lo que hace cualquiera con una foto, así que no
+ * hay nada nuevo que aprender.
+ *
+ * `touch-action: pinch-zoom` es lo que deja hacer la pinza en el celular.
+ */
+const Lupa = createContext<(url: string) => void>(() => {})
+
+function VisorDeImagen({ url, onCerrar }: { url: string; onCerrar: () => void }) {
+  // Escape cierra, igual que cualquier visor.
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => { if (e.key === 'Escape') onCerrar() }
+    document.addEventListener('keydown', tecla)
+    // Mientras está abierto, el tablero de atrás no se desplaza.
+    const antes = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', tecla)
+      document.body.style.overflow = antes
+    }
+  }, [onCerrar])
+
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center"
+      style={{ background: 'rgba(0,0,0,0.92)' }} onClick={onCerrar}>
+
+      <button onClick={onCerrar} aria-label="Cerrar"
+        className="absolute top-4 right-4 w-11 h-11 rounded-full flex items-center justify-center z-10"
+        style={{ background: 'rgba(255,255,255,0.15)', color: '#fff' }}>
+        <X size={22} />
+      </button>
+
+      <p className="absolute bottom-5 inset-x-0 text-center text-[12.5px] px-6"
+        style={{ color: 'rgba(255,255,255,0.65)' }}>
+        Junte o separe los dedos para acercar · Toque por fuera para cerrar
+      </p>
+
+      <div className="w-full h-full overflow-auto flex items-center justify-center p-3"
+        style={{ touchAction: 'pinch-zoom' }}
+        onClick={e => e.stopPropagation()}>
+        <img src={url} alt="" className="max-w-none" style={{ minWidth: '100%', maxWidth: '100%' }} />
+      </div>
+    </div>
+  )
+}
+
 function Carrusel({ t }: { t: Tarjeta }) {
   const imagenes = imagenesDe(t)
   const segundos = ROTACION(t)
@@ -1109,6 +1167,9 @@ function Pintar({ t }: { t: Tarjeta }) {
  */
 function Imagen({ t, color }: { t: Tarjeta; color: string }) {
   const { activo, guardarAlto, bloquear } = useContext(Diseno)
+  // Al diseñar NO se abre el visor: ahí el clic es para editar y arrastrar.
+  const abrir = useContext(Lupa)
+  const abrirGrande = (u: string) => { if (!activo) abrir(u) }
   const caja = useRef<HTMLDivElement>(null)
   // Mientras se arrastra, la altura vive aquí: así la imagen sigue al mouse sin
   // escribir en la base en cada píxel.
@@ -1181,8 +1242,11 @@ function Imagen({ t, color }: { t: Tarjeta; color: string }) {
             algo, o no baja. `object-contain` la encoge entera en vez de
             recortarla cuando choca con el techo. */}
         <img src={t.imagen_url} alt="" loading="lazy"
-          className="w-full h-auto block object-contain"
-          style={{ maxHeight: TECHO_IMAGEN }} />
+          onClick={() => abrirGrande(t.imagen_url!)}
+          className="w-full h-auto block object-contain cursor-zoom-in"
+          /* Sin techo cuando es una cartelera: encogerla para que quepa en la
+             pantalla es dejarla ilegible, y entonces no sirve tenerla. */
+          style={sinTecho(t) ? undefined : { maxHeight: TECHO_IMAGEN }} />
         {manija}
       </div>
     )
@@ -1204,7 +1268,8 @@ function Imagen({ t, color }: { t: Tarjeta; color: string }) {
         /* `objectPosition` solo pesa cuando se recorta: dice qué parte de la
            imagen vale la pena salvar cuando no cabe toda. */
         style={{ objectPosition: focoCss(t) }}
-        className={`relative w-full h-full ${recorta ? 'object-cover' : 'object-contain'}`} />
+        onClick={() => abrirGrande(t.imagen_url!)}
+        className={`relative w-full h-full cursor-zoom-in ${recorta ? 'object-cover' : 'object-contain'}`} />
       {manija}
     </div>
   )

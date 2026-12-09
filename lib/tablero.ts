@@ -204,7 +204,7 @@ export const TIPO = (id: string) =>
 // ── Cómo se muestra la imagen ──────────────────────────────────────────────
 
 export type Ajuste = 'completa' | 'recortada'
-export type Alto = 'auto' | 'baja' | 'media' | 'alta'
+export type Alto = 'auto' | 'baja' | 'media' | 'alta' | 'completa'
 
 /*
  * El alto de una imagen, medido contra la PANTALLA y no en píxeles.
@@ -231,6 +231,15 @@ export const ALTOS: { id: Alto; nombre: string; px: number | null; css: string; 
     css: 'clamp(170px, 34vh, 380px)', ayuda: 'Lo normal para una cartelera.' },
   { id: 'alta',  nombre: 'Alta',   px: 330,
     css: 'clamp(240px, 48vh, 520px)', ayuda: 'Para que la imagen sea lo primero.' },
+  /*
+   * Sin techo, a propósito.
+   *
+   * Una cartelera de veinte normas con su letra menuda no es una foto: si se
+   * encoge para caber en la pantalla deja de leerse, y entonces no sirve de
+   * nada tenerla. Esta opción existe para ese caso y solo para ese caso.
+   */
+  { id: 'completa', nombre: 'Toda, sin encoger', px: null,
+    css: '', ayuda: 'Para carteleras e infografías con letra pequeña: se ve entera aunque haya que bajar.' },
 ]
 
 /*
@@ -257,6 +266,9 @@ export function altoCss(t: Pick<Tarjeta, 'datos'>): string {
   }
   return encontrado.css
 }
+
+/** ¿Esta imagen puede pasarse del techo de pantalla? */
+export const sinTecho = (t: Pick<Tarjeta, 'datos'>): boolean => t.datos?.alto === 'completa'
 
 /*
  * Hacia dónde se recorta una imagen que no cabe.

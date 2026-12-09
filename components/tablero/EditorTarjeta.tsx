@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { X, Upload, AlertCircle, Loader2, ArrowUp, ArrowDown, Eye, EyeOff } from 'lucide-react'
+import { X, Upload, AlertCircle, Loader2, ArrowUp, ArrowDown, Eye, EyeOff, Info } from 'lucide-react'
 import {
   TIPOS, TIPO, COLORES, ALTOS, AJUSTES, PICTOGRAMAS, PIEZAS, TAMANOS, AIRES,
   DISPOSICIONES, PROPORCIONES, PALETA_TEXTO, PIEZAS_TEXTO, TAMANOS_ICONO, DONDE_TEXTO, FUENTES,
@@ -1143,14 +1143,49 @@ function ConEmojis({ valor, onCambiar, filas }: {
   )
 }
 
+/**
+ * Un control del editor, con su nombre y su explicación.
+ *
+ * La explicación vivía escrita al lado del nombre, en todos los controles a
+ * la vez. Cada una por separado ayuda; las cuarenta juntas son un muro de
+ * letra menuda, y el editor parecía tener el triple de cosas de las que
+ * tiene. Era la queja: «hay una cantidad de cosas».
+ *
+ * Ahora el nombre va solo y la explicación sale al poner el cursor encima de
+ * la ⓘ —o al tocarla, en el celular—, como en cualquier barra de
+ * herramientas. La ayuda sigue estando completa; lo que cambia es que ya no
+ * está toda gritando al mismo tiempo.
+ */
 export function Campo({ etiqueta, nota, children }: {
   etiqueta: string; nota?: string; children: React.ReactNode
 }) {
+  const [viendo, setViendo] = useState(false)
   return (
     <div className="flex-1">
-      <label className="block text-[12px] font-bold mb-1.5" style={{ color: 'var(--text-dim)' }}>
+      <label className="flex items-center gap-1.5 text-[12px] font-bold mb-1.5"
+        style={{ color: 'var(--text-dim)' }}>
         {etiqueta}
-        {nota && <span className="font-normal ml-1.5" style={{ color: 'var(--text-faint)' }}>{nota}</span>}
+        {nota && (
+          <span className="relative inline-flex"
+            onMouseEnter={() => setViendo(true)} onMouseLeave={() => setViendo(false)}>
+            <button type="button" aria-label={nota}
+              onClick={e => { e.preventDefault(); setViendo(v => !v) }}
+              className="inline-flex items-center justify-center w-4 h-4 rounded-full"
+              style={{ color: 'var(--text-faint)' }}>
+              <Info size={13} />
+            </button>
+            {viendo && (
+              <span role="tooltip"
+                className="absolute left-0 top-5 z-30 w-60 px-3 py-2 rounded-lg text-[11.5px] font-normal leading-snug"
+                style={{
+                  background: '#0B1736', color: 'rgba(255,255,255,0.92)',
+                  boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+                }}>
+                {nota}
+              </span>
+            )}
+          </span>
+        )}
       </label>
       {children}
     </div>
