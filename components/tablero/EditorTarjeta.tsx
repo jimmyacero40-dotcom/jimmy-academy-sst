@@ -603,23 +603,21 @@ export function EditorTarjeta({ tarjeta, opciones, onGuardar, onCerrar }: {
 
         </div>)}
 
-        {seccion === 'diseno' && (<div className="space-y-4">
-        {meta.anchoLibre && (
-          <div className="flex gap-3 flex-wrap">
-            <Campo etiqueta="Qué tan ancha" nota="En celular todas ocupan el ancho completo.">
-              <Botones valor={f.ancho} onElegir={v => set('ancho', v)} opciones={[
-                { id: 1, texto: 'Angosta' }, { id: 2, texto: 'Mediana' }, { id: 3, texto: 'Todo el ancho' },
-              ]} />
-            </Campo>
-            <Campo etiqueta="En qué columna empieza" nota="«Suelta» la acomoda detrás de la anterior.">
-              <Botones valor={f.col} onElegir={v => set('col', v)} opciones={[
-                { id: null, texto: 'Suelta' },
-                { id: 1, texto: 'Izquierda' }, { id: 2, texto: 'Centro' }, { id: 3, texto: 'Derecha' },
-              ]} />
-            </Campo>
-          </div>
-        )}
+        {seccion === 'diseno' && (<div className="space-y-3">
 
+        {/*
+          * La franja de herramientas.
+          *
+          * Antes esto era una lista de quince controles, uno debajo del otro,
+          * todos iguales de importantes a la vista. Ahora cada uno vive en el
+          * grupo al que pertenece y la explicación sale al pasar el cursor,
+          * como en cualquier barra de herramientas.
+          *
+          * Los grupos que solo le sirven a un tipo de tarjeta —la línea del
+          * separador, los textos del contador— siguen apareciendo solo ahí.
+          */}
+
+        <Grupo nombre="Texto" ancho="completo">
         <Campo etiqueta="Tipografía" nota="Toque una y vea cómo queda al cerrar.">
           <div className="grid gap-1.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(118px, 1fr))' }}>
             {FUENTES.map(fu => {
@@ -643,8 +641,6 @@ export function EditorTarjeta({ tarjeta, opciones, onGuardar, onCerrar }: {
           </div>
         </Campo>
 
-        <div className="pt-1" style={{ borderTop: '1px solid var(--border)' }} />
-        <p className="text-[12px] font-bold -mb-1" style={{ color: 'var(--text-dim)' }}>Composición</p>
 
         <div className="flex gap-3 flex-wrap">
           <Campo etiqueta="Alineación">
@@ -656,11 +652,14 @@ export function EditorTarjeta({ tarjeta, opciones, onGuardar, onCerrar }: {
             <Botones valor={f.tamano} onElegir={v => set('tamano', v)}
               opciones={TAMANOS.map(t => ({ id: t.id, texto: t.nombre }))} />
           </Campo>
+          <Campo etiqueta="Color de todo el texto"
+            nota="El de abajo; cada texto puede llevar el suyo encima de este.">
+            <div className="rounded-xl p-2.5" style={{ background: 'var(--bg-surface)' }}>
+              <Paleta nombre="Toda la tarjeta" valor={f.colorTexto} onElegir={v => set('colorTexto', v)} />
+            </div>
+          </Campo>
         </div>
 
-        {/* Un solo sitio por texto: se escoge cuál se está editando y debajo
-            salen todas sus propiedades. Antes el tamaño estaba en un bloque y
-            el color en otro, y había que acordarse de cuál renglón era cuál. */}
         <Campo etiqueta="Formato del texto" nota="Escoja qué texto quiere cambiar.">
           <div className="rounded-xl overflow-hidden" style={{ border: '1px solid var(--border)' }}>
             <div className="flex flex-wrap gap-1 p-2" style={{ background: 'var(--bg-card-hover)' }}>
@@ -719,29 +718,24 @@ export function EditorTarjeta({ tarjeta, opciones, onGuardar, onCerrar }: {
             </div>
           </div>
         </Campo>
+        </Grupo>
 
-        {tarjeta.tipo === 'separador' && (
+        <Grupo nombre="La tarjeta" ancho="completo">
+        {meta.anchoLibre && (
           <div className="flex gap-3 flex-wrap">
-            <Campo etiqueta="Grosor de la línea">
-              <div className="flex items-center gap-2">
-                <input type="range" min={1} max={12} step={1} value={f.grosorLinea}
-                  onChange={e => set('grosorLinea', Number(e.target.value))} className="w-28" />
-                <span className="text-[11.5px] font-bold tabular-nums w-10"
-                  style={{ color: 'var(--text-label)' }}>{f.grosorLinea} px</span>
-              </div>
+            <Campo etiqueta="Qué tan ancha" nota="En celular todas ocupan el ancho completo.">
+              <Botones valor={f.ancho} onElegir={v => set('ancho', v)} opciones={[
+                { id: 1, texto: 'Angosta' }, { id: 2, texto: 'Mediana' }, { id: 3, texto: 'Todo el ancho' },
+              ]} />
             </Campo>
-            <Campo etiqueta="Estilo de la línea">
-              <Botones valor={f.estiloLinea} onElegir={v => set('estiloLinea', v)}
-                opciones={[
-                  { id: 'solida', texto: 'Sólida' },
-                  { id: 'punteada', texto: 'Rayas' },
-                  { id: 'puntos', texto: 'Puntos' },
-                  { id: 'doble', texto: 'Doble' },
-                ]} />
+            <Campo etiqueta="En qué columna empieza" nota="«Suelta» la acomoda detrás de la anterior.">
+              <Botones valor={f.col} onElegir={v => set('col', v)} opciones={[
+                { id: null, texto: 'Suelta' },
+                { id: 1, texto: 'Izquierda' }, { id: 2, texto: 'Centro' }, { id: 3, texto: 'Derecha' },
+              ]} />
             </Campo>
           </div>
         )}
-
         <Campo etiqueta="Aire por dentro" nota="Cuánto espacio deja alrededor del texto.">
           <Botones valor={f.aire} onElegir={v => set('aire', v)}
             opciones={AIRES.map(a => ({ id: a.id, texto: a.nombre }))} />
@@ -760,21 +754,24 @@ export function EditorTarjeta({ tarjeta, opciones, onGuardar, onCerrar }: {
             </span>
           </span>
         </label>
+        <Campo etiqueta="Color">
+          <div className="flex gap-2 flex-wrap">
+            {(Object.keys(COLORES) as ColorTarjeta[]).map(id => (
+              <button key={id} onClick={() => set('color', id)} title={COLORES[id].nombre}
+                className="px-3 py-1.5 rounded-lg text-[12px] font-bold"
+                style={{
+                  background: COLORES[id].suave, color: COLORES[id].fuerte,
+                  border: `2px solid ${f.color === id ? COLORES[id].fuerte : 'transparent'}`,
+                }}>
+                {COLORES[id].nombre.split(' · ')[0]}
+              </button>
+            ))}
+          </div>
+        </Campo>
 
-        {tarjeta.tipo === 'contador' && (
-          <Campo etiqueta="Dónde va el texto" nota="Respecto del número.">
-            <Botones valor={f.dondeTexto} onElegir={v => set('dondeTexto', v)}
-              opciones={DONDE_TEXTO.map(d => ({ id: d.id, texto: d.nombre }))} />
-          </Campo>
-        )}
+        </Grupo>
 
-        {tarjeta.tipo === 'contador' && (
-          <Campo etiqueta="La meta y la nota" nota="La barra de la meta y el renglón de abajo.">
-            <Botones valor={f.pieArriba} onElegir={v => set('pieArriba', v)}
-              opciones={[{ id: false, texto: 'Debajo del número' }, { id: true, texto: 'Encima del número' }]} />
-          </Campo>
-        )}
-
+        <Grupo nombre="Qué se muestra" ancho="completo">
         <Campo etiqueta="Qué se ve" nota="Lo que apague desaparece de la tarjeta, y su espacio también.">
           <div className="flex gap-1.5 flex-wrap">
             {/* Solo las piezas que esta tarjeta tiene. Antes salían las siete
@@ -810,14 +807,6 @@ export function EditorTarjeta({ tarjeta, opciones, onGuardar, onCerrar }: {
             })}
           </div>
         </Campo>
-
-        <Campo etiqueta="Color de todo el texto"
-          nota="El de abajo; cada texto puede llevar el suyo encima de este.">
-          <div className="rounded-xl p-2.5" style={{ background: 'var(--bg-card-hover)' }}>
-            <Paleta nombre="Toda la tarjeta" valor={f.colorTexto} onElegir={v => set('colorTexto', v)} />
-          </div>
-        </Campo>
-
         {tarjeta.tipo === 'anuncio' && (
           <>
             {f.imagen_url && (
@@ -839,26 +828,53 @@ export function EditorTarjeta({ tarjeta, opciones, onGuardar, onCerrar }: {
             </Campo>
           </>
         )}
+        </Grupo>
 
-        <Campo etiqueta="Color">
-          <div className="flex gap-2 flex-wrap">
-            {(Object.keys(COLORES) as ColorTarjeta[]).map(id => (
-              <button key={id} onClick={() => set('color', id)} title={COLORES[id].nombre}
-                className="px-3 py-1.5 rounded-lg text-[12px] font-bold"
-                style={{
-                  background: COLORES[id].suave, color: COLORES[id].fuerte,
-                  border: `2px solid ${f.color === id ? COLORES[id].fuerte : 'transparent'}`,
-                }}>
-                {COLORES[id].nombre.split(' · ')[0]}
-              </button>
-            ))}
+        {tarjeta.tipo === 'separador' && (
+          <Grupo nombre="La línea" ancho="completo">
+        {tarjeta.tipo === 'separador' && (
+          <div className="flex gap-3 flex-wrap">
+            <Campo etiqueta="Grosor de la línea">
+              <div className="flex items-center gap-2">
+                <input type="range" min={1} max={12} step={1} value={f.grosorLinea}
+                  onChange={e => set('grosorLinea', Number(e.target.value))} className="w-28" />
+                <span className="text-[11.5px] font-bold tabular-nums w-10"
+                  style={{ color: 'var(--text-label)' }}>{f.grosorLinea} px</span>
+              </div>
+            </Campo>
+            <Campo etiqueta="Estilo de la línea">
+              <Botones valor={f.estiloLinea} onElegir={v => set('estiloLinea', v)}
+                opciones={[
+                  { id: 'solida', texto: 'Sólida' },
+                  { id: 'punteada', texto: 'Rayas' },
+                  { id: 'puntos', texto: 'Puntos' },
+                  { id: 'doble', texto: 'Doble' },
+                ]} />
+            </Campo>
           </div>
-        </Campo>
+        )}
+          </Grupo>
+        )}
 
-        <div className="pt-1" style={{ borderTop: '1px solid var(--border)' }} />
+        {tarjeta.tipo === 'contador' && (
+          <Grupo nombre="El contador" ancho="completo">
+        {tarjeta.tipo === 'contador' && (
+          <Campo etiqueta="Dónde va el texto" nota="Respecto del número.">
+            <Botones valor={f.dondeTexto} onElegir={v => set('dondeTexto', v)}
+              opciones={DONDE_TEXTO.map(d => ({ id: d.id, texto: d.nombre }))} />
+          </Campo>
+        )}
+
+        {tarjeta.tipo === 'contador' && (
+          <Campo etiqueta="La meta y la nota" nota="La barra de la meta y el renglón de abajo.">
+            <Botones valor={f.pieArriba} onElegir={v => set('pieArriba', v)}
+              opciones={[{ id: false, texto: 'Debajo del número' }, { id: true, texto: 'Encima del número' }]} />
+          </Campo>
+        )}
+          </Grupo>
+        )}
 
         </div>)}
-
         {seccion === 'publico' && (<div className="space-y-4">
 
         {/* Primero en qué pantalla, porque es la decisión que más cambia el
@@ -1156,6 +1172,34 @@ function ConEmojis({ valor, onCambiar, filas }: {
  * herramientas. La ayuda sigue estando completa; lo que cambia es que ya no
  * está toda gritando al mismo tiempo.
  */
+/**
+ * Un grupo de la franja de herramientas.
+ *
+ * La pestaña de Diseño era una lista de quince controles, uno debajo del
+ * otro, todos del mismo tamaño y sin nada que dijera cuál tiene que ver con
+ * cuál. Para cambiar el color del texto había que bajar media pantalla y
+ * acordarse de en qué renglón estaba.
+ *
+ * Así es como lo resuelven Word y Excel: los controles se reparten en cajas
+ * con nombre —Fuente, Párrafo, Estilos— y uno aprende dónde vive cada cosa
+ * en vez de leerlas todas cada vez. El nombre va abajo, como allá, porque
+ * arriba competiría con los nombres de los propios controles.
+ */
+function Grupo({ nombre, children, ancho }: {
+  nombre: string; children: React.ReactNode; ancho?: 'completo'
+}) {
+  return (
+    <div className={`rounded-xl p-3 pb-1.5 ${ancho === 'completo' ? 'w-full' : ''}`}
+      style={{ background: 'var(--bg-card-hover)', border: '1px solid var(--border)' }}>
+      <div className="space-y-3">{children}</div>
+      <p className="mt-2 pt-1.5 text-[10.5px] font-bold uppercase tracking-wider text-center"
+        style={{ color: 'var(--text-faint)', borderTop: '1px solid var(--border)' }}>
+        {nombre}
+      </p>
+    </div>
+  )
+}
+
 export function Campo({ etiqueta, nota, children }: {
   etiqueta: string; nota?: string; children: React.ReactNode
 }) {
