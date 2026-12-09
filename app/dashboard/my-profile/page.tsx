@@ -1471,7 +1471,9 @@ export default function MyProfilePage() {
       {/* Antes mandaba a otra pestaña a firmar. Ahora se firma en la misma
           pantalla del cierre, así que el botón hace lo único que falta:
           guardar. */}
-      <div className="fixed bottom-5 right-5 z-40">
+      {/* `sobre-barra`: en el celular la barra de navegación del trabajador
+          vive abajo y este botón quedaba detrás de ella, sin poder tocarse. */}
+      <div className="fixed sobre-barra right-5 z-40">
         {(
           <button onClick={() => save(false)} disabled={saving}
             className="terra-btn shadow-xl gap-2 font-bold"

@@ -450,3 +450,18 @@ select option { background: var(--bg-surface); color: var(--text); }
 .delay-3 { animation-delay: .3s; }
 .delay-4 { animation-delay: .4s; }
 .delay-5 { animation-delay: .5s; }
+
+/* ── Lo que flota encima de la barra de abajo del celular ──
+   Un botón flotante en `bottom-5` quedaba detrás de la barra de navegación
+   del trabajador y no se podía tocar. Esta clase lo sube por encima de ella.
+
+   Solo aplica donde la barra EXISTE: el contenedor del tablero marca
+   `data-barra-inferior` únicamente para el trabajador. Para el administrador
+   —que comparte pantallas como Mi Perfil— todo queda exactamente igual. */
+.sobre-barra { bottom: 1.25rem; }
+[data-barra-inferior="si"] .sobre-barra {
+  bottom: calc(1.25rem + 56px + env(safe-area-inset-bottom, 0px));
+}
+@media (min-width: 1024px) {
+  [data-barra-inferior="si"] .sobre-barra { bottom: 1.25rem; }
+}

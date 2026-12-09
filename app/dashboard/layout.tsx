@@ -458,7 +458,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const conBarraInferior = !sessionLoading && !isAdmin && !isPortero && !isConsulta
 
   return (
-    <div className="flex h-screen overflow-hidden" style={{ background: 'var(--bg)' }}>
+    <div className="flex h-screen overflow-hidden" style={{ background: 'var(--bg)' }}
+      data-barra-inferior={conBarraInferior ? 'si' : 'no'}>
       <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
 
       {mobileOpen && (
