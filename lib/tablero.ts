@@ -15,6 +15,7 @@ export type TipoTarjeta =
   | 'alerta' | 'contador' | 'pausa' | 'epp'
   | 'reconocimiento' | 'copasst' | 'nota'
   | 'capacitaciones' | 'formacion'
+  | 'carrusel' | 'accesos'
 
 export interface Tarjeta {
   id: string
@@ -179,6 +180,16 @@ export const TIPOS: TipoMeta[] = [
     id: 'copasst', nombre: 'Franja con botón', ancho: 3, automatica: false, anchoLibre: true,
     ayuda: 'Una franja ancha con un llamado y un botón: reunión del COPASST, RePortal, lo que sea.',
     campos: ['cta', 'imagen'],
+  },
+  {
+    id: 'carrusel', nombre: 'Carrusel de imágenes', ancho: 3, automatica: false, anchoLibre: true,
+    ayuda: 'Varias imágenes que van rotando solas. En el celular se pasan con el dedo.',
+    campos: ['imagenes', 'cta'],
+  },
+  {
+    id: 'accesos', nombre: 'Accesos rápidos', ancho: 3, automatica: false, anchoLibre: true,
+    ayuda: 'Botones grandes a lo que usted quiera destacar: reportar, su formación, lo que entregaron. Puede dejar uno flotando en el celular para que lo siga al bajar.',
+    campos: ['accesos'],
   },
   {
     id: 'nota', nombre: 'Nota libre', ancho: 1, automatica: false, anchoLibre: true,
@@ -822,4 +833,97 @@ export function diasDesde(fecha?: string | null, ahora = new Date()): number | n
   const hoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate())
   const dias = Math.round((hoy.getTime() - inicio.getTime()) / 86400000)
   return dias >= 0 ? dias : null
+}
+
+// ── A qué pantalla va cada tarjeta ─────────────────────────────────────────
+/*
+ * Lo que sirve en un computador no sirve igual en un celular.
+ *
+ * Un banner ancho con el logo se ve bien en pantalla grande y en el teléfono
+ * queda una franja ilegible; una tira de accesos con el pulgar es natural en
+ * el celular y sobra en el escritorio, donde está el menú lateral. Antes el
+ * tablero era uno solo y había que escoger a cuál de los dos perjudicar.
+ *
+ * Ahora cada tarjeta dice dónde vive. Por omisión, en las dos: lo que ya
+ * estaba publicado no cambia de comportamiento.
+ */
+export type Dispositivo = 'ambos' | 'celular' | 'computador'
+
+export const DISPOSITIVOS: { id: Dispositivo; nombre: string; ayuda: string }[] = [
+  { id: 'ambos',      nombre: 'En las dos',  ayuda: 'Se ve en el celular y en el computador.' },
+  { id: 'celular',    nombre: 'Solo celular', ayuda: 'Solo la ve quien entra desde el teléfono.' },
+  { id: 'computador', nombre: 'Solo computador', ayuda: 'Solo la ve quien entra desde un computador.' },
+]
+
+export const dispositivoDe = (t: { datos?: Record<string, any> | null }): Dispositivo => {
+  const v = t.datos?.dispositivo
+  return v === 'celular' || v === 'computador' ? v : 'ambos'
+}
+
+/** ¿Esta tarjeta se muestra en la pantalla que se está mirando? */
+export const vaEnEstaPantalla = (t: { datos?: Record<string, any> | null }, enCelular: boolean) => {
+  const d = dispositivoDe(t)
+  return d === 'ambos' || (enCelular ? d === 'celular' : d === 'computador')
+}
+
+// ── Las imágenes del carrusel ──────────────────────────────────────────────
+export const imagenesDe = (t: { datos?: Record<string, any> | null }): string[] =>
+  Array.isArray(t.datos?.imagenes) ? t.datos!.imagenes.filter((u: any) => typeof u === 'string' && u) : []
+
+/** Cada cuántos segundos pasa sola la imagen. 0 = no pasa sola. */
+export const ROTACION = (t: { datos?: Record<string, any> | null }): number => {
+  const v = Number(t.datos?.rotacion)
+  return Number.isFinite(v) && v >= 0 ? v : 5
+}
+
+// ── Accesos rápidos ────────────────────────────────────────────────────────
+/*
+ * A dónde puede mandar un acceso.
+ *
+ * Es una lista cerrada a propósito: son las pantallas del trabajador, no
+ * cualquier dirección. Así el administrador no puede dejar un botón que lleve
+ * a una pantalla que esa persona no tiene permiso de abrir.
+ */
+export interface DestinoAcceso {
+  href: string
+  nombre: string
+  /** Nombre del icono de lucide-react. */
+  icono: string
+  ayuda: string
+}
+
+export const DESTINOS: DestinoAcceso[] = [
+  { href: '/dashboard/reportal/nuevo', nombre: 'Reportar', icono: 'AlertTriangle',
+    ayuda: 'Abrir un reporte: acto o condición insegura, incidente, accidente.' },
+  { href: '/dashboard/reportal', nombre: 'Mis reportes', icono: 'FileText',
+    ayuda: 'Lo que esa persona ya reportó y en qué va.' },
+  { href: '/dashboard/my-plan', nombre: 'Mi formación', icono: 'GraduationCap',
+    ayuda: 'Las capacitaciones que tiene pendientes.' },
+  { href: '/dashboard/tu-cuentas', nombre: 'Tú Cuentas', icono: 'MessageSquare',
+    ayuda: 'Participación: lo que opina y propone.' },
+  { href: '/dashboard/mis-entregas', nombre: 'Mis entregas', icono: 'HardHat',
+    ayuda: 'Lo que le entregaron y qué falta por recibir.' },
+  { href: '/dashboard/my-profile', nombre: 'Mi perfil', icono: 'Briefcase',
+    ayuda: 'Sus datos, su firma, su cierre de perfil.' },
+  { href: '/dashboard/mi-comite', nombre: 'Mi comité', icono: 'Users',
+    ayuda: 'Solo le sirve a quien pertenece a un comité.' },
+]
+
+export const DESTINO = (href: string) => DESTINOS.find(d => d.href === href)
+
+export const accesosDe = (t: { datos?: Record<string, any> | null }): string[] =>
+  Array.isArray(t.datos?.accesos)
+    ? t.datos!.accesos.filter((h: any) => typeof h === 'string' && DESTINO(h))
+    : []
+
+/*
+ * El que queda flotando en el celular.
+ *
+ * El trabajador baja a leer la cartelera y el acceso a reportar se le queda
+ * arriba, fuera de la pantalla: justo cuando ve algo que quiere reportar es
+ * cuando ya no tiene el botón. Este se queda encima de la barra, siguiéndolo.
+ */
+export const accesoFijo = (t: { datos?: Record<string, any> | null }): string | null => {
+  const h = t.datos?.fijo
+  return typeof h === 'string' && DESTINO(h) ? h : null
 }

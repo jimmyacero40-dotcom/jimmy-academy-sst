@@ -453,9 +453,23 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       ? [{ href: '/dashboard/mi-comite', icon: Users, label: 'Mi comité', falta: miComite.porFirmar }]
       : []),
   ]
-  // La barra de abajo es del trabajador: portería, consulta y administración
-  // siguen con su menú lateral.
-  const conBarraInferior = !sessionLoading && !isAdmin && !isPortero && !isConsulta
+  /*
+   * Quién lleva barra de abajo, y con qué.
+   *
+   * El problema no es del trabajador: es de quien usa la plataforma en un
+   * celular. El portero también trabaja de pie, con el teléfono en la mano y
+   * la talanquera al lado, así que lleva la misma barra con sus tres
+   * pantallas. Consulta igual.
+   *
+   * La administración se queda con su menú lateral: son muchos módulos
+   * anidados, se maneja sentado y en pantalla grande, y meterlos en cinco
+   * pestañas sería peor de lo que hay.
+   */
+  const enlacesDeLaBarra: EnlaceTrabajador[] =
+    isPortero ? PORTERO_NAV
+      : isConsulta ? CONSULTA_NAV
+        : enlacesTrabajador
+  const conBarraInferior = !sessionLoading && !isAdmin && enlacesDeLaBarra.length > 0
 
   return (
     <div className="flex h-screen overflow-hidden" style={{ background: 'var(--bg)' }}
@@ -881,7 +895,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       </div>
 
       {conBarraInferior && (
-        <BarraInferior enlaces={enlacesTrabajador} rutaActual={pathname} />
+        <BarraInferior enlaces={enlacesDeLaBarra} rutaActual={pathname} />
       )}
     </div>
   )

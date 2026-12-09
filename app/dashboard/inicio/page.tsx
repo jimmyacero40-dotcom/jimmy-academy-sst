@@ -8,6 +8,7 @@ import {
   Award, Users, ArrowRight, Megaphone, ShieldCheck, Loader2, PenLine,
   Image as ImageIcon, GripVertical, Eye, EyeOff, Trash2, Plus, Check,
   ChevronLeft, ChevronRight, List, Rows3, Type, Bold, AlignLeft, AlignCenter, AlignRight, Smile,
+  Smartphone, Monitor, FileText, MessageSquare, Briefcase,
 } from 'lucide-react'
 import {
   COLOR, TIPO, anchoDe, ajusteDe, altoDe, pictogramasDe,
@@ -16,12 +17,17 @@ import {
   medidaDe, medidaComo, medida, grosorDe, dondeTextoDe, leyendaDe, esElastica,
   columnaInicial, fuenteDe,
   posicionIconosDe, tamanoIconosDe,
-  ALTO_MINIMO, ALTO_MAXIMO,
+  ALTO_MINIMO, ALTO_MAXIMO, ALTOS,
+  vaEnEstaPantalla, dispositivoDe, imagenesDe, ROTACION, accesosDe, accesoFijo, DESTINO,
   type Tarjeta, type TipoTarjeta,
 } from '@/lib/tablero'
 import { Pictograma } from '@/components/tablero/Pictograma'
 import { EditorTarjeta, ElegirTipo, type Opciones } from '@/components/tablero/EditorTarjeta'
 import { useRol } from '@/lib/usar-rol'
+
+const ICONOS_ACCESO: Record<string, any> = {
+  AlertTriangle, FileText, GraduationCap, MessageSquare, HardHat, Briefcase, Users,
+}
 
 const fecha = (d?: string | null) =>
   d ? new Date(d + 'T12:00:00').toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric', month: 'short' }) : ''
@@ -76,6 +82,38 @@ export default function InicioPage() {
   const [bloqueado, setBloqueado] = useState(false)
   const [guiando, setGuiando] = useState(false)
   const [rayasAlto, setRayasAlto] = useState<{ desde: number; altos: number[]; pegada: number | null } | null>(null)
+
+  /*
+   * En qué pantalla se está mirando el tablero.
+   *
+   * El trabajador no elige: es el ancho de su aparato. El administrador sí,
+   * porque arma la cartelera en un computador y necesita ver qué le va a
+   * quedar al que entra por el celular.
+   *
+   * No es una maqueta ni una simulación: es el mismo tablero, con el mismo
+   * filtro que corre en el teléfono, metido en un ancho de teléfono. Lo que
+   * se ve aquí es lo que hay.
+   */
+  const [anchoCelular, setAnchoCelular] = useState(false)
+  const [verComo, setVerComo] = useState<'auto' | 'celular' | 'computador'>('auto')
+
+  useEffect(() => {
+    const m = window.matchMedia('(max-width: 1023px)')
+    const leer = () => setAnchoCelular(m.matches)
+    leer()
+    m.addEventListener('change', leer)
+    return () => m.removeEventListener('change', leer)
+  }, [])
+
+  // Lo que manda a la hora de filtrar.
+  const comoCelular = verComo === 'auto' ? anchoCelular : verComo === 'celular'
+  // Al diseñar sin haber escogido pantalla se ven todas, cada una con su
+  // marca: si el filtro corriera ahí, una tarjeta de solo celular sería
+  // imposible de encontrar y de editar desde el computador.
+  const espiando = diseñando && verComo !== 'auto'
+  const visibles = (diseñando && !espiando)
+    ? tarjetas
+    : tarjetas.filter(t => vaEnEstaPantalla(t, comoCelular))
 
   const cargar = (conTodas = diseñando) =>
     fetch(`/api/tablero${conTodas ? '?todas=1' : ''}`)
@@ -256,6 +294,26 @@ export default function InicioPage() {
                   style={{ background: 'var(--primary)', color: '#fff' }}>
                   <Plus size={16} /> Agregar
                 </button>
+                {/* Ver lo que le queda al trabajador en el teléfono, sin
+                    tener que sacar el teléfono. */}
+                <div className="flex rounded-lg overflow-hidden"
+                  style={{ border: '1px solid var(--border)' }}>
+                  {([['auto', 'Todas'], ['celular', 'Celular'], ['computador', 'Computador']] as const).map(([v, texto]) => (
+                    <button key={v} onClick={() => setVerComo(v)}
+                      title={v === 'auto'
+                        ? 'Todas las tarjetas, con su marca de pantalla'
+                        : `Solo lo que ve quien entra por ${v === 'celular' ? 'el celular' : 'un computador'}`}
+                      className="px-2.5 py-2 text-[12px] font-bold inline-flex items-center gap-1.5"
+                      style={verComo === v
+                        ? { background: 'var(--primary)', color: '#fff' }
+                        : { background: 'var(--bg-card)', color: 'var(--text-dim)' }}>
+                      {v === 'celular' && <Smartphone size={13} />}
+                      {v === 'computador' && <Monitor size={13} />}
+                      {texto}
+                    </button>
+                  ))}
+                </div>
+
                 <Link href="/dashboard/inicio/editar"
                   className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold"
                   style={{ background: 'var(--bg-card)', color: 'var(--text-dim)', border: '1px solid var(--border)' }}>
@@ -279,15 +337,21 @@ export default function InicioPage() {
         <div className="flex items-center gap-2 py-16 justify-center text-sm" style={{ color: 'var(--text-label)' }}>
           <Loader2 size={16} className="animate-spin" /> Cargando el tablero…
         </div>
-      ) : tarjetas.length === 0 ? (
-        <Vacio esAdmin={esAdmin} onDiseñar={entrarADiseñar} />
+      ) : visibles.length === 0 ? (
+        espiando
+          ? <SinNadaEnEstaPantalla celular={comoCelular} onVolver={() => setVerComo('auto')} />
+          : <Vacio esAdmin={esAdmin} onDiseñar={entrarADiseñar} />
       ) : (
-        <div className={`tablero-rejilla relative ${igualar ? 'parejas' : ''}`} style={{ '--tablero-aire': `${separacion}px` } as any}>
+        <div className={espiando ? 'mx-auto w-full' : 'contents'}
+          style={espiando && comoCelular
+            ? { maxWidth: 390, border: '1px solid var(--border-strong)', borderRadius: 24, padding: 10, background: 'var(--bg)' }
+            : undefined}>
+        <div className={`tablero-rejilla relative ${igualar ? 'parejas' : ''} ${espiando && comoCelular ? 'rejilla-angosta' : ''}`} style={{ '--tablero-aire': `${separacion}px` } as any}>
           {guiando && <Guias />}
           {rayasAlto && <GuiasAlto g={rayasAlto} />}
-          {tarjetas.map((t, i) => (
+          {visibles.map((t, i) => (
             <EnElTablero
-              key={t.id} t={t} indice={i} total={tarjetas.length}
+              key={t.id} t={t} indice={i} total={visibles.length}
               diseñando={diseñando} arrastrando={arrastrando} bloqueado={bloqueado}
               onArrastrar={setArrastrando} onSoltar={soltarSobre}
               onMover={h => mover(t.id, h)}
@@ -299,7 +363,13 @@ export default function InicioPage() {
               onPrender={() => guardar({ id: t.id, activa: !t.activa })} />
           ))}
         </div>
+        </div>
       )}
+
+      {/* El acceso que lo sigue al bajar. Solo en el celular, y solo si el
+          administrador marcó uno: nadie quiere un botón tapando la pantalla
+          que no pidió. */}
+      <AccesoQueSigue tarjetas={visibles} enCelular={comoCelular} />
 
       {eligiendoTipo && <ElegirTipo onElegir={crear} onCerrar={() => setEligiendoTipo(false)} />}
       {editando && (
@@ -343,6 +413,17 @@ export default function InicioPage() {
           .tablero-ancho-3 { grid-column-end: span 2; }
           .tablero-rejilla > [data-col="3"] { grid-column-start: 2; }
         }
+        /* Vista previa del celular en una ventana ancha.
+           Las reglas de abajo cuelgan del ancho de la VENTANA, y aquí la
+           ventana es grande: la angosta es la caja. Por eso se repiten atadas
+           a la clase, que es lo único que sabe que esto es un teléfono. */
+        .tablero-rejilla.rejilla-angosta { grid-template-columns: minmax(0, 1fr); }
+        .rejilla-angosta .tablero-ancho-2,
+        .rejilla-angosta .tablero-ancho-3 { grid-column-end: span 1; }
+        .tablero-rejilla.rejilla-angosta > [data-col] { grid-column-start: 1; }
+        .rejilla-angosta .tablero-fila { flex-direction: column; }
+        .rejilla-angosta .tablero-lado { flex-basis: auto !important; width: 100%; }
+
         @media (max-width: 720px) {
           .tablero-rejilla { grid-template-columns: minmax(0, 1fr); }
           .tablero-ancho-2, .tablero-ancho-3 { grid-column-end: span 1; }
@@ -649,6 +730,19 @@ function Controles({ t, primera, ultima, onMover, onAncho, onColumna, onEditar, 
       <GripVertical size={15} style={{ color: 'rgba(255,255,255,0.4)' }} />
       <span className="text-[11px] font-bold truncate max-w-[180px] mr-1"
         style={{ color: 'rgba(255,255,255,0.72)' }} title={nombreDe(t)}>{nombreDe(t)}</span>
+
+      {/* A qué pantalla va. Solo se marca cuando NO va a las dos: una marca
+          en cada tarjeta sería ruido, porque lo normal es que vaya a ambas. */}
+      {dispositivoDe(t) !== 'ambos' && (
+        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold mr-1 shrink-0"
+          title={dispositivoDe(t) === 'celular'
+            ? 'Solo la ve quien entra por el celular'
+            : 'Solo la ve quien entra por un computador'}
+          style={{ background: 'rgba(255,255,255,0.14)', color: 'rgba(255,255,255,0.85)' }}>
+          {dispositivoDe(t) === 'celular' ? <Smartphone size={10} /> : <Monitor size={10} />}
+          {dispositivoDe(t) === 'celular' ? 'Celular' : 'PC'}
+        </span>
+      )}
       <button onClick={() => onMover(-1)} disabled={primera} title="Mover antes"
         className={`${boton} disabled:opacity-25`} style={estilo}><ChevronLeft size={15} /></button>
       <button onClick={() => onMover(1)} disabled={ultima} title="Mover después"
@@ -698,6 +792,193 @@ function Controles({ t, primera, ultima, onMover, onAncho, onColumna, onEditar, 
   )
 }
 
+
+// ── El carrusel ────────────────────────────────────────────────────────────
+/*
+ * Varias imágenes en el sitio de una.
+ *
+ * Nació para el celular, donde la pantalla es tan angosta que una cartelera
+ * tras otra obliga a bajar media hora para ver tres avisos. Rotando, los tres
+ * caben en el mismo sitio. En el computador funciona igual, y ahí además se
+ * ven las flechas.
+ *
+ * Se pasa con el dedo, con las flechas o solo. Si la persona lo toca, deja de
+ * pasar solo: estaba leyendo ese, y arrebatárselo es peor que no rotar.
+ */
+function Carrusel({ t }: { t: Tarjeta }) {
+  const imagenes = imagenesDe(t)
+  const segundos = ROTACION(t)
+  const [i, setI] = useState(0)
+  const [quieto, setQuieto] = useState(false)
+  const toque = useRef<number | null>(null)
+  const c = COLOR(t.color)
+
+  const cuantas = imagenes.length
+  const ir = (n: number) => setI(((n % cuantas) + cuantas) % cuantas)
+
+  useEffect(() => {
+    if (quieto || segundos <= 0 || cuantas < 2) return
+    const reloj = setInterval(() => setI(v => (v + 1) % cuantas), segundos * 1000)
+    return () => clearInterval(reloj)
+  }, [quieto, segundos, cuantas])
+
+  if (!cuantas) {
+    return (
+      <div className="rounded-2xl py-10 text-center text-sm"
+        style={{ background: 'var(--bg-card)', border: '1px dashed var(--border-strong)', color: 'var(--text-label)' }}>
+        El carrusel todavía no tiene imágenes.
+      </div>
+    )
+  }
+
+  const alto = ALTOS.find(a => a.id === (t.datos?.alto ?? 'auto'))?.px ?? null
+  const recortada = (t.datos?.ajuste ?? 'completa') === 'recortada'
+
+  return (
+    <div className="relative rounded-2xl overflow-hidden"
+      onTouchStart={e => { setQuieto(true); toque.current = e.touches[0].clientX }}
+      onTouchEnd={e => {
+        const desde = toque.current
+        toque.current = null
+        if (desde == null) return
+        const corrido = e.changedTouches[0].clientX - desde
+        // 40px: menos que eso es un toque tembloroso, no un deslizar.
+        if (Math.abs(corrido) > 40) ir(i + (corrido < 0 ? 1 : -1))
+      }}
+      onMouseEnter={() => setQuieto(true)}
+      onMouseLeave={() => setQuieto(false)}>
+
+      <div className="flex transition-transform duration-500 ease-out"
+        style={{ transform: `translateX(-${i * 100}%)` }}>
+        {imagenes.map((u, n) => (
+          <div key={u} className="w-full shrink-0" style={alto ? { height: alto } : undefined}>
+            <img src={u} alt="" loading={n === 0 ? 'eager' : 'lazy'}
+              className={`w-full ${alto ? 'h-full' : ''} ${recortada ? 'object-cover' : 'object-contain'}`}
+              style={{ background: 'var(--bg-card-hover)' }} />
+          </div>
+        ))}
+      </div>
+
+      {cuantas > 1 && (
+        <>
+          {/* Flechas: en el celular sobran —se pasa con el dedo— pero en el
+              computador no hay otra forma de adelantar. */}
+          <button onClick={() => ir(i - 1)} aria-label="Imagen anterior"
+            className="hidden lg:flex absolute left-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full items-center justify-center"
+            style={{ background: 'rgba(0,0,0,0.45)', color: '#fff' }}>‹</button>
+          <button onClick={() => ir(i + 1)} aria-label="Imagen siguiente"
+            className="hidden lg:flex absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full items-center justify-center"
+            style={{ background: 'rgba(0,0,0,0.45)', color: '#fff' }}>›</button>
+
+          {/* Los puntos dicen cuántas hay y en cuál va. Sin ellos la gente no
+              sabe que hay más y nunca espera a que rote. */}
+          <div className="absolute bottom-2.5 inset-x-0 flex justify-center gap-1.5">
+            {imagenes.map((u, n) => (
+              <button key={u} onClick={() => ir(n)} aria-label={`Ver la imagen ${n + 1}`}
+                className="rounded-full transition-all"
+                style={{
+                  width: n === i ? 18 : 7, height: 7,
+                  background: n === i ? (c.sobreOscuro ?? '#fff') : 'rgba(255,255,255,0.55)',
+                  boxShadow: '0 1px 3px rgba(0,0,0,0.5)',
+                }} />
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+// ── Accesos rápidos ────────────────────────────────────────────────────────
+/*
+ * Botones grandes a lo que el administrador quiere destacar.
+ *
+ * El trabajador no conoce el nombre de los módulos; conoce lo que necesita
+ * hacer. «Reportar» le dice más que «RePortal», y un botón del tamaño de un
+ * pulgar le dice más que un renglón en un menú.
+ */
+function Accesos({ t }: { t: Tarjeta }) {
+  const elegidos = accesosDe(t)
+  const c = COLOR(t.color)
+  if (!elegidos.length) {
+    return (
+      <div className="rounded-2xl py-8 text-center text-sm"
+        style={{ background: 'var(--bg-card)', border: '1px dashed var(--border-strong)', color: 'var(--text-label)' }}>
+        No se ha marcado ningún acceso.
+      </div>
+    )
+  }
+  return (
+    <div className="space-y-2">
+      {t.titulo && (
+        <p className="text-[13px] font-bold uppercase tracking-wide" style={{ color: 'var(--text-label)' }}>
+          {t.titulo}
+        </p>
+      )}
+      <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
+        {elegidos.map(href => {
+          const d = DESTINO(href)!
+          const Icono = ICONOS_ACCESO[d.icono] ?? FileText
+          return (
+            <Link key={href} href={href}
+              className="flex flex-col items-center justify-center gap-2 py-5 px-3 rounded-2xl text-center transition-transform active:scale-95"
+              style={{ background: c.suave, border: `1px solid ${c.borde}` }}>
+              <Icono size={26} style={{ color: c.fuerte }} />
+              <span className="text-[13.5px] font-bold leading-tight" style={{ color: 'var(--text)' }}>
+                {d.nombre}
+              </span>
+            </Link>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+/*
+ * El acceso que lo sigue al bajar.
+ *
+ * El trabajador baja a leer la cartelera y el botón de reportar se le queda
+ * arriba, fuera de la pantalla: justo cuando ve algo que quiere reportar es
+ * cuando ya no tiene a dónde darle. Este se queda encima de la barra.
+ *
+ * Solo en el celular, y solo si el administrador marcó uno.
+ */
+function AccesoQueSigue({ tarjetas, enCelular }: { tarjetas: Tarjeta[]; enCelular: boolean }) {
+  const conFijo = tarjetas.find(t => t.tipo === 'accesos' && accesoFijo(t))
+  if (!enCelular || !conFijo) return null
+  const href = accesoFijo(conFijo)!
+  const d = DESTINO(href)!
+  const Icono = ICONOS_ACCESO[d.icono] ?? FileText
+  const c = COLOR(conFijo.color)
+  return (
+    <Link href={href}
+      className="lg:hidden fixed sobre-barra right-4 z-40 inline-flex items-center gap-2 pl-4 pr-5 py-3.5 rounded-full font-bold text-[14px]"
+      style={{ background: c.fuerte, color: '#fff', boxShadow: '0 10px 28px rgba(0,0,0,0.35)' }}>
+      <Icono size={18} /> {d.nombre}
+    </Link>
+  )
+}
+
+/** Cuando el administrador espía una pantalla donde no hay nada publicado. */
+function SinNadaEnEstaPantalla({ celular, onVolver }: { celular: boolean; onVolver: () => void }) {
+  return (
+    <div className="rounded-2xl py-14 px-6 text-center"
+      style={{ background: 'var(--bg-card)', border: '1px dashed var(--border-strong)' }}>
+      <p className="font-semibold" style={{ color: 'var(--text)' }}>
+        {celular ? 'En el celular no se vería nada' : 'En el computador no se vería nada'}
+      </p>
+      <p className="text-sm mt-1" style={{ color: 'var(--text-label)' }}>
+        Todas las tarjetas publicadas están marcadas para la otra pantalla.
+      </p>
+      <button onClick={onVolver} className="mt-4 px-4 py-2 rounded-lg text-sm font-semibold"
+        style={{ background: 'var(--bg-card-hover)', color: 'var(--text-dim)', border: '1px solid var(--border)' }}>
+        Ver todas
+      </button>
+    </div>
+  )
+}
+
 function Vacio({ esAdmin, onDiseñar }: { esAdmin: boolean; onDiseñar: () => void }) {
   return (
     <div className="rounded-2xl py-16 px-6 text-center"
@@ -738,6 +1019,8 @@ function Pintar({ t }: { t: Tarjeta }) {
     case 'epp':            return <Epp t={t} />
     case 'reconocimiento': return <Reconocimiento t={t} />
     case 'copasst':        return <Copasst t={t} />
+    case 'carrusel':       return <Carrusel t={t} />
+    case 'accesos':        return <Accesos t={t} />
     default:               return <Nota t={t} />
   }
 }

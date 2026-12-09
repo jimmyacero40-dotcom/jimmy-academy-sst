@@ -13,6 +13,8 @@ import {
   type Tarjeta, type TipoTarjeta, type ColorTarjeta, type Ajuste, type Alto,
   type Pieza, type PiezaTexto, type Alineacion, type Tamano, type Aire,
   type Disposicion, type Proporcion,
+  DISPOSITIVOS, dispositivoDe, imagenesDe, accesosDe, accesoFijo, DESTINOS, DESTINO, ROTACION,
+  type Dispositivo,
 } from '@/lib/tablero'
 import { comprimirImagen } from '@/lib/comprimir-imagen'
 import { Pictograma } from '@/components/tablero/Pictograma'
@@ -62,6 +64,12 @@ export function EditorTarjeta({ tarjeta, opciones, onGuardar, onCerrar }: {
     cta_url: tarjeta.cta_url ?? '',
     color: (tarjeta.color ?? 'cian') as ColorTarjeta,
     imagen_url: tarjeta.imagen_url ?? '',
+    // A qué pantalla va, las imágenes del carrusel y los accesos rápidos.
+    dispositivo: dispositivoDe(tarjeta) as Dispositivo,
+    imagenes: imagenesDe(tarjeta),
+    rotacion: String(ROTACION(tarjeta)),
+    accesos: accesosDe(tarjeta),
+    fijo: accesoFijo(tarjeta) ?? '',
     hora: tarjeta.datos?.hora ?? '',
     items: Array.isArray(tarjeta.datos?.items) ? tarjeta.datos.items.join(', ') : '',
     desde_contador: tarjeta.datos?.desde_contador ?? '',
@@ -153,6 +161,40 @@ export function EditorTarjeta({ tarjeta, opciones, onGuardar, onCerrar }: {
     set('imagen_url', d.imagen_url)
   }
 
+  /** Agrega una imagen más al carrusel. */
+  const subirAlCarrusel = async (archivo: File) => {
+    setError(null)
+    const antes = archivo.size
+    setSubiendo('Aligerando la imagen…')
+    const liviano = await comprimirImagen(archivo)
+    setSubiendo(`Subiendo… ${(antes / 1048576).toFixed(1)} MB → ${(liviano.size / 1024).toFixed(0)} KB`)
+    const fd = new FormData()
+    fd.append('archivo', liviano)
+    const r = await fetch('/api/tablero/imagen', { method: 'POST', body: fd })
+    const d = await r.json().catch(() => ({}))
+    setSubiendo(null)
+    if (!r.ok) { setError(d.error ?? 'No se pudo subir la imagen'); return }
+    setSueltas(s => [...s, d.imagen_url])
+    setF(v => ({ ...v, imagenes: [...v.imagenes, d.imagen_url] }))
+  }
+
+  const quitarDelCarrusel = (url: string) => {
+    descartar([url])
+    setSueltas(s => s.filter(u => u !== url))
+    setF(v => ({ ...v, imagenes: v.imagenes.filter(u => u !== url) }))
+  }
+
+  /** Mueve una imagen en el orden en que se van mostrando. */
+  const moverEnCarrusel = (i: number, hacia: -1 | 1) => {
+    setF(v => {
+      const l = [...v.imagenes]
+      const j = i + hacia
+      if (j < 0 || j >= l.length) return v
+      ;[l[i], l[j]] = [l[j], l[i]]
+      return { ...v, imagenes: l }
+    })
+  }
+
   const quitarImagen = () => {
     descartar([f.imagen_url])
     setSueltas(s => s.filter(u => u !== f.imagen_url))
@@ -179,6 +221,18 @@ export function EditorTarjeta({ tarjeta, opciones, onGuardar, onCerrar }: {
     }
     if (meta.anchoLibre) datos.ancho = f.ancho
     if (tiene('imagen')) { datos.ajuste = f.ajuste; datos.alto = f.alto }
+    datos.dispositivo = f.dispositivo
+    if (tiene('imagenes')) {
+      datos.imagenes = f.imagenes
+      datos.rotacion = Number(f.rotacion) || 0
+      // El carrusel también usa el ajuste y el alto de la imagen.
+      datos.ajuste = f.ajuste; datos.alto = f.alto
+    }
+    if (tiene('accesos')) {
+      datos.accesos = f.accesos
+      // El fijo tiene que ser uno de los elegidos; si lo quitaron, se cae.
+      datos.fijo = f.accesos.includes(f.fijo) ? f.fijo : null
+    }
     datos.iconos = f.iconos
     datos.tamanoIconos = f.tamanoIconos
     datos.iconosPos = f.iconosPos
@@ -324,6 +378,113 @@ export function EditorTarjeta({ tarjeta, opciones, onGuardar, onCerrar }: {
                 placeholder="/dashboard/reportal/nuevo" style={{ ...estiloCampo, minWidth: 240 }} />
             </Campo>
           </div>
+        )}
+
+        {tiene('imagenes') && (
+          <>
+            <Campo etiqueta="Imágenes del carrusel"
+              nota="Se van pasando solas. En el celular también se pasan con el dedo.">
+              <div className="space-y-2">
+                {f.imagenes.map((u, i) => (
+                  <div key={u} className="flex items-center gap-2.5 p-2 rounded-xl"
+                    style={{ background: 'var(--bg-card-hover)', border: '1px solid var(--border)' }}>
+                    <span className="text-[12px] font-bold w-5 text-center tabular-nums"
+                      style={{ color: 'var(--text-label)' }}>{i + 1}</span>
+                    <img src={u} alt="" className="w-24 h-16 object-contain rounded-lg"
+                      style={{ background: 'var(--bg)' }} />
+                    <div className="flex-1" />
+                    <button onClick={() => moverEnCarrusel(i, -1)} disabled={i === 0}
+                      title="Mostrarla antes"
+                      className="px-2 py-1 rounded-lg text-[13px] font-bold disabled:opacity-30"
+                      style={{ background: 'var(--bg)', color: 'var(--text-dim)' }}>↑</button>
+                    <button onClick={() => moverEnCarrusel(i, 1)} disabled={i === f.imagenes.length - 1}
+                      title="Mostrarla después"
+                      className="px-2 py-1 rounded-lg text-[13px] font-bold disabled:opacity-30"
+                      style={{ background: 'var(--bg)', color: 'var(--text-dim)' }}>↓</button>
+                    <button onClick={() => quitarDelCarrusel(u)}
+                      className="text-[13px] font-semibold px-1.5" style={{ color: '#DC2626' }}>Quitar</button>
+                  </div>
+                ))}
+
+                <div className="flex items-center gap-3 flex-wrap">
+                  <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-[13px] font-semibold cursor-pointer"
+                    style={{ background: 'var(--bg-card-hover)', border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+                    <Upload size={14} /> Agregar imagen
+                    <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden"
+                      onChange={e => { const a = e.target.files?.[0]; if (a) subirAlCarrusel(a); e.target.value = '' }} />
+                  </label>
+                  {subiendo && (
+                    <span className="text-[12.5px] inline-flex items-center gap-1.5" style={{ color: 'var(--text-label)' }}>
+                      <Loader2 size={13} className="animate-spin" /> {subiendo}
+                    </span>
+                  )}
+                  {!f.imagenes.length && !subiendo && (
+                    <span className="text-[12.5px]" style={{ color: 'var(--text-label)' }}>
+                      Todavía no hay ninguna.
+                    </span>
+                  )}
+                </div>
+              </div>
+            </Campo>
+
+            {f.imagenes.length > 1 && (
+              <Campo etiqueta="¿Cada cuánto pasa sola?"
+                nota="En segundos. Deje 0 si prefiere que solo se pase con el dedo o con las flechas.">
+                <input type="number" min={0} max={60} value={f.rotacion}
+                  onChange={e => set('rotacion', e.target.value)}
+                  className="w-24 px-3 py-2 rounded-lg text-[13.5px]"
+                  style={{ background: 'var(--bg-card-hover)', border: '1px solid var(--border)', color: 'var(--text)' }} />
+              </Campo>
+            )}
+
+            {f.imagenes.length > 0 && (
+              <div className="flex gap-3 flex-wrap">
+                <Campo etiqueta="Cómo se ven">
+                  <Botones opciones={AJUSTES.map(a => ({ id: a.id, texto: a.nombre, titulo: a.ayuda }))}
+                    valor={f.ajuste} onElegir={v => set('ajuste', v)} />
+                </Campo>
+                <Campo etiqueta="Alto">
+                  <Botones opciones={ALTOS.map(a => ({ id: a.id, texto: a.nombre }))}
+                    valor={f.alto} onElegir={v => set('alto', v)} />
+                </Campo>
+              </div>
+            )}
+          </>
+        )}
+
+        {tiene('accesos') && (
+          <>
+            <Campo etiqueta="¿A dónde lleva cada botón?"
+              nota="Marque lo que quiera destacar. Solo aparecen las pantallas que esa persona tiene permiso de abrir.">
+              <div className="space-y-1.5">
+                {DESTINOS.map(d => {
+                  const marcado = f.accesos.includes(d.href)
+                  return (
+                    <label key={d.href} className="flex items-start gap-2.5 p-2 rounded-xl cursor-pointer"
+                      style={{ background: marcado ? 'var(--bg-card-hover)' : 'transparent',
+                        border: '1px solid ' + (marcado ? 'var(--border)' : 'transparent') }}>
+                      <input type="checkbox" checked={marcado} className="mt-0.5"
+                        onChange={() => setF(v => ({ ...v,
+                          accesos: marcado ? v.accesos.filter(h => h !== d.href) : [...v.accesos, d.href] }))} />
+                      <span className="min-w-0">
+                        <span className="block text-[13.5px] font-semibold" style={{ color: 'var(--text)' }}>{d.nombre}</span>
+                        <span className="block text-[11.5px]" style={{ color: 'var(--text-label)' }}>{d.ayuda}</span>
+                      </span>
+                    </label>
+                  )
+                })}
+              </div>
+            </Campo>
+
+            {f.accesos.length > 0 && (
+              <Campo etiqueta="¿Cuál lo sigue al bajar en el celular?"
+                nota="Ese queda flotando encima de la barra. Justo cuando ve algo que quiere reportar es cuando ya no tenía el botón a la vista.">
+                <Botones valor={f.fijo} onElegir={v => set('fijo', v)}
+                  opciones={[{ id: '', texto: 'Ninguno' },
+                    ...f.accesos.map(h => ({ id: h, texto: DESTINO(h)?.nombre ?? h }))]} />
+              </Campo>
+            )}
+          </>
         )}
 
         {tiene('imagen') && (
@@ -686,6 +847,23 @@ export function EditorTarjeta({ tarjeta, opciones, onGuardar, onCerrar }: {
         </div>)}
 
         {seccion === 'publico' && (<div className="space-y-4">
+
+        {/* Primero en qué pantalla, porque es la decisión que más cambia el
+            resultado: lo que se arma para el celular casi nunca sirve igual
+            en el computador. */}
+        <Campo etiqueta="¿En qué pantalla se ve?"
+          nota="El trabajador en el campo entra por el celular; en la oficina se entra por computador. No tiene que servir lo mismo en los dos.">
+          <Botones valor={f.dispositivo} onElegir={v => set('dispositivo', v)}
+            opciones={DISPOSITIVOS.map(d => ({ id: d.id, texto: d.nombre, titulo: d.ayuda }))} />
+          {f.dispositivo !== 'ambos' && (
+            <p className="text-[11.5px] mt-1.5" style={{ color: 'var(--text-label)' }}>
+              {f.dispositivo === 'celular'
+                ? 'Quien abra la plataforma en un computador no verá esta tarjeta.'
+                : 'Quien abra la plataforma en el celular no verá esta tarjeta.'}
+            </p>
+          )}
+        </Campo>
+
         <Campo etiqueta="¿Quién la ve?">
           <div className="mb-2">
             <Botones valor={paraTodos} onElegir={v => setParaTodos(v)}
