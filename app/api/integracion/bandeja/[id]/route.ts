@@ -8,6 +8,11 @@ const ROLES = ['superadmin', 'admin', 'analista_sst']
 const MESES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE']
 const mesDe = (f: string) => { try { return MESES[new Date(f + 'T12:00:00').getMonth()] } catch { return null } }
 
+/** Texto comparable: sin tildes, sin signos y sin espacios de más. */
+const normalizar = (v: unknown) => String(v ?? '')
+  .normalize('NFD').replace(/[̀-ͯ]/g, '')
+  .toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
+
 // SST acepta o rechaza un hallazgo externo.
 // Aceptar → crea el registro OFICIAL en matriz_registros con su consecutivo.
 // Ambos avisan de vuelta a Gestión (consecutivo o motivo de rechazo).
@@ -49,20 +54,73 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!companyId) return NextResponse.json({ error: 'No hay empresa activa' }, { status: 400 })
 
   const fecha = String(b.fecha || h.inspeccion_fecha || now.slice(0, 10)).slice(0, 10)
-  const numero = await siguienteConsecutivo(supabase, companyId)
 
   const texto = (v: unknown) => {
     const s = String(v ?? '').trim()
     return s ? s.toUpperCase() : null
   }
   const contratista = h.contratista_nombre || h.contratista_nit || null
+  const descripcion = String(b.descripcion ?? h.descripcion ?? '').trim() || h.descripcion
+
+  /*
+   * ── Antes de crear: ¿esto ya está en la matriz? ──
+   *
+   * Las inspecciones a contratistas son periódicas y repiten el mismo ítem.
+   * Si la condición sigue sin resolverse, vuelve a llegar; crear otro registro
+   * parte la gestión en dos consecutivos y el historial se pierde. Se busca un
+   * registro ABIERTO del mismo contratista con la misma condición y se le
+   * avisa a SST, que decide: sumarlo al que ya existe o crear uno aparte.
+   */
+  const { data: abiertos } = await supabase.from('matriz_registros')
+    .select('id, numero, descripcion, responsable, estado, fecha, fecha_compromiso, zona, observaciones')
+    .eq('company_id', companyId)
+    .not('estado', 'in', '("CERRADA","NO VIABLE")')
+  const parecido = (abiertos ?? []).find((r: any) =>
+    normalizar(r.descripcion) === normalizar(descripcion)
+    && (!contratista || normalizar(r.responsable).includes(normalizar(contratista))))
+
+  if (parecido && !b.sumar_a && !b.duplicar) {
+    return NextResponse.json({
+      error: `Esa misma condición ya está abierta en la matriz como ${parecido.numero}.`,
+      ya_existe: {
+        id: parecido.id, numero: parecido.numero, estado: parecido.estado,
+        zona: parecido.zona, fecha: parecido.fecha, fecha_compromiso: parecido.fecha_compromiso,
+      },
+    }, { status: 409 })
+  }
+
+  // ── Sumar al registro que ya existe, en vez de duplicarlo ──
+  if (b.sumar_a) {
+    const { data: destino } = await supabase.from('matriz_registros')
+      .select('id, numero, observaciones, estado').eq('id', String(b.sumar_a))
+      .eq('company_id', companyId).maybeSingle()
+    if (!destino) return NextResponse.json({ error: 'Ese registro de la matriz no existe' }, { status: 404 })
+
+    const nota = [
+      `${fecha} · Vuelve a aparecer en inspección a contratistas`
+        + `${contratista ? ` · ${contratista}` : ''}${h.inspector ? ` · Inspector: ${h.inspector}` : ''}.`,
+      String(b.observaciones ?? '').trim() || null,
+    ].filter(Boolean).join(' ')
+    await supabase.from('matriz_registros').update({
+      observaciones: [destino.observaciones, nota].filter(Boolean).join('\n'),
+      editado_por_nombre: user.name ?? null, editado_at: now,
+    }).eq('id', destino.id)
+
+    await supabase.from('integracion_hallazgos')
+      .update({ ...sello, estado: 'aceptado', matriz_numero: destino.numero, matriz_registro_id: destino.id })
+      .eq('id', h.id)
+    await notificarGestion({ external_id: h.external_id, decision: 'aceptado', numero: destino.numero, estado_mejora: destino.estado })
+    return NextResponse.json({ ok: true, estado: 'aceptado', numero: destino.numero, sumado: true })
+  }
+
+  const numero = await siguienteConsecutivo(supabase, companyId)
 
   const { data: reg, error } = await supabase.from('matriz_registros').insert({
     company_id: companyId, numero, mes: mesDe(fecha), fecha,
     // Lo que SST completa al aceptar; si no lo llena, se deja lo que traía.
     zona: texto(b.zona) ?? (h.zona ? String(h.zona).toUpperCase() : null),
     tarea: texto(b.tarea),
-    descripcion: String(b.descripcion ?? h.descripcion ?? '').trim() || h.descripcion,
+    descripcion,
     origen: texto(b.origen) ?? 'INSPECCIÓN A CONTRATISTAS',
     tipo_accion: texto(b.tipo_accion) ?? 'CORRECTIVA',
     propuesta: String(b.propuesta ?? h.propuesta ?? '').trim() || null,

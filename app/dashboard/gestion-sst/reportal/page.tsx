@@ -407,6 +407,14 @@ export default function BandejaReportalPage() {
                   Se borra la tarjeta de {porBorrar.reporta_nombre} y toda su trazabilidad.
                   No hay papelera: esto no se puede deshacer. El trabajador dejará de verlo en RePortal.
                 </p>
+                {/* El registro de la matriz salió de este reporte: se va con él,
+                    si no quedaría un hallazgo sin de dónde salió. */}
+                {(porBorrar as any).matriz_numero && (
+                  <p className="text-xs font-bold mt-2" style={{ color: '#EF4444' }}>
+                    También se borrará {(porBorrar as any).matriz_numero} de la Matriz de Mejoras,
+                    con todo su seguimiento.
+                  </p>
+                )}
               </div>
             </div>
 

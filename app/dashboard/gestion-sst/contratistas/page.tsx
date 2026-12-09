@@ -58,8 +58,27 @@ export default function HallazgosContratistasPage() {
         body: JSON.stringify({ accion, motivo, ...extra }),
       })
       const d = await r.json()
+
+      /*
+       * La misma condición ya está abierta en la matriz. No se decide aquí:
+       * se le pregunta a SST si esto es la continuación de lo que ya está
+       * abierto (se le suma) o un hallazgo distinto que merece su consecutivo.
+       */
+      if (!r.ok && d?.ya_existe) {
+        const y = d.ya_existe
+        const sumar = window.confirm(
+          `Esa misma condición ya está ABIERTA en la matriz:\n\n`
+          + `${y.numero} · ${y.zona ?? 'sin zona'} · ${y.estado}\n`
+          + `Abierta el ${String(y.fecha ?? '').slice(0, 10)}`
+          + `${y.fecha_compromiso ? ` · compromiso ${String(y.fecha_compromiso).slice(0, 10)}` : ''}\n\n`
+          + `Aceptar: sumar esta inspección a ${y.numero} (no se crea otro registro).\n`
+          + `Cancelar: crear un registro nuevo aparte.`)
+        return await decidir(h, 'aceptar', sumar ? { ...extra, sumar_a: y.id } : { ...extra, duplicar: true })
+      }
+
       if (!r.ok) { setError(d?.error || 'No se pudo procesar'); return }
       setAceptando(null)
+      if (d?.sumado) setError(null)
       await cargar()
     } finally { setProcesando(null) }
   }
@@ -112,8 +131,10 @@ export default function HallazgosContratistasPage() {
           const est = ESTADO_LABEL[h.estado] ?? { t: h.estado, c: 'bg-gray-100 text-gray-700' }
           return (
             <div key={h.id} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-              <div className="flex items-start justify-between gap-3 flex-wrap">
-                <div className="min-w-0">
+              {/* Dos columnas fijas: sin flex-wrap, para que una propuesta larga
+                  no empuje los botones debajo y todas las tarjetas se vean igual. */}
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
                   <p className="font-semibold text-gray-800">{h.empresa} {h.contratista_nit ? <span className="text-xs text-gray-400">· NIT {h.contratista_nit}</span> : null}</p>
                   <p className="text-sm text-gray-700 mt-1">{h.descripcion}</p>
                   {h.propuesta && <p className="text-xs text-gray-500 mt-1"><strong>Propuesta:</strong> {h.propuesta}</p>}
@@ -123,7 +144,7 @@ export default function HallazgosContratistasPage() {
                   {h.matriz_numero && <p className="text-xs font-mono font-bold text-emerald-700 mt-1">Matriz: {h.matriz_numero}</p>}
                   {h.motivo_rechazo && <p className="text-xs text-red-600 mt-1">Rechazado: {h.motivo_rechazo}</p>}
                 </div>
-                <div className="flex flex-col items-end gap-2 flex-shrink-0">
+                <div className="flex flex-col items-end gap-2 flex-shrink-0 w-[190px]">
                   <span className={`text-xs font-semibold px-2 py-0.5 rounded ${est.c}`}>{est.t}</span>
                   {h.estado === 'pendiente_revision' && (
                     <div className="flex gap-2">
@@ -172,7 +193,7 @@ function FormularioMatriz({ hallazgo, procesando, onCancelar, onAceptar }: {
   const zonaCruda = (hallazgo.zona ?? '').trim().toUpperCase()
   const corte = zonaCruda.indexOf(' - ')
   const [finca, setFinca] = useState(corte > 0 ? zonaCruda.slice(0, corte).trim() : '')
-  const [fincas, setFincas] = useState<{ nombre: string; usos: number }[]>([])
+  const [fincas, setFincas] = useState<{ nombre: string; activa: boolean; lugares: string[] }[]>([])
   const [f, setF] = useState({
     descripcion: hallazgo.descripcion ?? '',
     propuesta: hallazgo.propuesta ?? '',
@@ -190,22 +211,21 @@ function FormularioMatriz({ hallazgo, procesando, onCancelar, onAceptar }: {
   const set = (k: string, v: string) => setF(x => ({ ...x, [k]: v }))
 
   useEffect(() => {
-    fetch('/api/matriz/fincas').then(r => r.json()).then(d => {
-      const lista = d?.fincas ?? []
-      setFincas(lista)
-      // Si la inspección no trajo finca, se propone la que más se usa, pero
-      // queda editable: la idea es que SST la ajuste antes de aceptar.
-      setFinca(prev => prev || (lista[0]?.nombre ?? ''))
-    }).catch(() => {})
+    // Sin finca por defecto: proponer una hacía que todo cayera en la misma
+    // finca sin que nadie lo hubiera decidido. Hay que escogerla.
+    fetch('/api/matriz/fincas').then(r => r.json())
+      .then(d => setFincas(d?.fincas ?? [])).catch(() => {})
   }, [])
+
+  const lugaresDeLaFinca = fincas.find(x => x.nombre === finca)?.lugares ?? []
 
   // Lo que se guarda en la matriz: «FINCA - LUGAR», o solo uno si falta el otro.
   const zonaFinal = [finca.trim(), f.zona.trim()].filter(Boolean).join(' - ')
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={onCancelar}>
-      <div onClick={e => e.stopPropagation()}
-        className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-5 space-y-3 shadow-2xl">
+    // El fondo NO cierra el formulario: un clic por fuera borraba todo lo escrito.
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+      <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-5 space-y-3 shadow-2xl">
         <div>
           <h3 className="text-lg font-bold text-gray-800">Pasar el hallazgo a la Matriz de Mejoras</h3>
           <p className="text-xs text-gray-500">
@@ -226,23 +246,27 @@ function FormularioMatriz({ hallazgo, procesando, onCancelar, onAceptar }: {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="block">
             <span className="text-xs font-semibold text-gray-600">Finca</span>
-            <input value={finca} onChange={e => setFinca(e.target.value)}
-              onBlur={e => setFinca(e.target.value.toUpperCase())}
-              list="fincas-matriz" placeholder="FINCA BLUE ESMERALDA" className={campo} />
-            <datalist id="fincas-matriz">
-              {fincas.map(x => <option key={x.nombre} value={x.nombre} />)}
-            </datalist>
+            <select value={finca} onChange={e => setFinca(e.target.value)}
+              className={`${campo} ${finca ? '' : 'text-gray-400'}`}>
+              <option value="">— Escoja la finca —</option>
+              {fincas.filter(x => x.activa || x.nombre === finca)
+                .map(x => <option key={x.nombre} value={x.nombre}>{x.nombre}</option>)}
+              {finca && !fincas.some(x => x.nombre === finca) && <option value={finca}>{finca}</option>}
+            </select>
             <span className="text-[11px] text-gray-400">
-              {corte > 0
-                ? 'Vino de la inspección; se puede corregir.'
-                : 'La inspección no la trajo: escójala o escriba una nueva.'}
+              {corte > 0 ? 'Vino de la inspección; se puede corregir. ' : ''}
+              <a href="/dashboard/gestion-sst/matriz/fincas" target="_blank"
+                className="text-emerald-700 hover:underline">Administrar fincas</a>
             </span>
           </label>
           <label className="block">
             <span className="text-xs font-semibold text-gray-600">Lugar dentro de la finca</span>
             <input value={f.zona} onChange={e => set('zona', e.target.value)}
               onBlur={e => set('zona', e.target.value.toUpperCase())}
-              placeholder="BLOQUE 8, CARTELERAS, TALLER…" className={campo} />
+              list="lugares-finca" placeholder="BLOQUE 8, CARTELERAS, TALLER…" className={campo} />
+            <datalist id="lugares-finca">
+              {lugaresDeLaFinca.map(l => <option key={l} value={l} />)}
+            </datalist>
             <span className="text-[11px] text-gray-400">Queda como «{zonaFinal || '—'}»</span>
           </label>
           <label className="block">
@@ -289,7 +313,7 @@ function FormularioMatriz({ hallazgo, procesando, onCancelar, onAceptar }: {
 
         <div className="flex justify-end gap-2 pt-1">
           <button onClick={onCancelar} className="px-3 py-2 text-sm font-semibold text-gray-500">Cancelar</button>
-          <button disabled={procesando || !f.descripcion.trim()}
+          <button disabled={procesando || !f.descripcion.trim() || !finca}
             onClick={() => onAceptar({ ...f, zona: zonaFinal })}
             className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-bold hover:bg-emerald-700 disabled:opacity-50">
             {procesando ? 'Creando…' : 'Aceptar y crear en la matriz'}

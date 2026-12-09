@@ -168,10 +168,31 @@ export async function DELETE(_req: NextRequest, { params }: { params: { id: stri
   const { authorized, user, companyId } = await requierePermiso('sst.reportes.eliminar')
   if (!authorized || !user) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
+  /*
+   * Si el reporte ya pasó a la Matriz de Mejoras, ese registro se va con él.
+   *
+   * El registro de la matriz no existe por sí solo: es el reporte del
+   * trabajador convertido en hallazgo. Dejándolo vivo quedaba un registro
+   * apuntando a un reporte borrado, sin forma de volver a lo que se reportó
+   * ni de saber de dónde salió.
+   */
+  const { data: enMatriz } = await supabase.from('matriz_registros')
+    .select('id, numero').eq('reporte_id', params.id).eq('company_id', companyId)
+  const numeros = (enMatriz ?? []).map((r: any) => r.numero)
+
+  // Primero la matriz: la llave es ON DELETE SET NULL, así que borrar el
+  // reporte antes dejaría el registro huérfano y sin forma de encontrarlo.
+  if (numeros.length) {
+    const { error: eM } = await supabase.from('matriz_registros')
+      .delete().eq('reporte_id', params.id).eq('company_id', companyId)
+    if (eM) return NextResponse.json({ error: eM.message }, { status: 500 })
+  }
+
   const { data, error } = await supabase.from('hse_reports')
     .delete().eq('id', params.id).eq('company_id', companyId).select('codigo')
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!data?.length) return NextResponse.json({ error: 'Reporte no encontrado' }, { status: 404 })
-  return NextResponse.json({ eliminado: data[0].codigo })
+
+  return NextResponse.json({ eliminado: data[0].codigo, matriz_eliminados: numeros })
 }
