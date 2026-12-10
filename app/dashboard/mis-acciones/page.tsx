@@ -15,7 +15,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Wrench, Loader2, CheckCircle, Clock, MapPin, Calendar, AlertTriangle, Send,
+  CalendarClock, Flame, Share2, Lock, History,
 } from 'lucide-react'
+import {
+  type Indicadores, type CambioDeFecha, type Derivacion,
+  esCritica, estadoDeFecha, diasPara, hoy as hoyCol,
+} from '@/lib/gestion-tareas'
 
 interface Accion {
   numero: string
@@ -35,7 +40,14 @@ interface Accion {
   observaciones: string | null
   movido_at: string | null
   reportes: string[]
+  compromiso_cambios: number | null
+  compromiso_historial: CambioDeFecha[] | null
+  derivaciones: Derivacion[] | null
+  /** Si puede escribir la fecha, resuelto en el servidor. */
+  fecha_editable: { puede: true; esPrimera: boolean } | { puede: false; porque: string }
 }
+
+interface Cuenta { id: string; nombre: string; cargo: string | null }
 
 function dia(iso?: string | null): string {
   if (!iso) return '—'
@@ -43,7 +55,7 @@ function dia(iso?: string | null): string {
   return isNaN(d.getTime()) ? '—' : d.toLocaleDateString('es-CO', { day: '2-digit', month: 'long', year: 'numeric' })
 }
 
-const hoy = () => new Date(Date.now() - 5 * 36e5).toISOString().slice(0, 10)
+const hoy = hoyCol
 
 export default function MisAccionesPage() {
   const [acciones, setAcciones] = useState<Accion[]>([])
@@ -52,7 +64,15 @@ export default function MisAccionesPage() {
   const [abierta, setAbierta] = useState<string | null>(null)
   const [texto, setTexto] = useState('')
   const [guardando, setGuardando] = useState(false)
-  const [filtro, setFiltro] = useState<'pendientes' | 'todas'>('pendientes')
+  const [filtro, setFiltro] = useState<'pendientes' | 'criticas' | 'todas'>('pendientes')
+  const [ind, setInd] = useState<Indicadores | null>(null)
+  const [cuentas, setCuentas] = useState<Cuenta[]>([])
+  // Qué formulario está abierto en qué tarjeta: el de la fecha, el de
+  // derivar o el de contar lo que se hizo.
+  const [panel, setPanel] = useState<{ numero: string; cual: 'fecha' | 'derivar' } | null>(null)
+  const [fecha, setFecha] = useState('')
+  const [motivo, setMotivo] = useState('')
+  const [aQuien, setAQuien] = useState('')
 
   const cargar = useCallback(async () => {
     setCargando(true)
@@ -61,6 +81,8 @@ export default function MisAccionesPage() {
       const d = await r.json()
       if (!r.ok) throw new Error(d.error || 'No se pudo cargar')
       setAcciones(d.acciones ?? [])
+      setInd(d.indicadores ?? null)
+      setCuentas(d.aQuienDerivar ?? [])
     } catch (e: any) { setError(e.message) }
     setCargando(false)
   }, [])
@@ -74,7 +96,27 @@ export default function MisAccionesPage() {
     () => acciones.filter(a => a.estado !== 'CERRADA' && a.fecha_compromiso && a.fecha_compromiso < hoy()),
     [acciones])
 
-  const visibles = filtro === 'pendientes' ? [...porHacer, ...enCurso] : acciones
+  const visibles = filtro === 'criticas'
+    ? acciones.filter(esCritica)
+    : filtro === 'pendientes' ? [...porHacer, ...enCurso] : acciones
+
+  /** Una acción de las nuevas contra el servidor, con su cuerpo. */
+  async function mandar(cuerpo: Record<string, unknown>, alSalir: () => void) {
+    setGuardando(true); setError(null)
+    try {
+      const r = await fetch('/api/mis-acciones', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(cuerpo),
+      })
+      const d = await r.json()
+      if (!r.ok) throw new Error(d.error || 'No se pudo guardar')
+      alSalir()
+      await cargar()
+    } catch (e: any) { setError(e.message) }
+    setGuardando(false)
+  }
+
+  const cerrarPanel = () => { setPanel(null); setFecha(''); setMotivo(''); setAQuien('') }
 
   async function registrar(a: Accion) {
     if (!texto.trim()) return
@@ -109,18 +151,40 @@ export default function MisAccionesPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-3">
+      {/* Los indicadores. Lo primero es cuántas tiene abiertas y cuántas de
+          esas hay que mirar hoy: lo demás es consecuencia. */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { n: porHacer.length, t: 'Por hacer', c: '#F59E0B' },
-          { n: enCurso.length, t: 'En ejecución, esperando verificación', c: '#6366F1' },
-          { n: cerradas.length, t: 'Cerradas por SST', c: '#10B981' },
+          { n: ind?.abiertas ?? porHacer.length + enCurso.length, t: 'Abiertas', c: '#F59E0B', i: Clock },
+          { n: ind?.criticas ?? 0, t: 'Críticas', c: '#DC2626', i: Flame },
+          { n: ind?.sinFecha ?? 0, t: 'Sin fecha comprometida', c: '#8B5CF6', i: CalendarClock },
+          { n: ind?.cerradas ?? cerradas.length, t: 'Cerradas por SST', c: '#10B981', i: CheckCircle },
         ].map(x => (
           <div key={x.t} className="terra-card p-3">
-            <p className="text-2xl font-black tabular-nums leading-none" style={{ color: x.c }}>{x.n}</p>
+            <div className="flex items-center gap-1.5">
+              <x.i size={12} style={{ color: x.c }} />
+              <p className="text-2xl font-black tabular-nums leading-none" style={{ color: x.c }}>{x.n}</p>
+            </div>
             <p className="text-[11px] font-bold mt-1.5 leading-tight" style={{ color: 'var(--text-dim)' }}>{x.t}</p>
           </div>
         ))}
       </div>
+
+      {/* El detalle de la fecha, en una línea: lo vencido, lo que está por
+          vencerse y qué tan bien ha cumplido. */}
+      {ind && (
+        <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-[11px] px-1" style={{ color: 'var(--text-dim)' }}>
+          <span><strong style={{ color: ind.vencidas ? '#DC2626' : 'var(--text)' }}>{ind.vencidas}</strong> vencidas</span>
+          <span><strong style={{ color: ind.porVencer ? '#F59E0B' : 'var(--text)' }}>{ind.porVencer}</strong> vencen esta semana</span>
+          <span><strong style={{ color: 'var(--text)' }}>{ind.enProceso}</strong> en ejecución, esperando que SST verifique</span>
+          {ind.aTiempo !== null && (
+            <span>
+              <strong style={{ color: ind.aTiempo >= 80 ? '#10B981' : '#F59E0B' }}>{ind.aTiempo}%</strong>
+              {' '}de las cerradas se hicieron dentro de la fecha comprometida
+            </span>
+          )}
+        </div>
+      )}
 
       {vencidas.length > 0 && (
         <div className="flex items-start gap-2 p-3 rounded-xl text-xs"
@@ -134,7 +198,7 @@ export default function MisAccionesPage() {
       )}
 
       <div className="flex gap-1 p-1 rounded-xl w-fit" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-        {([['pendientes', 'Lo que falta'], ['todas', 'Todas']] as const).map(([k, l]) => (
+        {([['pendientes', 'Lo que falta'], ['criticas', 'Críticas'], ['todas', 'Todas']] as const).map(([k, l]) => (
           <button key={k} onClick={() => setFiltro(k)}
             className="px-3 py-1.5 rounded-lg text-xs font-semibold"
             style={{ background: filtro === k ? 'var(--primary)' : 'transparent', color: filtro === k ? '#fff' : 'var(--text-dim)' }}>
@@ -167,8 +231,18 @@ export default function MisAccionesPage() {
           {visibles.map(a => {
             const cerrada = a.estado === 'CERRADA'
             const enProceso = a.estado === 'EN PROCESO'
-            const vencida = !cerrada && a.fecha_compromiso && a.fecha_compromiso < hoy()
-            const color = cerrada ? '#10B981' : enProceso ? '#6366F1' : vencida ? '#DC2626' : '#F59E0B'
+            const estadoF = estadoDeFecha(a)
+            const vencida = estadoF === 'vencida'
+            const porVencer = estadoF === 'por_vencer'
+            const dias = diasPara(a.fecha_compromiso)
+            const critica = esCritica(a)
+            const color = cerrada ? '#10B981' : vencida ? '#DC2626'
+              : enProceso ? '#6366F1' : '#F59E0B'
+            const puedeFecha = a.fecha_editable?.puede === true
+            const esPrimeraFecha = a.fecha_editable?.puede === true && a.fecha_editable.esPrimera
+            const seCerroLaFecha = a.fecha_editable?.puede === false
+              ? a.fecha_editable.porque : null
+            const historial = a.compromiso_historial ?? []
             return (
               <div key={a.numero} className="terra-card overflow-hidden" style={{ borderLeft: `3px solid ${color}` }}>
                 <div className="p-4 space-y-3">
@@ -182,6 +256,12 @@ export default function MisAccionesPage() {
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full"
                             style={{ background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
                             {a.prioridad}
+                          </span>
+                        )}
+                        {critica && (
+                          <span className="text-[10px] font-black px-2 py-0.5 rounded-full flex items-center gap-1"
+                            style={{ background: 'rgba(220,38,38,0.12)', color: '#DC2626' }}>
+                            <Flame size={9} /> CRÍTICA
                           </span>
                         )}
                         {a.reportes.map(c => (
@@ -203,11 +283,16 @@ export default function MisAccionesPage() {
                         <span className="text-[11px] flex items-center gap-1" style={{ color: 'var(--text-dim)' }}>
                           <Calendar size={11} /> Detectado el {dia(a.fecha)}
                         </span>
-                        {a.fecha_compromiso && (
+                        {a.fecha_compromiso ? (
                           <span className="text-[11px] flex items-center gap-1"
-                            style={{ color: vencida ? '#DC2626' : 'var(--text-dim)' }}>
+                            style={{ color: vencida ? '#DC2626' : porVencer ? '#F59E0B' : 'var(--text-dim)' }}>
                             <Clock size={11} /> Para el {dia(a.fecha_compromiso)}
-                            {vencida ? ' · vencida' : ''}
+                            {vencida ? ` · vencida hace ${Math.abs(dias ?? 0)} día(s)`
+                              : porVencer ? ` · faltan ${dias} día(s)` : ''}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] flex items-center gap-1" style={{ color: '#8B5CF6' }}>
+                            <CalendarClock size={11} /> Sin fecha comprometida
                           </span>
                         )}
                       </div>
@@ -245,7 +330,157 @@ export default function MisAccionesPage() {
                     </div>
                   )}
 
-                  {!cerrada && (
+                  {/* El rastro de la fecha. Una fecha de compromiso que se
+                      mueve sin dejar rastro no compromete a nadie. */}
+                  {historial.length > 0 && (
+                    <div className="rounded-xl px-3 py-2.5"
+                      style={{ background: 'var(--bg)', border: '1px solid var(--border-subtle)' }}>
+                      <p className="text-[10px] font-black uppercase tracking-wider mb-1.5 flex items-center gap-1"
+                        style={{ color: 'var(--text-faint)' }}>
+                        <History size={10} /> La fecha comprometida
+                      </p>
+                      <div className="space-y-1">
+                        {historial.map((h, i) => (
+                          <p key={i} className="text-[11px]" style={{ color: 'var(--text-dim)' }}>
+                            {h.anterior
+                              ? <>Movida del {dia(h.anterior)} al <strong style={{ color: 'var(--text)' }}>{dia(h.fecha)}</strong></>
+                              : <>Comprometida para el <strong style={{ color: 'var(--text)' }}>{dia(h.fecha)}</strong></>}
+                            {' · '}{h.por}
+                            {h.motivo ? <> · {h.motivo}</> : null}
+                          </p>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Las derivaciones: de quién venía y por qué llegó aquí. */}
+                  {(a.derivaciones ?? []).length > 0 && (
+                    <div className="rounded-xl px-3 py-2.5"
+                      style={{ background: 'rgba(139,92,246,0.06)', border: '1px solid rgba(139,92,246,0.2)' }}>
+                      <p className="text-[10px] font-black uppercase tracking-wider mb-1 flex items-center gap-1"
+                        style={{ color: '#8B5CF6' }}>
+                        <Share2 size={10} /> Derivaciones
+                      </p>
+                      {(a.derivaciones ?? []).map((d, i) => (
+                        <p key={i} className="text-[11px]" style={{ color: 'var(--text-dim)' }}>
+                          {d.de} → <strong style={{ color: 'var(--text)' }}>{d.a}</strong> · {d.motivo}
+                        </p>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* ── Comprometerse con una fecha ── */}
+                  {!cerrada && panel?.numero === a.numero && panel.cual === 'fecha' && (
+                    <div className="space-y-2 rounded-xl p-3"
+                      style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}>
+                      <label className="block text-[11px] font-bold" style={{ color: 'var(--text-dim)' }}>
+                        {esPrimeraFecha
+                          ? '¿Para cuándo se compromete a tenerlo listo?'
+                          : 'Nueva fecha. Es el único cambio que puede hacer: después hay que hablar con SST.'}
+                      </label>
+                      <input type="date" value={fecha} min={hoy()}
+                        onChange={e => setFecha(e.target.value)}
+                        className="w-full rounded-xl px-3 py-2.5 text-sm"
+                        style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text)' }} />
+                      {!esPrimeraFecha && (
+                        <textarea value={motivo} onChange={e => setMotivo(e.target.value)} rows={2}
+                          placeholder="¿Por qué se mueve la fecha? Ej.: el repuesto llega el 20."
+                          className="w-full rounded-xl px-3 py-2.5 text-sm"
+                          style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text)' }} />
+                      )}
+                      <div className="flex gap-2">
+                        <button onClick={cerrarPanel}
+                          className="flex-1 px-4 py-2 rounded-lg text-sm font-semibold"
+                          style={{ border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+                          Cancelar
+                        </button>
+                        <button disabled={guardando || !fecha || (!esPrimeraFecha && !motivo.trim())}
+                          onClick={() => mandar(
+                            { numero: a.numero, accion: 'fecha', fecha_compromiso: fecha, motivo },
+                            cerrarPanel)}
+                          className="flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-bold disabled:opacity-50"
+                          style={{ background: '#8B5CF6', color: '#fff' }}>
+                          {guardando ? <Loader2 size={14} className="animate-spin" /> : <CalendarClock size={14} />}
+                          {esPrimeraFecha ? 'Comprometerme' : 'Mover la fecha'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ── Derivar al que sí le corresponde ── */}
+                  {!cerrada && panel?.numero === a.numero && panel.cual === 'derivar' && (
+                    <div className="space-y-2 rounded-xl p-3"
+                      style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}>
+                      <label className="block text-[11px] font-bold" style={{ color: 'var(--text-dim)' }}>
+                        ¿A quién le corresponde? Deja de ser suya y pasa a ser de quien escoja.
+                      </label>
+                      <select value={aQuien} onChange={e => setAQuien(e.target.value)}
+                        className="w-full rounded-xl px-3 py-2.5 text-sm"
+                        style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text)' }}>
+                        <option value="">Escoja a quién</option>
+                        {cuentas.map(c => (
+                          <option key={c.id} value={c.id}>
+                            {c.nombre}{c.cargo ? ` — ${c.cargo}` : ''}
+                          </option>
+                        ))}
+                      </select>
+                      <textarea value={motivo} onChange={e => setMotivo(e.target.value)} rows={2}
+                        placeholder="¿Por qué no le corresponde? Quien la reciba necesita saberlo."
+                        className="w-full rounded-xl px-3 py-2.5 text-sm"
+                        style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text)' }} />
+                      <div className="flex gap-2">
+                        <button onClick={cerrarPanel}
+                          className="flex-1 px-4 py-2 rounded-lg text-sm font-semibold"
+                          style={{ border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+                          Cancelar
+                        </button>
+                        <button disabled={guardando || !aQuien || !motivo.trim()}
+                          onClick={() => mandar(
+                            { numero: a.numero, accion: 'derivar', a_id: aQuien, motivo },
+                            cerrarPanel)}
+                          className="flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-bold disabled:opacity-50"
+                          style={{ background: '#0EA5E9', color: '#fff' }}>
+                          {guardando ? <Loader2 size={14} className="animate-spin" /> : <Share2 size={14} />}
+                          Derivar
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Los dos botones de gestión, cuando no hay panel abierto. */}
+                  {!cerrada && !panel && abierta !== a.numero && (
+                    <div className="flex gap-2">
+                      {puedeFecha ? (
+                        <button onClick={() => {
+                          setPanel({ numero: a.numero, cual: 'fecha' })
+                          setFecha(a.fecha_compromiso ?? ''); setMotivo('')
+                        }}
+                          className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold"
+                          style={{ border: '1px solid rgba(139,92,246,0.4)', color: '#8B5CF6' }}>
+                          <CalendarClock size={13} />
+                          {esPrimeraFecha ? 'Poner fecha' : 'Mover la fecha (una vez)'}
+                        </button>
+                      ) : seCerroLaFecha ? (
+                        <span className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-[11px] text-center leading-tight"
+                          style={{ border: '1px dashed var(--border)', color: 'var(--text-faint)' }}
+                          title={seCerroLaFecha}>
+                          <Lock size={12} className="flex-shrink-0" /> Fecha fijada · solo SST la mueve
+                        </span>
+                      ) : null}
+                      {cuentas.length > 0 && (
+                        <button onClick={() => {
+                          setPanel({ numero: a.numero, cual: 'derivar' })
+                          setAQuien(''); setMotivo('')
+                        }}
+                          className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold"
+                          style={{ border: '1px solid rgba(14,165,233,0.4)', color: '#0EA5E9' }}>
+                          <Share2 size={13} /> No me corresponde
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {!cerrada && !panel && (
                     abierta === a.numero ? (
                       <div className="space-y-2">
                         <label className="block text-[11px] font-bold" style={{ color: 'var(--text-dim)' }}>

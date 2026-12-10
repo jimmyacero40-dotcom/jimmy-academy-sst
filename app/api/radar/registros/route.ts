@@ -425,15 +425,34 @@ export async function PATCH(req: NextRequest) {
     cambios.movido_at = new Date().toISOString()
 
     // Se anota qué se tocó aquí, para que la próxima carga del PDF no lo pise.
-    let q = supabase.from('matriz_registros').select('numero, editado_en_plataforma').in('numero', numeros)
+    let q = supabase.from('matriz_registros')
+      .select('numero, editado_en_plataforma, fecha_compromiso, compromiso_historial')
+      .in('numero', numeros)
     if (companyId) q = q.eq('company_id', companyId)
     const { data: previos } = await q
 
     for (const p of previos ?? []) {
       const marcados = new Set<string>([...(p.editado_en_plataforma ?? []), ...Object.keys(cambios)
         .filter(c => (EDITABLES as readonly string[]).includes(c))])
+
+      // La fecha de compromiso deja rastro también cuando la mueve SST. A
+      // quien gestiona la tarea solo se le permite moverla una vez, y
+      // entonces viene a pedirle a SST una nueva: si ese cambio no quedara
+      // escrito, en el rastro aparecería una fecha que nadie puso.
+      const extra: Record<string, any> = {}
+      if (cambios.fecha_compromiso !== undefined
+        && String(cambios.fecha_compromiso ?? '') !== String((p as any).fecha_compromiso ?? '')) {
+        extra.compromiso_historial = [...(((p as any).compromiso_historial as any[]) ?? []), {
+          fecha: cambios.fecha_compromiso,
+          anterior: (p as any).fecha_compromiso ?? null,
+          por: user.name ?? 'SST', por_id: user.id,
+          at: new Date().toISOString(),
+          motivo: String(b.motivo_fecha ?? '').trim() || 'La cambió SST',
+        }]
+      }
+
       let qu = supabase.from('matriz_registros')
-        .update({ ...cambios, editado_en_plataforma: [...marcados] })
+        .update({ ...cambios, ...extra, editado_en_plataforma: [...marcados] })
         .eq('numero', p.numero)
       if (companyId) qu = qu.eq('company_id', companyId)
       const { error } = await qu
