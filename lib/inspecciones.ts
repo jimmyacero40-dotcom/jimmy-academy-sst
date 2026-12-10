@@ -131,6 +131,25 @@ export interface Formato {
    * haber cambiado.
    */
   revision: number
+  /**
+   * Cómo se dibuja la hoja.
+   *
+   * 'elementos-en-filas' es la del FR20 y el FR34: un elemento por renglón y
+   * los criterios en columnas. 'elementos-en-columnas' es la del FR42: los
+   * criterios bajan por la izquierda y cada botiquín ocupa su propia
+   * columna, tres por hoja. Es la misma inspección dibujada al revés: el
+   * modelo de datos no cambia, cambia la hoja.
+   */
+  orientacion: 'elementos-en-filas' | 'elementos-en-columnas'
+  /**
+   * Cuántos renglones de elementos trae impresa la hoja.
+   *
+   * La hoja tiene un número fijo de renglones y los que sobran van en
+   * blanco. Si no caben, se abre una hoja nueva con el encabezado completo,
+   * como en los registros físicos. Son trece en el FR20, diez en el FR34 y
+   * tres botiquines en el FR42: cada formato trae los suyos.
+   */
+  filas_elemento: number
   /** Las mismas columnas, pero agrupadas como las agrupa la hoja. */
   columnas_elemento: BandaElemento[]
   /** El dibujo que el formato lleva al final, si lo lleva. */
@@ -313,8 +332,10 @@ export const FR20: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   indicaciones: 'Marque de la siguiente forma: C, si cumple el criterio; '
     + 'NC, si no cumple el criterio y NA: cuando no aplique',
   campos_elemento: ['agente', 'capacidad', 'fecha_recarga', 'empresa_recarga'],
-  // Revisión 2: los anchos pasaron a ser los del Excel, en caracteres.
-  revision: 2,
+  orientacion: 'elementos-en-filas',
+  filas_elemento: 13,
+  // Revisión 3: cada formato dice cuántos renglones trae su hoja.
+  revision: 3,
   // Agrupadas como las agrupa la hoja: «INFORMACIÓN ETIQUETA» es una banda
   // sobre tres columnas, no tres columnas sueltas.
   columnas_elemento: [
@@ -398,6 +419,143 @@ export const FR20: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
         { id: 'intemperie', titulo: 'Protección a intemperie',
           ayuda: 'Si está afuera, que tenga cubierta. El sol y la lluvia dañan '
                + 'la etiqueta y oxidan el cilindro. Adentro va NA.' },
+      ],
+    },
+  ],
+}
+
+// ─── El formato AVC-FR34, de camillas ────────────────────────────────────
+// Tiene la misma forma que el FR20: una camilla por renglón y los criterios
+// en columnas. Lo que cambia es que la identificación es una sola columna
+// —dónde está la camilla— y que los criterios no van girados, porque en el
+// Excel caben de frente.
+
+export const FR34: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
+  codigo: 'AVC-FR34',
+  version: '1',
+  nombre: 'Inspección a camillas de emergencia',
+  tipo_recurso: 'camilla',
+  periodicidad: 'trimestral',   // es la que viene marcada con X en el Excel
+  indicaciones: 'Marque C, si Cumple con el criterio evaluado; NC si No '
+    + 'cumple con el criterio evaluado y NA si No Aplica',
+  campos_elemento: [],
+  orientacion: 'elementos-en-filas',
+  filas_elemento: 10,
+  // Revisión 2: la hoja dice cuántos renglones trae.
+  revision: 2,
+  // Una sola columna de identificación: la hoja pregunta dónde está la
+  // camilla y nada más. Los anchos son los del Excel, en caracteres.
+  columnas_elemento: [
+    {
+      titulo: null,
+      columnas: [
+        { clave: 'ubicacion', etiqueta: 'Ubicación en la camilla', ancho: 25.4 },
+      ],
+    },
+  ],
+  pie_imagen: null,
+  pie_titulo: null,
+  fecha_responsable: '2025-12-10',
+  fecha_revision: null,
+  activo: true,
+  // Los diez criterios de la hoja, en su orden. El Excel no los agrupa: van
+  // todos bajo «CRITERIOS A EVALUAR».
+  grupos: [
+    {
+      id: 'criterios',
+      titulo: 'Criterios a evaluar',
+      criterios: [
+        { id: 'visibilidad', titulo: 'Visibilidad de la camilla',
+          ayuda: 'Que se vea desde lejos y nadie tenga que buscarla.' },
+        { id: 'acceso', titulo: 'Acceso libre y sin obstrucciones',
+          ayuda: 'Que se pueda llegar a ella sin mover nada.' },
+        { id: 'sin_estorbos', titulo: 'Ausencia de elementos que impidan su uso' },
+        { id: 'senalizacion', titulo: 'Señalización adecuada y visible' },
+        { id: 'soporte', titulo: 'Estado del soporte o base de la camilla' },
+        { id: 'correas', titulo: 'Estado de las correas de seguridad',
+          ayuda: 'Que estén completas, sin roturas y que cierren.' },
+        { id: 'cervical', titulo: 'Estado del inmovilizador cervical' },
+        { id: 'inmov_superiores', titulo: 'Estado de los inmovilizadores para extremidades superiores' },
+        { id: 'inmov_inferiores', titulo: 'Estado de los inmovilizadores para extremidades inferiores' },
+        { id: 'general', titulo: 'Estado general de la camilla' },
+      ],
+    },
+  ],
+}
+
+// ─── El formato AVC-FR42, de botiquines ──────────────────────────────────
+// Este va al revés que los otros: los criterios bajan por la izquierda y
+// cada botiquín ocupa su propia columna, tres por hoja. Es la misma
+// inspección —elementos con criterios marcados— dibujada de otra forma, así
+// que el modelo de datos es el mismo y solo cambia la hoja.
+
+export const FR42: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
+  codigo: 'AVC-FR42',
+  version: '1',
+  nombre: 'Inspección a botiquines de emergencia',
+  tipo_recurso: 'botiquin',
+  periodicidad: 'bimensual',   // es la que viene marcada con X en el Excel
+  indicaciones: 'En este formato encuentra el espacio para inspeccionar tres '
+    + 'botiquines, la información debe ser diligenciada completamente, cada '
+    + 'espacio de botiquín se diferencia por el color. Marque con una X el '
+    + 'criterio según corresponda y escriba las recomendaciones a las que '
+    + 'haya lugar.',
+  campos_elemento: [],
+  orientacion: 'elementos-en-columnas',
+  filas_elemento: 3,
+  // Revisión 2: la hoja dice cuántos espacios de botiquín trae.
+  revision: 2,
+  // Lo único que la hoja pregunta de cada botiquín es dónde está.
+  columnas_elemento: [
+    {
+      titulo: null,
+      columnas: [
+        { clave: 'ubicacion', etiqueta: 'Lugar de ubicación', ancho: 31.6 },
+      ],
+    },
+  ],
+  pie_imagen: null,
+  pie_titulo: null,
+  fecha_responsable: '2025-12-09',
+  fecha_revision: null,
+  activo: true,
+  // Los dos bloques de la hoja: cómo está puesto el botiquín, y qué tiene
+  // adentro. El contenido es la dotación que exige la resolución: cada
+  // elemento se marca como un criterio más, que es como lo hace el Excel.
+  grupos: [
+    {
+      id: 'ubicacion',
+      titulo: 'Aspectos generales de ubicación',
+      criterios: [
+        { id: 'senalizacion', titulo: '¿Cuenta con señalización visible?' },
+        { id: 'sin_obstaculos', titulo: '¿Se encuentra libre de obstáculos que dificulten su acceso?' },
+        { id: 'limpio', titulo: '¿Se encuentra limpio y sin polvo?' },
+        { id: 'buen_estado', titulo: '¿El botiquín se encuentra en buen estado (costuras, correas)?' },
+        { id: 'conocido', titulo: '¿Conocen los trabajadores su ubicación?' },
+        { id: 'altura', titulo: '¿El botiquín está ubicado a una altura accesible (entre 90 y 150 cm)?' },
+        { id: 'organizado', titulo: '¿Los elementos están organizados y embalados adecuadamente (sin humedad, empacados, sin roturas)?' },
+        { id: 'cerrado', titulo: '¿El botiquín está correctamente cerrado o asegurado?' },
+      ],
+    },
+    {
+      id: 'contenido',
+      titulo: 'Contenido del botiquín',
+      criterios: [
+        { id: 'gasas', titulo: 'Gasas limpias (paquete x 20)' },
+        { id: 'esparadrapo', titulo: 'Esparadrapo de tela Rollo de 4" (1 unidad)' },
+        { id: 'bajalenguas', titulo: 'Bajalenguas (paquete por 20)' },
+        { id: 'guantes', titulo: 'Guantes de látex para examen (10 pares)' },
+        { id: 'venda_elastica_2', titulo: 'Venda elástica 2 x 5 yardas (1 unidad)' },
+        { id: 'venda_elastica_3', titulo: 'Venda elástica 3 x 5 yardas (1 unidad)' },
+        { id: 'venda_elastica_5', titulo: 'Venda elástica 5 x 5 yardas (1 unidad)' },
+        { id: 'venda_algodon_3', titulo: 'Venda de algodón 3 x 5 yardas (1 unidad)' },
+        { id: 'venda_algodon_5', titulo: 'Venda de algodón 5 x 5 yardas (1 unidad)' },
+        { id: 'yodopovidona', titulo: 'Yodopovidona (jabón quirúrgico) (1 unidad)' },
+        { id: 'solucion_salina', titulo: 'Solución salina 250 cc o 500 cc (2 unidades)' },
+        { id: 'termometro', titulo: 'Termómetro digital (1 unidad)' },
+        { id: 'alcohol', titulo: 'Alcohol antiséptico (1 unidad)' },
+        { id: 'curas', titulo: 'Curas (30 unidades)' },
+        { id: 'tapabocas', titulo: 'Tapabocas quirúrgico (10 unidades)' },
       ],
     },
   ],

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
-import { FR20 } from '@/lib/inspecciones'
+import { FR20, FR34, FR42 } from '@/lib/inspecciones'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,7 +11,7 @@ const ROLES = ['superadmin', 'admin', 'analista_sst']
 const ROLES_EDICION = ['superadmin', 'admin']
 
 /** Los formatos sembrados de fábrica. Se crean la primera vez que se entra. */
-const DE_FABRICA = [FR20]
+const DE_FABRICA = [FR20, FR34, FR42]
 
 /**
  * Los formatos de inspección de la empresa.
@@ -64,6 +64,13 @@ export async function GET() {
 
     if (atrasado || !((f as any).columnas_elemento ?? []).length) {
       parches.columnas_elemento = base.columnas_elemento
+      parches.revision = base.revision
+    }
+    // La forma de la hoja —cómo se dibuja y cuántos renglones trae— también
+    // es del dibujo, no contenido que él edite.
+    if (atrasado) {
+      parches.orientacion = base.orientacion
+      parches.filas_elemento = base.filas_elemento
       parches.revision = base.revision
     }
     if (atrasado || !(f as any).pie_imagen) {

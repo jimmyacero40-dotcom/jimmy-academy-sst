@@ -69,7 +69,8 @@ const FILAS = {
 }
 
 /** Cuántos extintores caben en una hoja, como renglones hay en el papel. */
-const POR_HOJA = 13
+/** Los renglones que trae la hoja cuando el formato no lo dice. */
+const POR_HOJA_POR_DEFECTO = 13
 
 /**
  * Lo que las fuentes de serie del PDF saben dibujar.
@@ -138,6 +139,9 @@ export async function exportarInspeccion(
   const criterios = criteriosDe({ grupos: formato.grupos ?? [] })
   const items = inspeccion.items ?? []
   const grupos = (formato.grupos ?? []).filter(g => g.criterios.length)
+  // Los renglones que trae impresa la hoja de ESTE formato. Lo que sobre va
+  // en blanco; lo que no quepa abre hoja nueva con su encabezado.
+  const POR_HOJA = Math.max(1, Number(formato.filas_elemento) || POR_HOJA_POR_DEFECTO)
 
   const [fotoLogo, fotoFirma, fotoPie] = await Promise.all([
     comoDato(logo), comoDato(inspeccion.firma), comoDato(formato.pie_imagen),
@@ -321,9 +325,9 @@ export async function exportarInspeccion(
       rot: string, valor: string, izq = false,
     ) => {
       const abajo = y0 === yFila2
-      rotulo(cx(c0), y0, ex(c1 - c0), h, rot,
+      rotulo(cx(c0), y0, cx(c1) - cx(c0), h, rot,
         { grueso: { left: izq, top: !abajo, bottom: abajo } })
-      celda(cx(c1), y0, ex(c2 - c1), h, valor,
+      celda(cx(c1), y0, cx(c2) - cx(c1), h, valor,
         { size: 7.5, alinear: 'center', grueso: { top: !abajo, bottom: abajo } })
     }
 
@@ -348,9 +352,9 @@ export async function exportarInspeccion(
       const yy = fila === 0 ? y : yFila2
       const h = fila === 0 ? h1 : h2
       const bordes = { top: fila === 0, bottom: fila === 1 }
-      rotulo(cx(c0), yy, ex(c1 - c0), h, o.nombre.toUpperCase(),
+      rotulo(cx(c0), yy, cx(c1) - cx(c0), h, o.nombre.toUpperCase(),
         { size: 5, grueso: bordes })
-      celda(cx(c1), yy, ex(c2 - c1), h, inspeccion.periodicidad === o.id ? 'X' : '',
+      celda(cx(c1), yy, cx(c2) - cx(c1), h, inspeccion.periodicidad === o.id ? 'X' : '',
         { bold: true, size: 9, color: C.rojo, grueso: { ...bordes, right: col === 1 } })
     })
     y += h1 + h2
