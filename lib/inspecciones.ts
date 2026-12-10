@@ -320,7 +320,11 @@ export function contar(
 /** La cuenta de toda la inspección, sumando sus elementos. */
 export function contarTodo(items: ItemInspeccion[], criterios: Criterio[]): Cuenta {
   const total = { c: 0, nc: 0, na: 0, faltan: 0 }
-  for (const it of items) {
+  // Si todavía no se ha anotado nada en ninguno, se cuentan todos: así
+  // el contador dice desde el principio cuánto trae la hoja, en vez de 0/0.
+  const conAlgo = usados(items, criterios)
+  const aContar = conAlgo.length ? conAlgo : items
+  for (const it of aContar) {
     const p = contar(it.respuestas, criterios, it.inventario)
     total.c += p.c; total.nc += p.nc; total.na += p.na; total.faltan += p.faltan
   }
@@ -346,10 +350,37 @@ export function avance(cuenta: Cuenta): { hechos: number; total: number } {
 }
 
 /** ¿Se puede cerrar? Falta algo por marcar, o un NC sin decir qué se encontró. */
+/**
+ * Si de este renglón no se anotó absolutamente nada.
+ *
+ * La hoja trae un número fijo de espacios —tres botiquines, trece
+ * extintores— y no siempre hay tantos. Un renglón que nadie tocó es un
+ * espacio que sobró, no un descuido: se da por no usado y se cierra. Uno a
+ * medias sí es un descuido, y ese sigue sin dejar cerrar, que es para lo
+ * que está la regla.
+ */
+export function sinUsar(it: ItemInspeccion, criterios: Criterio[]): boolean {
+  const p = contar(it.respuestas, criterios, it.inventario)
+  return p.faltan === criterios.length
+    && !String(it.hallazgo ?? '').trim()
+    && !it.foto
+}
+
+/** Los renglones donde sí se inspeccionó algo. */
+export function usados(items: ItemInspeccion[], criterios: Criterio[]): ItemInspeccion[] {
+  return items.filter(it => !sinUsar(it, criterios))
+}
+
 export function loQueFalta(items: ItemInspeccion[], criterios: Criterio[]): string[] {
   const faltas: string[] = []
   if (!items.length) faltas.push('No hay ningún elemento en la inspección.')
-  for (const it of items) {
+
+  const conAlgo = usados(items, criterios)
+  if (items.length && !conAlgo.length) {
+    faltas.push('La inspección está en blanco: no se anotó nada en ningún elemento.')
+  }
+
+  for (const it of conAlgo) {
     const quien = it.codigo || `elemento ${it.orden + 1}`
     const p = contar(it.respuestas, criterios, it.inventario)
     if (p.faltan) faltas.push(`${quien}: faltan ${p.faltan} criterio(s) por marcar.`)

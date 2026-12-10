@@ -10,7 +10,7 @@ import { comprimirImagen } from '@/lib/comprimir-imagen'
 import { exportarInspeccion } from '@/lib/inspeccion-pdf'
 import {
   MARCAS, criteriosDe, contar, contarTodo, loQueFalta, lugarDe,
-  cumplimientoFirme, avance, esInventario,
+  cumplimientoFirme, avance, esInventario, sinUsar,
   type Inspeccion, type ItemInspeccion, type Marca,
 } from '@/lib/inspecciones'
 import { tipoDe } from '@/lib/recursos'
@@ -416,6 +416,10 @@ export default function DiligenciarPage() {
           const p = contar(it.respuestas, criterios, it.inventario)
           const pFirme = cumplimientoFirme(p)
           const pVaEn = avance(p)
+          // Un espacio que nadie tocó no es un descuido: es un espacio que
+          // sobró. Al cerrar la inspección queda cerrado con una línea, como
+          // se raya en papel, y no estorba para cerrar.
+          const noUsado = sinUsar(it, criterios)
           return (
             <div key={it.id} className="rounded-2xl overflow-hidden"
               style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
@@ -443,15 +447,18 @@ export default function DiligenciarPage() {
                   <div className="text-right">
                     <p className="text-lg font-black font-mono"
                       style={{
-                        color: pFirme === null ? '#F59E0B'
+                        color: noUsado ? 'var(--text-faint)'
+                          : pFirme === null ? '#F59E0B'
                           : pFirme === 100 ? '#10B981'
                           : pFirme >= 70 ? '#F59E0B' : '#EF4444',
                       }}>
-                      {pFirme === null ? `${pVaEn.hechos}/${pVaEn.total}` : `${pFirme}%`}
+                      {noUsado ? '—'
+                        : pFirme === null ? `${pVaEn.hechos}/${pVaEn.total}` : `${pFirme}%`}
                     </p>
                     <p className="text-[10px] font-mono"
-                      style={{ color: p.faltan ? '#F59E0B' : 'var(--text-faint)' }}>
-                      {p.faltan ? `faltan ${p.faltan}` : `${p.nc} NC`}
+                      style={{ color: noUsado ? 'var(--text-faint)'
+                        : p.faltan ? '#F59E0B' : 'var(--text-faint)' }}>
+                      {noUsado ? 'sin usar' : p.faltan ? `faltan ${p.faltan}` : `${p.nc} NC`}
                     </p>
                   </div>
                   {editable && p.faltan > 0 && (

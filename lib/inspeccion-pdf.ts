@@ -20,7 +20,7 @@
  */
 
 import {
-  criteriosDe, contar, contarTodo, lugarDe, PERIODICIDADES_FORMATO,
+  criteriosDe, contar, contarTodo, lugarDe, sinUsar, PERIODICIDADES_FORMATO,
   type Formato, type Inspeccion, type ItemInspeccion, type ColumnaElemento,
 } from '@/lib/inspecciones'
 
@@ -198,9 +198,12 @@ export async function exportarInspeccion(
   // resto —la dotación del botiquín— caben en un renglón bajo.
   const altoDeCriterio = (iGrupo: number) =>
     iGrupo === 0 ? FILAS_T.criterioAlto : FILAS_T.criterioBajo
-  const ptCriteriosT = grupos.reduce((acc, g, i) =>
-    acc + g.criterios.length * altoDeCriterio(i)
-    + (i > 0 ? FILAS_T.grupoCabecera : 0), 0)
+  // La hoja transpuesta reparte sus bloques en caras: cada cara lleva uno,
+  // así que la que manda para el alto es la más larga.
+  const ptDeLaCara = (i: number) =>
+    (grupos[i]?.criterios.length ?? 0) * altoDeCriterio(i)
+    + (i > 0 ? FILAS_T.grupoCabecera : 0)
+  const ptCriteriosT = Math.max(1, ...grupos.map((_, i) => ptDeLaCara(i)))
 
   const totalChars = transpuesta
     ? COLS_T.rotulo + COLS_T.numero + COLS_T.aspecto + POR_HOJA * COLS_T.porElemento
@@ -496,14 +499,14 @@ export async function exportarInspeccion(
   }
 
   // ── El pie: el dibujo, las observaciones y la firma ─────────────────
-  const pie = (yDesde: number, ultima: boolean) => {
+  const pie = (yDesde: number, ultima: boolean, conFirma = true) => {
     let y = yDesde + (transpuesta ? 0 : pt(FILAS.respiro2))
 
     // La hoja transpuesta mide su pie desde abajo: la firma necesita unos
     // nueve milímetros para la raya, el rótulo y el nombre, y su banda en el
     // Excel es más angosta que eso. Cuadrándola por puntos caía fuera del
     // papel y no se dibujaba. Las observaciones llenan lo que quede.
-    const ALTO_FIRMA = 9.5
+    const ALTO_FIRMA = conFirma ? 9.5 : 0
     const hObs = transpuesta
       ? Math.max(12, H - M - ALTO_FIRMA - y)
       : pt(FILAS.observaciones)
@@ -544,7 +547,7 @@ export async function exportarInspeccion(
         : pct >= 90 ? C.verdeOk : pct >= 70 ? C.ambar : C.rojo))
       doc.text(soloLoQueDibuja(
         `RESULTADO: ${pct === null ? 'sin calificar' : pct + '% de cumplimiento'}`
-        + ` - ${items.length} elemento(s) - C ${cuenta.c} - NC ${cuenta.nc}`
+        + ` - ${items.filter(x => !sinUsar(x, criterios)).length} elemento(s) - C ${cuenta.c} - NC ${cuenta.nc}`
         + ` - NA ${cuenta.na} (el NA no entra en la cuenta)`),
         xObs + 1.5, y + 8.4)
 
@@ -565,6 +568,8 @@ export async function exportarInspeccion(
           : 'BORRADOR, todavía no está cerrada')),
         DER - 1.5, y + hObs - 1.8, { align: 'right' })
     }
+
+    if (!conFirma) return
 
     // ── La firma, donde la pone el formato: de la columna E a la S ────
     // El blanco entre las observaciones y la raya de la firma. En la hoja
@@ -612,11 +617,43 @@ export async function exportarInspeccion(
    * escribe a mano al lado de lo que no cumplió. Lo que quien inspecciona
    * escribió en la plataforma sale completo en las observaciones del pie.
    */
-  const cuerpoTranspuesto = (yDesde: number, deLaHoja: ItemInspeccion[]): number => {
+  /**
+   * El cuerpo de la hoja transpuesta, una cara a la vez.
+   *
+   * El formato de botiquines trae dos bloques que no caben cómodos en la
+   * misma cara: los aspectos de ubicación y el contenido. Van en caras
+   * aparte —la A y la B— para que la hoja se lea y se escriba, que es de lo
+   * que sirve un formato en papel.
+   */
+  /**
+   * Cerrar con una línea un espacio que no se usó.
+   *
+   * Es lo mismo que se hace en el registro de asistencia y lo mismo que se
+   * hace en papel: si la hoja trae tres espacios de botiquín y solo se
+   * inspeccionaron dos, el tercero se raya para que nadie lo llene después.
+   * Solo se cierra cuando la inspección ya se cerró: mientras es borrador el
+   * espacio sigue sirviendo.
+   */
+  const sellar = (x: number, y: number, w: number, h: number) => {
+    if (inspeccion.estado !== 'cerrada') return
+    doc.setDrawColor(70, 70, 70); doc.setLineWidth(0.5)
+    doc.line(x, y, x + w, y + h)
+    doc.line(x, y + h, x + w, y)
+  }
+
+  /** Si este espacio de la hoja quedó sin usar. */
+  const noSeUso = (it: ItemInspeccion | undefined) =>
+    !it || sinUsar(it, criterios)
+
+  const cuerpoTranspuesto = (
+    yDesde: number, deLaHoja: ItemInspeccion[], cara: number,
+  ): number => {
+    const g = grupos[cara]
+    const deInventario = g?.respuesta === 'inventario'
     const hTit = pt(FILAS_T.elementoTitulo), hRot = pt(FILAS_T.lugarRotulo)
     const hVal = pt(FILAS_T.lugarValor), hCal = pt(FILAS_T.calificacion)
     const hMar = pt(FILAS_T.marcas)
-    const altoCabecera = hTit + hRot + hVal + hCal + hMar
+    const altoCabecera = hTit + hRot + hVal + (deInventario ? 0 : hCal + hMar)
     const wObs = anchoElemT - anchoMarcaT * 3
     const comoLlamarlos = (formato.tipo_recurso ?? 'elemento').toUpperCase()
 
@@ -640,29 +677,29 @@ export async function exportarInspeccion(
       celda(x, y + hTit + hRot, w, hVal, it ? valorDe(it, 'ubicacion') : '',
         { size: 6, grueso: { left: true, right: ultimo } })
 
-      const yCal = y + hTit + hRot + hVal
-      celda(x, yCal, anchoMarcaT * 3, hCal, 'CALIFICACIÓN',
-        { bold: true, size: 5.5, fondo: C.crema, grueso: { left: true } })
-      celda(xObsT(n), yCal, wObs, hCal, 'OBSERVACIONES',
-        { bold: true, size: 5.5, fondo: C.crema, grueso: { right: ultimo } })
-      ;['CUMPLE', 'NO CUMPLE', 'N.A.'].forEach((t, k) => {
-        celda(x + k * anchoMarcaT, yCal + hCal, anchoMarcaT, hMar, t,
-          { bold: true, size: 4.6, fondo: C.crema, grueso: { left: k === 0 } })
-      })
-      celda(xObsT(n), yCal + hCal, wObs, hMar, '',
-        { fondo: C.crema, grueso: { right: ultimo } })
+      if (!deInventario) {
+        const yCal = y + hTit + hRot + hVal
+        celda(x, yCal, anchoMarcaT * 3, hCal, 'CALIFICACIÓN',
+          { bold: true, size: 5.5, fondo: C.crema, grueso: { left: true } })
+        celda(xObsT(n), yCal, wObs, hCal, 'OBSERVACIONES',
+          { bold: true, size: 5.5, fondo: C.crema, grueso: { right: ultimo } })
+        ;['CUMPLE', 'NO CUMPLE', 'N.A.'].forEach((t, k) => {
+          celda(x + k * anchoMarcaT, yCal + hCal, anchoMarcaT, hMar, t,
+            { bold: true, size: 4.6, fondo: C.crema, grueso: { left: k === 0 } })
+        })
+        celda(xObsT(n), yCal + hCal, wObs, hMar, '',
+          { fondo: C.crema, grueso: { right: ultimo } })
+      }
     }
+    const yTablaDesde = y + hTit + hRot
     y += altoCabecera
 
-    // Los grupos de criterios, uno debajo del otro.
-    grupos.forEach((g, ig) => {
-      // El rótulo girado del primer grupo abarca también la cabecera de la
-      // tabla, como en el Excel.
-      const yRotulo = ig === 0 ? yDesde : y
+    // El bloque de esta cara. El rótulo girado abarca también la cabecera
+    // de la tabla, como en el Excel.
+    ;[g].filter(Boolean).forEach(g => {
+      const yRotulo = yDesde
 
-      const deInventario = g.respuesta === 'inventario'
-
-      if (ig > 0) {
+      if (deInventario) {
         // El bloque del contenido lleva su propio encabezado, y cuando es de
         // inventario sus columnas son otras: cuántos hay, cuándo se vencen y
         // si están buenos o malos.
@@ -692,9 +729,9 @@ export async function exportarInspeccion(
         y += hCab
       }
 
-      const h = pt(altoDeCriterio(ig))
+      const h = pt(altoDeCriterio(cara))
       g.criterios.forEach((cr, i) => {
-        const ultimaFila = ig === grupos.length - 1 && i === g.criterios.length - 1
+        const ultimaFila = i === g.criterios.length - 1
         celda(xRotuloT, y, xNumeroT - xRotuloT, h, String(i + 1),
           { size: 5.5, grueso: { bottom: ultimaFila } })
         celda(xNumeroT, y, xAspectoT - xNumeroT, h, cr.titulo,
@@ -734,33 +771,53 @@ export async function exportarInspeccion(
       })
 
       celdaGirada(M, yRotulo, xRotuloT - M, y - yRotulo, g.titulo.toUpperCase(),
-        { grueso: { left: true, bottom: ig === grupos.length - 1 } })
+        { grueso: { left: true, bottom: true } })
     })
+
+    // Los espacios de botiquín que no se usaron quedan cerrados, desde el
+    // renglón del lugar hasta el último criterio.
+    for (let n = 0; n < POR_HOJA; n++) {
+      if (noSeUso(deLaHoja[n])) {
+        sellar(xElemT(n), yTablaDesde, anchoElemT, y - yTablaDesde)
+      }
+    }
 
     return y
   }
 
   // ── Las hojas ───────────────────────────────────────────────────────
-  const hojas = Math.max(1, Math.ceil(items.length / POR_HOJA))
+  const tandas = Math.max(1, Math.ceil(items.length / POR_HOJA))
+  // La hoja transpuesta lleva cada bloque en su propia cara, así que de cada
+  // tanda de elementos salen tantas caras como bloques tenga el formato.
+  const caras = transpuesta ? Math.max(1, grupos.length) : 1
+  const hojas = tandas * caras
   const hFila = pt(FILAS.elemento)
 
   for (let hoja = 0; hoja < hojas; hoja++) {
     if (hoja > 0) doc.addPage()
     let y = encabezado()
 
+    const tanda = Math.floor(hoja / caras)
+    const cara = hoja % caras
+
     // Los trece renglones: los que sobran salen en blanco, como en el papel.
-    const deLaHoja = items.slice(hoja * POR_HOJA, (hoja + 1) * POR_HOJA)
+    const deLaHoja = items.slice(tanda * POR_HOJA, (tanda + 1) * POR_HOJA)
 
     if (transpuesta) {
-      y = cuerpoTranspuesto(y, deLaHoja)
-      pie(y, hoja === hojas - 1)
+      y = cuerpoTranspuesto(y, deLaHoja, cara)
+      // Las observaciones y la firma cierran la tanda: van en su última cara.
+      pie(y, hoja === hojas - 1, cara === caras - 1)
       if (hojas > 1) {
         doc.setFontSize(6); doc.setFont('helvetica', 'normal')
         doc.setTextColor(...C.gris)
-        doc.text(`Hoja ${hoja + 1} de ${hojas}`, DER, M - 1.2, { align: 'right' })
+        doc.text(`Hoja ${hoja + 1} de ${hojas}` + (caras > 1
+          ? ` · cara ${String.fromCharCode(65 + cara)}` : ''),
+          DER, M - 1.2, { align: 'right' })
       }
       continue
     }
+
+    const yFilasDesde = y
 
     for (let f = 0; f < POR_HOJA; f++) {
       const it = deLaHoja[f]
@@ -783,6 +840,14 @@ export async function exportarInspeccion(
         })
       })
       y += hFila
+    }
+
+    // Los renglones que no se usaron quedan cerrados con una línea, como se
+    // raya en papel para que nadie los llene después.
+    for (let f = 0; f < POR_HOJA; f++) {
+      if (noSeUso(deLaHoja[f])) {
+        sellar(M, yFilasDesde + f * hFila, DER - M, hFila)
+      }
     }
 
     pie(y, hoja === hojas - 1)
