@@ -9,7 +9,7 @@ import {
 import { comprimirImagen } from '@/lib/comprimir-imagen'
 import { exportarInspeccion } from '@/lib/inspeccion-pdf'
 import {
-  MARCAS, criteriosDe, contar, contarTodo, loQueFalta,
+  MARCAS, criteriosDe, contar, contarTodo, loQueFalta, lugarDe,
   type Inspeccion, type ItemInspeccion, type Marca,
 } from '@/lib/inspecciones'
 import { tipoDe } from '@/lib/recursos'
@@ -59,6 +59,10 @@ export default function DiligenciarPage() {
   const [faltas, setFaltas] = useState<string[]>([])
   const [guardando, setGuardando] = useState(false)
   const [subiendo, setSubiendo] = useState<string | null>(null)
+  // El membrete del PDF. La hoja de la empresa lo lleva, así que el PDF
+  // también: sin él el formato impreso no se parece al de siempre.
+  const [empresa, setEmpresa] = useState<{ name: string; logo_url: string | null }>(
+    { name: 'AgroVenture Capital', logo_url: null })
 
   const cargar = useCallback(async () => {
     setCargando(true)
@@ -72,6 +76,13 @@ export default function DiligenciarPage() {
   }, [id])
 
   useEffect(() => { if (id) cargar() }, [id, cargar])
+
+  useEffect(() => {
+    fetch('/api/company-info', { cache: 'no-store' })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d?.name) setEmpresa({ name: d.name, logo_url: d.logo_url ?? null }) })
+      .catch(() => { /* sin membrete el PDF sale igual, con el nombre */ })
+  }, [])
 
   const criterios = useMemo(
     () => criteriosDe({ grupos: ins?.formato?.grupos ?? [] }), [ins])
@@ -245,7 +256,7 @@ export default function DiligenciarPage() {
               {ins.formato?.codigo} · {ins.formato?.nombre}
             </p>
             <p className="text-xs mt-0.5" style={{ color: 'var(--text-dim)' }}>
-              {[ins.finca_nombre, ins.sitio_nombre].filter(Boolean).join(' › ') || 'Toda la empresa'}
+              {lugarDe(ins) || 'Toda la empresa'}
               {' · '}{ins.fecha}{ins.hora ? ` ${ins.hora}` : ''}
             </p>
           </div>
@@ -271,8 +282,18 @@ export default function DiligenciarPage() {
         </div>
 
         {editable && (
-          <div className="grid sm:grid-cols-3 gap-3 mt-4 pt-4"
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-4 pt-4"
             style={{ borderTop: '1px solid var(--border)' }}>
+            <div>
+              <label className="flex items-center gap-1.5 text-xs font-bold mb-1" style={{ color: 'var(--text-dim)' }}>
+                Lugar
+                <Ayuda texto="Lo que va en la casilla «Lugar» de la hoja. Si lo deja vacío se escribe la finca y el sitio; si escribe algo, manda lo que escribió." />
+              </label>
+              <input defaultValue={ins.lugar ?? ''}
+                placeholder={[ins.finca_nombre, ins.sitio_nombre].filter(Boolean).join(' - ') || 'Escriba el lugar'}
+                onBlur={e => guardarCabeza({ lugar: e.target.value })}
+                className={campo} style={estiloCampo} />
+            </div>
             <div>
               <label className="block text-xs font-bold mb-1" style={{ color: 'var(--text-dim)' }}>
                 Responsable de la inspección
@@ -499,7 +520,7 @@ export default function DiligenciarPage() {
           background: 'var(--bg)',
           borderTop: '1px solid var(--border)',
         }}>
-        <button onClick={() => exportarInspeccion(ins)}
+        <button onClick={() => exportarInspeccion(ins, empresa.name, empresa.logo_url)}
           className="px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2"
           style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
           <Download size={15} /> Bajar el PDF

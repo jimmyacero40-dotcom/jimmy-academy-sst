@@ -16,6 +16,24 @@
  * manguera no tiene manguera que revisar—. Por eso el NA sale del cálculo de
  * cumplimiento en vez de contar como incumplido.
  */
+/**
+ * Los colores corporativos, sacados del Excel AVC-FR20 celda por celda.
+ *
+ * No son «un verde parecido»: son los que la hoja trae. El formato impreso y
+ * el que sale de la plataforma se ponen uno al lado del otro, y un verde
+ * distinto se nota de una.
+ */
+export const COLORES = {
+  /** El verde de las bandas de rótulo. Lleva letra blanca encima. */
+  verde: '#1B3D29',
+  /** El crema del encabezado de la tabla. */
+  crema: '#EFE693',
+  /** La X de la periodicidad, y los NC. */
+  rojo: '#FF0000',
+  /** La hoja es Arial de punta a punta. */
+  fuente: 'Arial',
+} as const
+
 export type Marca = 'C' | 'NC' | 'NA'
 
 export const MARCAS: { id: Marca; nombre: string; color: string; ayuda: string }[] = [
@@ -56,6 +74,31 @@ export interface GrupoCriterios {
  * inspector es pedirle que copie a mano lo que la plataforma ya sabe, y que
  * se equivoque.
  */
+/**
+ * Una columna de identificación del elemento.
+ *
+ * Sale del inventario, no se diligencia: el inventario es el que sabe el
+ * agente y las libras de ese extintor. Pedírselas otra vez al inspector es
+ * pedirle que copie a mano lo que la plataforma ya sabe, y que se equivoque.
+ */
+export interface ColumnaElemento {
+  /** Una clave del recurso —codigo, ubicacion, vence_at— o una de sus datos. */
+  clave: string
+  etiqueta: string
+  /** Qué tan ancha, en milímetros de la hoja. */
+  ancho?: number
+}
+
+/**
+ * Un grupo de columnas de identificación. Con título es una banda encima
+ * —«INFORMACIÓN ETIQUETA» sobre sus tres columnas, como en el Excel—; sin
+ * título, las columnas ocupan todo el alto del encabezado.
+ */
+export interface BandaElemento {
+  titulo: string | null
+  columnas: ColumnaElemento[]
+}
+
 export interface Formato {
   id: string
   company_id?: string
@@ -70,8 +113,32 @@ export interface Formato {
   grupos: GrupoCriterios[]
   /** Claves de `datos` del recurso que salen como columna informativa. */
   campos_elemento: string[]
+  /** Las mismas columnas, pero agrupadas como las agrupa la hoja. */
+  columnas_elemento: BandaElemento[]
+  /** El dibujo que el formato lleva al final, si lo lleva. */
+  pie_imagen: string | null
+  pie_titulo: string | null
+  /**
+   * El control del documento, que es del formato y no de la inspección:
+   * cuándo lo aprobó el responsable y cuándo toca revisarlo. Poner ahí la
+   * fecha de la inspección es cambiarle el significado a la casilla.
+   */
+  fecha_responsable: string | null
+  fecha_revision: string | null
   activo: boolean
   created_at?: string
+}
+
+/**
+ * Lo que va en la casilla «Lugar» de la hoja.
+ *
+ * Lo escrito a mano manda: si alguien se tomó el trabajo de escribirlo, es
+ * porque el catálogo no lo decía bien.
+ */
+export function lugarDe(i: Pick<Inspeccion, 'lugar' | 'finca_nombre' | 'sitio_nombre'>): string {
+  const aMano = String(i.lugar ?? '').trim()
+  if (aMano) return aMano
+  return [i.finca_nombre, i.sitio_nombre].filter(Boolean).join(' - ')
 }
 
 /** Todos los criterios del formato, en orden, aplanados. */
@@ -91,6 +158,11 @@ export interface Inspeccion {
   consecutivo: string
   finca_id: string | null
   sitio_id: string | null
+  /**
+   * El lugar escrito a mano, que manda sobre finca y sitio en la hoja.
+   * El catálogo sirve para traer los elementos; el lugar es lo que se lee.
+   */
+  lugar: string | null
   fecha: string
   hora: string | null
   responsable_id: string | null
@@ -197,6 +269,34 @@ export const FR20: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   indicaciones: 'Marque de la siguiente forma: C, si cumple el criterio; '
     + 'NC, si no cumple el criterio y NA: cuando no aplique',
   campos_elemento: ['agente', 'capacidad', 'fecha_recarga', 'empresa_recarga'],
+  // Agrupadas como las agrupa la hoja: «INFORMACIÓN ETIQUETA» es una banda
+  // sobre tres columnas, no tres columnas sueltas.
+  columnas_elemento: [
+    {
+      titulo: null,
+      columnas: [
+        { clave: 'codigo', etiqueta: 'Identificación del extintor', ancho: 22 },
+        { clave: 'ubicacion', etiqueta: 'Ubicación del extintor', ancho: 34 },
+        { clave: 'agente', etiqueta: 'Tipo de agente extintor', ancho: 20 },
+        { clave: 'capacidad', etiqueta: 'Capacidad (libras)', ancho: 16 },
+      ],
+    },
+    {
+      titulo: 'INFORMACIÓN ETIQUETA',
+      columnas: [
+        { clave: 'fecha_recarga', etiqueta: 'Fecha de recarga', ancho: 19 },
+        { clave: 'vence_at', etiqueta: 'Fecha de vencimiento de recarga', ancho: 21 },
+        { clave: 'empresa_recarga', etiqueta: 'Empresa que realiza recarga', ancho: 21 },
+      ],
+    },
+  ],
+  // La lámina de las partes del extintor que la hoja lleva al final: es la
+  // referencia de quien inspecciona, para saber cuál pieza es cuál.
+  pie_imagen: '/formatos/fr20-partes-del-extintor.jpg',
+  pie_titulo: 'Conoce las partes del extintor',
+  // Las del Excel que él entregó.
+  fecha_responsable: '2025-12-09',
+  fecha_revision: null,
   activo: true,
   grupos: [
     {

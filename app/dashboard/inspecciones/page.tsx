@@ -44,7 +44,7 @@ export default function InspeccionesPage() {
   const [guardando, setGuardando] = useState(false)
   const [form, setForm] = useState({
     formato_id: '', sitio_id: '', fecha: new Date().toISOString().slice(0, 10),
-    hora: '', responsable_lugar: '', periodicidad: '',
+    hora: '', responsable_lugar: '', periodicidad: '', lugar: '',
   })
   const [cuantos, setCuantos] = useState<number | null>(null)
 
@@ -92,7 +92,7 @@ export default function InspeccionesPage() {
     setForm({
       formato_id: f?.id ?? '', sitio_id: '',
       fecha: new Date().toISOString().slice(0, 10), hora: '',
-      responsable_lugar: '', periodicidad: '',
+      responsable_lugar: '', periodicidad: '', lugar: '',
     })
     setCuantos(null)
     setAbriendo(true)
@@ -111,6 +111,7 @@ export default function InspeccionesPage() {
           fecha: form.fecha,
           hora: form.hora || null,
           responsable_lugar: form.responsable_lugar || null,
+          lugar: form.lugar || null,
           ...(form.periodicidad ? { periodicidad: form.periodicidad } : {}),
         }),
       })
@@ -331,6 +332,19 @@ export default function InspeccionesPage() {
                         + 'en Emergencias › Recursos.'}
                   </p>
                 )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold mb-1" style={{ color: 'var(--text-dim)' }}>
+                  Lugar
+                  <span className="font-normal" style={{ color: 'var(--text-faint)' }}> (lo que va en la hoja)</span>
+                </label>
+                <input value={form.lugar}
+                  onChange={e => setForm(f => ({ ...f, lugar: e.target.value }))}
+                  placeholder={
+                    sitiosActivos.find(s => s.id === form.sitio_id)?.nombre
+                    || 'Escríbalo si no está en la lista de sitios'}
+                  className={campo} style={estiloCampo} />
               </div>
 
               <div className="grid grid-cols-2 gap-3">

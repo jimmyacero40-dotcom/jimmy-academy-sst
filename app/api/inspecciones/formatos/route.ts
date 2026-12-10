@@ -45,6 +45,33 @@ export async function GET() {
       .sort((a: any, b: any) => String(a.codigo).localeCompare(String(b.codigo)))
   }
 
+  // Un formato sembrado antes de que existieran estas piezas —las columnas
+  // agrupadas, la lámina del pie— se queda sin ellas para siempre, porque la
+  // siembra solo mira si el código existe. Se rellena lo que esté vacío, y
+  // nada más: lo que el superadministrador haya cambiado no se pisa.
+  for (const f of formatos) {
+    const base = DE_FABRICA.find(x =>
+      x.codigo.toUpperCase() === String((f as any).codigo).toUpperCase()
+      && x.version === (f as any).version)
+    if (!base) continue
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const parches: any = {}
+    if (!((f as any).columnas_elemento ?? []).length) {
+      parches.columnas_elemento = base.columnas_elemento
+    }
+    if (!(f as any).pie_imagen && base.pie_imagen) {
+      parches.pie_imagen = base.pie_imagen
+      parches.pie_titulo = base.pie_titulo
+    }
+    if (!(f as any).fecha_responsable && base.fecha_responsable) {
+      parches.fecha_responsable = base.fecha_responsable
+    }
+    if (Object.keys(parches).length) {
+      await supabase.from('inspeccion_formatos').update(parches).eq('id', (f as any).id)
+      Object.assign(f as any, parches)
+    }
+  }
+
   return NextResponse.json({
     formatos,
     puedeEditar: ROLES_EDICION.includes(user.role),

@@ -107,7 +107,7 @@ export async function GET(req: Request) {
   }
 
   const { data: filas } = await supabase.from('inspecciones')
-    .select('id, formato_id, consecutivo, finca_id, sitio_id, fecha, hora, '
+    .select('id, formato_id, consecutivo, finca_id, sitio_id, fecha, hora, lugar, '
           + 'responsable_nombre, periodicidad, estado, cerrada_at, created_at')
     .eq('company_id', companyId).order('fecha', { ascending: false }).limit(500)
 
@@ -233,6 +233,11 @@ export async function POST(req: Request) {
     responsable_cargo: b?.responsable_cargo
       ? String(b.responsable_cargo).trim() : (user.cargo ?? null),
     responsable_lugar: b?.responsable_lugar ? String(b.responsable_lugar).trim() : null,
+    // El lugar escrito a mano. Si no lo escriben, el PDF lo arma con la
+    // finca y el sitio; pero no todo lo que se inspecciona está en un sitio
+    // registrado, y obligar a registrarlo antes de poder inspeccionar es
+    // poner el catálogo por delante de la ronda.
+    lugar: b?.lugar ? String(b.lugar).trim() : null,
     periodicidad: String(b?.periodicidad ?? (formato as any).periodicidad),
     creado_por: user.id,
   }).select('id').maybeSingle()
@@ -285,7 +290,7 @@ export async function PATCH(req: Request) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const cabeza: any = {}
   for (const campo of ['responsable_nombre', 'responsable_cargo',
-                       'responsable_lugar', 'observaciones', 'hora']) {
+                       'responsable_lugar', 'observaciones', 'hora', 'lugar']) {
     if (b?.[campo] !== undefined) cabeza[campo] = String(b[campo] ?? '').trim() || null
   }
   if (b?.fecha !== undefined && b.fecha) cabeza.fecha = String(b.fecha).slice(0, 10)
