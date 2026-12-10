@@ -1,42 +1,15 @@
 'use client'
 
 import { useState, useMemo } from 'react'
-import { Loader2, Check, X, ClipboardPaste } from 'lucide-react'
-import { TIPOS, tipoDe, codigoSiguiente, normaliza } from '@/lib/recursos'
+import { Loader2, Check, X, ClipboardPaste, Download } from 'lucide-react'
+import { descargarPlantillaRecursos } from '@/lib/plantilla-recursos'
+import {
+  TIPOS, tipoDe, codigoSiguiente, normaliza, columnasDeCarga,
+  type ColumnaCarga,
+} from '@/lib/recursos'
 
 type SitioCorto = { id: string; nombre: string; finca_id: string | null; activo: boolean }
 type Finca = { id: string; nombre: string; activa: boolean }
-
-/** Una columna que el pegado espera, en el orden en que se espera. */
-type Columna = {
-  clave: string
-  titulo: string
-  /** Dónde va a parar: campo del recurso o campo propio del tipo. */
-  donde: 'recurso' | 'datos'
-  tipo: 'texto' | 'numero' | 'fecha' | 'opcion'
-  opciones?: string[]
-}
-
-/** Las columnas que se esperan para un tipo, en orden. */
-function columnasDe(tipo: string): Columna[] {
-  const def = tipoDe(tipo)
-  const base: Columna[] = [
-    { clave: 'codigo', titulo: 'Código', donde: 'recurso', tipo: 'texto' },
-    { clave: 'sitio', titulo: 'Sitio', donde: 'recurso', tipo: 'texto' },
-    { clave: 'ubicacion', titulo: 'Ubicación exacta', donde: 'recurso', tipo: 'texto' },
-  ]
-  if (def.vencimiento) {
-    base.push({ clave: 'vence_at', titulo: def.vencimiento, donde: 'recurso', tipo: 'fecha' })
-  }
-  for (const c of def.campos) {
-    base.push({
-      clave: c.clave,
-      titulo: c.etiqueta + (c.unidad ? ` (${c.unidad})` : ''),
-      donde: 'datos', tipo: c.tipo, opciones: c.opciones,
-    })
-  }
-  return base
-}
 
 /**
  * Convierte una fecha escrita como la escribe la gente a la que entiende la
@@ -80,7 +53,7 @@ export default function Pegado({
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const columnas = useMemo(() => columnasDe(tipo), [tipo])
+  const columnas = useMemo(() => columnasDeCarga(tipo), [tipo])
 
   /** El sitio que se llama así. Acepta «FINCA › SITIO» y el nombre solo. */
   function buscarSitio(t: string): SitioCorto | null {
@@ -130,7 +103,7 @@ export default function Pegado({
       // después de la carga es peor que no haberlos cargado.
       const trabas: string[] = []
 
-      columnas.forEach((col, j) => {
+      columnas.forEach((col: ColumnaCarga, j: number) => {
         const bruto = (celdas[j] ?? '').trim()
         if (!bruto) return
 
@@ -258,6 +231,11 @@ export default function Pegado({
             El sitio se busca por su nombre; si hay dos sitios iguales en fincas
             distintas, escríbalo como <span className="font-mono">FINCA › SITIO</span>.
           </p>
+          <button onClick={() => descargarPlantillaRecursos(sitios, fincas)}
+            className="mt-2 text-[11px] font-bold flex items-center gap-1.5"
+            style={{ color: 'var(--primary)' }}>
+            <Download size={12} /> Bajar la plantilla con estas columnas ya puestas
+          </button>
         </div>
 
         <textarea value={texto} onChange={e => setTexto(e.target.value)} rows={6}

@@ -23,6 +23,8 @@ export interface CampoPropio {
   ayuda?: string
   obligatorio?: boolean
   unidad?: string
+  /** Qué escribir ahí, para la fila de ejemplo de la plantilla. */
+  ejemplo?: string
 }
 
 export interface DefinicionTipo {
@@ -59,12 +61,14 @@ export const TIPOS: DefinicionTipo[] = [
         obligatorio: true,
         ayuda: 'El agente decide qué fuego apaga. Un ABC sirve para casi todo; '
              + 'uno de agua junto a un tablero eléctrico es un peligro.' },
-      { clave: 'capacidad', etiqueta: 'Capacidad', tipo: 'numero', unidad: 'libras',
+      { clave: 'capacidad', etiqueta: 'Capacidad', tipo: 'numero', unidad: 'libras', ejemplo: '20',
         obligatorio: true, ayuda: 'En libras, como viene marcado en el cilindro.' },
-      { clave: 'fecha_recarga', etiqueta: 'Fecha de la última recarga', tipo: 'fecha',
+      { clave: 'fecha_recarga', etiqueta: 'Fecha de la última recarga', tipo: 'fecha', ejemplo: '15/06/2026',
         ayuda: 'La que dice la etiqueta de la empresa que recargó.' },
-      { clave: 'empresa_recarga', etiqueta: 'Empresa que realiza la recarga', tipo: 'texto' },
-      { clave: 'prueba_hidrostatica', etiqueta: 'Última prueba hidrostática', tipo: 'fecha',
+      { clave: 'empresa_recarga', etiqueta: 'Empresa que realiza la recarga', tipo: 'texto',
+        ejemplo: 'Extintores del Oriente',
+        ayuda: 'A quién reclamarle si la recarga salió mala.' },
+      { clave: 'prueba_hidrostatica', etiqueta: 'Última prueba hidrostática', tipo: 'fecha', ejemplo: '15/06/2023',
         ayuda: 'Se le hace al cilindro cada cinco años. Sin ella el extintor no '
              + 'es confiable aunque esté recargado.' },
     ],
@@ -76,7 +80,7 @@ export const TIPOS: DefinicionTipo[] = [
     campos: [
       { clave: 'clase', etiqueta: 'Clase de botiquín', tipo: 'opcion',
         opciones: ['Fijo', 'Portátil', 'De vehículo'], obligatorio: true },
-      { clave: 'dotacion', etiqueta: 'Dotación de referencia', tipo: 'texto',
+      { clave: 'dotacion', etiqueta: 'Dotación de referencia', tipo: 'texto', ejemplo: 'Resolución 0705 de 2007',
         ayuda: 'Contra qué lista se revisa el contenido. Por ejemplo: '
              + '«Resolución 0705 de 2007».' },
       { clave: 'sellado', etiqueta: '¿Queda sellado?', tipo: 'opcion',
@@ -96,7 +100,9 @@ export const TIPOS: DefinicionTipo[] = [
         opciones: ['Sí', 'No'],
         ayuda: 'Sin inmovilizador no se debe mover a alguien con sospecha de '
              + 'lesión en la columna.' },
-      { clave: 'correas', etiqueta: 'Número de correas de sujeción', tipo: 'numero' },
+      { clave: 'correas', etiqueta: 'Número de correas de sujeción', tipo: 'numero',
+        ejemplo: '3',
+        ayuda: 'Las que de verdad tiene puestas, no las que debería tener. Lo que falte es un hallazgo.' },
     ],
   },
   {
@@ -105,7 +111,7 @@ export const TIPOS: DefinicionTipo[] = [
     campos: [
       { clave: 'clase', etiqueta: 'Clase', tipo: 'opcion',
         opciones: ['Fijo a la red', 'Portátil con solución', 'Combinado con ducha'] },
-      { clave: 'caducidad_solucion', etiqueta: 'Caducidad de la solución', tipo: 'fecha',
+      { clave: 'caducidad_solucion', etiqueta: 'Caducidad de la solución', tipo: 'fecha', ejemplo: '15/06/2027',
         ayuda: 'Solo en los portátiles. El fijo va a la red y no tiene solución.' },
     ],
   },
@@ -114,7 +120,8 @@ export const TIPOS: DefinicionTipo[] = [
     color: '#0284C7', vencimiento: null, periodicidadSugerida: 'mensual',
     campos: [
       { clave: 'accionamiento', etiqueta: 'Accionamiento', tipo: 'opcion',
-        opciones: ['Cadena', 'Palanca', 'Pedal'] },
+        opciones: ['Cadena', 'Palanca', 'Pedal'],
+        ayuda: 'Cómo se abre. Importa porque alguien con los ojos cerrados tiene que encontrarlo a tientas.' },
     ],
   },
   {
@@ -134,10 +141,12 @@ export const TIPOS: DefinicionTipo[] = [
     id: 'kit_derrame', nombre: 'Kit de derrame', plural: 'kits de derrame', articulo: 'el', prefijo: 'KIT',
     color: '#CA8A04', vencimiento: null, periodicidadSugerida: 'trimestral',
     campos: [
-      { clave: 'para', etiqueta: '¿Para qué sustancia?', tipo: 'texto',
+      { clave: 'para', etiqueta: '¿Para qué sustancia?', tipo: 'texto', ejemplo: 'Agroquímicos',
         ayuda: 'Agroquímicos, combustible, aceite. El absorbente no es el mismo '
              + 'para todo.' },
-      { clave: 'contenido', etiqueta: 'Contenido de referencia', tipo: 'texto' },
+      { clave: 'contenido', etiqueta: 'Contenido de referencia', tipo: 'texto',
+        ejemplo: 'Absorbente, pala, bolsa roja, guantes',
+        ayuda: 'Contra qué lista se revisa que esté completo.' },
     ],
   },
   {
@@ -145,6 +154,7 @@ export const TIPOS: DefinicionTipo[] = [
     color: '#7C3AED', vencimiento: null, periodicidadSugerida: 'semestral',
     campos: [
       { clave: 'clase', etiqueta: 'Clase de señal', tipo: 'opcion',
+        ayuda: 'Qué dice la señal.',
         opciones: ['Ruta de evacuación', 'Salida de emergencia', 'Punto de encuentro',
                    'Ubicación de extintor', 'Ubicación de botiquín', 'Prohibición',
                    'Obligación', 'Advertencia'] },
@@ -158,9 +168,15 @@ export const TIPOS: DefinicionTipo[] = [
     color: '#BE123C', vencimiento: 'Vencimiento de parches o batería',
     periodicidadSugerida: 'mensual',
     campos: [
-      { clave: 'marca', etiqueta: 'Marca y modelo', tipo: 'texto' },
-      { clave: 'vence_parches', etiqueta: 'Vencimiento de los parches', tipo: 'fecha' },
-      { clave: 'vence_bateria', etiqueta: 'Vencimiento de la batería', tipo: 'fecha' },
+      { clave: 'marca', etiqueta: 'Marca y modelo', tipo: 'texto',
+        ejemplo: 'Zoll AED Plus',
+        ayuda: 'Los parches y la batería son por marca: sin esto no se sabe cuál repuesto pedir.' },
+      { clave: 'vence_parches', etiqueta: 'Vencimiento de los parches', tipo: 'fecha',
+        ejemplo: '15/06/2027',
+        ayuda: 'Un parche vencido no pega y el aparato no descarga.' },
+      { clave: 'vence_bateria', etiqueta: 'Vencimiento de la batería', tipo: 'fecha',
+        ejemplo: '15/06/2028',
+        ayuda: 'Se vence aunque nunca se haya usado el aparato.' },
     ],
   },
 ]
@@ -314,4 +330,69 @@ export function codigoSiguiente(tipo: string, codigosUsados: string[]): string {
 export function normaliza(s: string): string {
   return (s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '')
     .trim().toUpperCase().replace(/\s+/g, ' ')
+}
+
+// ─── Las columnas de la carga masiva ──────────────────────────────────────
+// Un solo orden para el pegado desde Excel y para la plantilla que se baja.
+// Si cada uno tuviera el suyo, el día que se agregue un campo la plantilla
+// diría una cosa y el pegado entendería otra, y la carga entraría corrida
+// sin que nadie se dé cuenta.
+
+export interface ColumnaCarga {
+  clave: string
+  titulo: string
+  /** Dónde va a parar: campo del recurso o campo propio del tipo. */
+  donde: 'recurso' | 'datos'
+  tipo: 'texto' | 'numero' | 'fecha' | 'opcion'
+  opciones?: string[]
+  /** Qué escribir ahí, para la fila de ejemplo de la plantilla. */
+  ejemplo?: string
+  /** La instrucción que va en la nota de la celda del encabezado. */
+  instruccion?: string
+}
+
+export function columnasDeCarga(tipo: string): ColumnaCarga[] {
+  const def = tipoDe(tipo)
+  const cols: ColumnaCarga[] = [
+    {
+      clave: 'codigo', titulo: 'Código', donde: 'recurso', tipo: 'texto',
+      ejemplo: `${def.prefijo}-001`,
+      instruccion: `La placa del recurso. Si la deja vacía, la plataforma asigna `
+        + `${def.prefijo}-001 y los que sigan. No puede repetirse.`,
+    },
+    {
+      clave: 'sitio', titulo: 'Sitio', donde: 'recurso', tipo: 'texto',
+      ejemplo: 'Bodega de agroquímicos',
+      instruccion: 'Escójalo de la lista. Tiene que existir ya en Emergencias › '
+        + 'Sitios: una fila con un sitio que no existe no entra, porque el '
+        + 'recurso quedaría sin lugar.',
+    },
+    {
+      clave: 'ubicacion', titulo: 'Ubicación exacta', donde: 'recurso', tipo: 'texto',
+      ejemplo: 'Pared norte, junto a la puerta',
+      instruccion: 'Lo que le diría a alguien para que lo encuentre sin preguntar.',
+    },
+  ]
+  if (def.vencimiento) {
+    cols.push({
+      clave: 'vence_at', titulo: def.vencimiento, donde: 'recurso', tipo: 'fecha',
+      ejemplo: '15/06/2027',
+      instruccion: 'Día/mes/año. La plataforma avisa 30 días antes y sigue '
+        + 'avisando mientras siga vencida.',
+    })
+  }
+  for (const c of def.campos) {
+    cols.push({
+      clave: c.clave,
+      titulo: c.etiqueta + (c.unidad ? ` (${c.unidad})` : ''),
+      donde: 'datos', tipo: c.tipo, opciones: c.opciones,
+      ejemplo: c.ejemplo
+        ?? (c.tipo === 'opcion' ? (c.opciones ?? [])[0]
+          : c.tipo === 'fecha' ? '15/06/2027' : ''),
+      instruccion: c.tipo === 'opcion'
+        ? (c.ayuda ? c.ayuda + ' ' : '') + 'Solo valores de la lista.'
+        : c.ayuda,
+    })
+  }
+  return cols
 }

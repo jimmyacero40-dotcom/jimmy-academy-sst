@@ -3,9 +3,10 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
   Package, Plus, Loader2, Pencil, Trash2, Info, Camera, X, ClipboardPaste,
-  AlertTriangle, MapPin, Search,
+  AlertTriangle, MapPin, Search, Download,
 } from 'lucide-react'
 import { comprimirImagen } from '@/lib/comprimir-imagen'
+import { descargarPlantillaRecursos } from '@/lib/plantilla-recursos'
 import {
   TIPOS, PERIODICIDADES, ESTADOS, tipoDe, estadoDe, periodicidadDe,
   vigenciaDe, codigoSiguiente, normaliza, deDe,
@@ -241,6 +242,12 @@ export default function RecursosPage() {
         </div>
         {puedeEditar && (
           <div className="flex gap-2 shrink-0">
+            <button onClick={() => descargarPlantillaRecursos(sitios, fincas)}
+              title="Baja un Excel con una hoja por cada clase de recurso, las listas ya puestas y la instrucción de cada columna"
+              className="px-3 py-2 rounded-xl text-sm font-bold flex items-center gap-2"
+              style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+              <Download size={15} /> Plantilla
+            </button>
             <button onClick={() => setPegando(true)}
               className="px-3 py-2 rounded-xl text-sm font-bold flex items-center gap-2"
               style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
