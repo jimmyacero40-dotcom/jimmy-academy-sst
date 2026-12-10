@@ -10,7 +10,7 @@ import { comprimirImagen } from '@/lib/comprimir-imagen'
 import { exportarInspeccion } from '@/lib/inspeccion-pdf'
 import {
   MARCAS, criteriosDe, contar, contarTodo, loQueFalta, lugarDe,
-  cumplimientoFirme, avance,
+  cumplimientoFirme, avance, esInventario,
   type Inspeccion, type ItemInspeccion, type Marca,
 } from '@/lib/inspecciones'
 import { tipoDe } from '@/lib/recursos'
@@ -47,6 +47,14 @@ function Ayuda({ texto }: { texto: string }) {
  * bodega con el celular en la mano pierde señal, y una hora de inspección que
  * se perdió por no haber apretado «Guardar» no se repite.
  */
+/** Cómo está un insumo. Bueno cuenta como cumple; malo, como no cumple. */
+const ESTADOS_INSUMO = [
+  { id: 'bueno' as const, nombre: 'BUENO', color: '#10B981',
+    ayuda: 'Está, sirve y no se ha vencido.' },
+  { id: 'malo' as const, nombre: 'MALO', color: '#EF4444',
+    ayuda: 'Falta, está dañado o ya se venció. Cuenta como no cumple.' },
+]
+
 export default function DiligenciarPage() {
   const params = useParams()
   const router = useRouter()
@@ -169,13 +177,18 @@ export default function DiligenciarPage() {
   function todoC(item: ItemInspeccion) {
     if (!editable || !ins) return
     const actuales = { ...(item.respuestas ?? {}) }
-    for (const c of criterios) if (!actuales[c.id]) actuales[c.id] = 'C'
+    const inv = { ...(item.inventario ?? {}) }
+    for (const c of criterios) {
+      if (esInventario(c)) {
+        if (!inv[c.id]?.estado) inv[c.id] = { ...(inv[c.id] ?? {}), estado: 'bueno' }
+      } else if (!actuales[c.id]) actuales[c.id] = 'C'
+    }
     setIns(prev => prev && ({
       ...prev,
       items: (prev.items ?? []).map(x =>
-        x.id === item.id ? { ...x, respuestas: actuales } : x),
+        x.id === item.id ? { ...x, respuestas: actuales, inventario: inv } : x),
     }))
-    guardarItem(item.id, { respuestas: actuales })
+    guardarItem(item.id, { respuestas: actuales, inventario: inv })
   }
 
   async function guardarCabeza(cambios: any) {
@@ -400,7 +413,7 @@ export default function DiligenciarPage() {
       {/* ── Una tarjeta por elemento ────────────────────────────────── */}
       <div className="space-y-3">
         {items.map(it => {
-          const p = contar(it.respuestas, criterios)
+          const p = contar(it.respuestas, criterios, it.inventario)
           const pFirme = cumplimientoFirme(p)
           const pVaEn = avance(p)
           return (
@@ -463,6 +476,70 @@ export default function DiligenciarPage() {
                     <div className="space-y-1">
                       {g.criterios.map(cr => {
                         const m = it.respuestas?.[cr.id]
+
+                        // De los insumos no se dice si «cumplen»: se anota
+                        // cuántos hay, cuándo se vencen y si están buenos o
+                        // malos, que es lo que pide la hoja y lo que sirve
+                        // para reponer antes de que se venza.
+                        if (g.respuesta === 'inventario') {
+                          const r = it.inventario?.[cr.id] ?? {}
+                          const ponerInv = (cambio: any) => guardarItem(it.id, {
+                            inventario: { ...(it.inventario ?? {}), [cr.id]: { ...r, ...cambio } },
+                          })
+                          const vencido = r.vence && r.vence < new Date().toISOString().slice(0, 10)
+                          return (
+                            <div key={cr.id}
+                              className="flex flex-wrap items-center gap-1.5 py-1 rounded-lg px-1"
+                              style={{ background: vencido ? 'rgba(239,68,68,0.07)' : 'transparent' }}>
+                              <div className="flex items-center gap-1.5 min-w-0 flex-1 basis-full sm:basis-auto">
+                                <span className="text-xs truncate" style={{ color: 'var(--text)' }}>
+                                  {cr.titulo}
+                                </span>
+                                {vencido && (
+                                  <span className="text-[9px] font-black px-1 rounded shrink-0"
+                                    style={{ background: 'rgba(239,68,68,0.2)', color: '#F87171' }}>
+                                    VENCIDO
+                                  </span>
+                                )}
+                              </div>
+                              <input type="number" min={0} inputMode="numeric"
+                                defaultValue={r.cantidad ?? ''} disabled={!editable}
+                                title="Cuántos hay"
+                                onBlur={e => ponerInv({
+                                  cantidad: e.target.value === '' ? null : Number(e.target.value),
+                                })}
+                                placeholder="Cant."
+                                className="w-16 h-8 rounded-lg px-2 text-xs shrink-0"
+                                style={estiloCampo} />
+                              <input type="date"
+                                defaultValue={r.vence ?? ''} disabled={!editable}
+                                title="Cuándo se vence"
+                                onBlur={e => ponerInv({ vence: e.target.value || null })}
+                                className="h-8 rounded-lg px-2 text-xs shrink-0"
+                                style={estiloCampo} />
+                              <div className="flex gap-1 shrink-0">
+                                {ESTADOS_INSUMO.map(op => {
+                                  const puesta = r.estado === op.id
+                                  return (
+                                    <button key={op.id}
+                                      onClick={() => ponerInv({ estado: puesta ? null : op.id })}
+                                      disabled={!editable}
+                                      title={op.ayuda}
+                                      className="w-14 h-8 rounded-lg text-[11px] font-black disabled:opacity-60"
+                                      style={{
+                                        background: puesta ? op.color : 'var(--bg)',
+                                        color: puesta ? '#fff' : 'var(--text-faint)',
+                                        border: `1px solid ${puesta ? op.color : 'var(--border)'}`,
+                                      }}>
+                                      {op.nombre}
+                                    </button>
+                                  )
+                                })}
+                              </div>
+                            </div>
+                          )
+                        }
+
                         return (
                           <div key={cr.id} className="flex items-center gap-2 py-0.5">
                             <div className="flex items-center gap-1.5 min-w-0 flex-1">

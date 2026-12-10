@@ -243,6 +243,15 @@ export async function exportarInspeccion(
   const anchoMarcaT = anchoElemT * 0.2
   const xObsT = (n: number) => xElemT(n) + anchoMarcaT * 3
   /**
+   * Los cortes del bloque de insumos dentro de la columna de un elemento:
+   * cantidad, fecha de vencimiento y las dos casillas del estado. Son los
+   * del Excel: E, F:G, H e I de cada botiquín.
+   */
+  const cortesInv = (n: number): [number, number, number, number] => {
+    const x = xElemT(n), w = anchoElemT
+    return [x, x + w * 0.2, x + w * 0.6, x + w * 0.8]
+  }
+  /**
    * Un corte del encabezado, como fracción del ancho de la hoja.
    *
    * Las fracciones salieron de dividir los cortes del Excel —63.1, 103.6,
@@ -651,14 +660,34 @@ export async function exportarInspeccion(
       // tabla, como en el Excel.
       const yRotulo = ig === 0 ? yDesde : y
 
+      const deInventario = g.respuesta === 'inventario'
+
       if (ig > 0) {
-        // El bloque del contenido lleva su propio encabezado.
+        // El bloque del contenido lleva su propio encabezado, y cuando es de
+        // inventario sus columnas son otras: cuántos hay, cuándo se vencen y
+        // si están buenos o malos.
         const hCab = pt(FILAS_T.grupoCabecera)
+        const hMitad = hCab / 2
         celda(xRotuloT, y, xAspectoT - xRotuloT, hCab, 'ELEMENTO',
           { bold: true, size: 6.5, fondo: C.crema, grueso: { right: true } })
         for (let n = 0; n < POR_HOJA; n++) {
-          celda(xElemT(n), y, anchoElemT, hCab, '',
-            { fondo: C.crema, grueso: { left: true, right: n === POR_HOJA - 1 } })
+          const ultimo = n === POR_HOJA - 1
+          if (!deInventario) {
+            celda(xElemT(n), y, anchoElemT, hCab, '',
+              { fondo: C.crema, grueso: { left: true, right: ultimo } })
+            continue
+          }
+          const [xCant, xVence, xBueno, xMalo] = cortesInv(n)
+          celda(xCant, y, xVence - xCant, hCab, 'CANTIDAD',
+            { bold: true, size: 5, fondo: C.crema, grueso: { left: true } })
+          celda(xVence, y, xBueno - xVence, hCab, 'FECHA DE VENCIMIENTO',
+            { bold: true, size: 5, fondo: C.crema })
+          celda(xBueno, y, xElemT(n) + anchoElemT - xBueno, hMitad, 'ESTADO',
+            { bold: true, size: 5, fondo: C.crema, grueso: { right: ultimo } })
+          celda(xBueno, y + hMitad, xMalo - xBueno, hMitad, 'BUENO',
+            { bold: true, size: 4.6, fondo: C.crema })
+          celda(xMalo, y + hMitad, xElemT(n) + anchoElemT - xMalo, hMitad, 'MALO',
+            { bold: true, size: 4.6, fondo: C.crema, grueso: { right: ultimo } })
         }
         y += hCab
       }
@@ -672,6 +701,24 @@ export async function exportarInspeccion(
           { size: 5.6, alinear: 'left', grueso: { right: true, bottom: ultimaFila } })
 
         for (let n = 0; n < POR_HOJA; n++) {
+          const ultimo = n === POR_HOJA - 1
+
+          if (deInventario) {
+            const r = deLaHoja[n]?.inventario?.[cr.id]
+            const [xCant, xVence, xBueno, xMalo] = cortesInv(n)
+            celda(xCant, y, xVence - xCant, h,
+              r?.cantidad === undefined || r?.cantidad === null ? '' : String(r.cantidad),
+              { size: 6.5, grueso: { left: true, bottom: ultimaFila } })
+            celda(xVence, y, xBueno - xVence, h, ddmmaaaa(r?.vence),
+              { size: 6, grueso: { bottom: ultimaFila } })
+            celda(xBueno, y, xMalo - xBueno, h, r?.estado === 'bueno' ? 'X' : '',
+              { bold: true, size: 8, color: C.verdeOk, grueso: { bottom: ultimaFila } })
+            celda(xMalo, y, xElemT(n) + anchoElemT - xMalo, h, r?.estado === 'malo' ? 'X' : '',
+              { bold: true, size: 8, color: C.rojo,
+                grueso: { right: ultimo, bottom: ultimaFila } })
+            continue
+          }
+
           const m = deLaHoja[n]?.respuestas?.[cr.id]
           ;(['C', 'NC', 'NA'] as const).forEach((marca, k) => {
             celda(xElemT(n) + k * anchoMarcaT, y, anchoMarcaT, h, m === marca ? 'X' : '', {
@@ -680,7 +727,7 @@ export async function exportarInspeccion(
             })
           })
           celda(xObsT(n), y, wObs, h, '', {
-            grueso: { right: n === POR_HOJA - 1, bottom: ultimaFila },
+            grueso: { right: ultimo, bottom: ultimaFila },
           })
         }
         y += h

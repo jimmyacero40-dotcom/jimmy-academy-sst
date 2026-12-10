@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
 import {
-  consecutivoSiguiente, criteriosDe, loQueFalta, MARCAS,
+  consecutivoSiguiente, criteriosDe, loQueFalta, MARCAS, esInventario,
   type Marca,
 } from '@/lib/inspecciones'
 
@@ -27,6 +27,38 @@ function respuestasLimpias(
   return limpio
 }
 
+/**
+ * Lo anotado de los insumos, limpio.
+ *
+ * Solo entra lo que el formato pide como inventario, y cada campo con su
+ * forma: la cantidad un número que no sea negativo, el vencimiento una
+ * fecha, y el estado bueno o malo. Lo demás se descarta: esto lo manda el
+ * navegador y no se guarda lo que llegue.
+ */
+function inventarioLimpio(
+  crudo: any, idsDeInventario: Set<string>,
+): Record<string, any> {
+  const limpio: Record<string, any> = {}
+  for (const [clave, valor] of Object.entries(crudo ?? {})) {
+    if (!idsDeInventario.has(clave)) continue
+    const v = (valor ?? {}) as any
+    const renglon: any = {}
+
+    const n = Number(v.cantidad)
+    if (v.cantidad !== undefined && v.cantidad !== null && v.cantidad !== ''
+      && Number.isFinite(n) && n >= 0) renglon.cantidad = Math.floor(n)
+
+    const f = String(v.vence ?? '').slice(0, 10)
+    if (/^\d{4}-\d{2}-\d{2}$/.test(f)) renglon.vence = f
+
+    const e = String(v.estado ?? '').toLowerCase()
+    if (e === 'bueno' || e === 'malo') renglon.estado = e
+
+    if (Object.keys(renglon).length) limpio[clave] = renglon
+  }
+  return limpio
+}
+
 /** Una inspección completa, con su formato y sus elementos. */
 async function armar(companyId: string, id: string) {
   const { data: ins } = await supabase.from('inspecciones')
@@ -37,7 +69,7 @@ async function armar(companyId: string, id: string) {
     supabase.from('inspeccion_formatos').select('*')
       .eq('id', (ins as any).formato_id).maybeSingle(),
     supabase.from('inspeccion_items')
-      .select('id, recurso_id, orden, respuestas, hallazgo, foto')
+      .select('id, recurso_id, orden, respuestas, inventario, hallazgo, foto')
       .eq('inspeccion_id', id).order('orden'),
   ])
 
@@ -299,6 +331,8 @@ export async function PATCH(req: Request) {
     .select('grupos').eq('id', (ins as any).formato_id).maybeSingle()
   const criterios = criteriosDe({ grupos: (formato as any)?.grupos ?? [] })
   const idsDeCriterios = new Set(criterios.map(c => c.id))
+  // Los que se anotan como inventario van por su propio camino.
+  const idsDeInventario = new Set(criterios.filter(esInventario).map(c => c.id))
 
   // ── El encabezado ──────────────────────────────────────────────────
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -329,6 +363,9 @@ export async function PATCH(req: Request) {
       const cambios: any = {}
       if (it?.respuestas !== undefined) {
         cambios.respuestas = respuestasLimpias(it.respuestas, idsDeCriterios)
+      }
+      if (it?.inventario !== undefined) {
+        cambios.inventario = inventarioLimpio(it.inventario, idsDeInventario)
       }
       if (it?.hallazgo !== undefined) {
         cambios.hallazgo = String(it.hallazgo ?? '').trim() || null

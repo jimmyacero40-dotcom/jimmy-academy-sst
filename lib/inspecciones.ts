@@ -51,11 +51,25 @@ export const marcaDe = (m: string | null | undefined) =>
   MARCAS.find(x => x.id === m) ?? null
 
 /** Un criterio que se revisa con los ojos y se marca C, NC o NA. */
+/**
+ * Qué se responde de un renglón.
+ *
+ * 'calificacion' es lo de siempre: cumple, no cumple o no aplica.
+ * 'inventario' es lo que pide el bloque de contenido del botiquín, donde de
+ * cada insumo se anota cuántos hay, cuándo se vence y si está bueno o malo.
+ * No es una calificación: es un conteo, y meterlo a la fuerza en tres
+ * casillas de C/NC/NA pierde la cantidad y la fecha, que es lo que sirve
+ * para reponer a tiempo.
+ */
+export type TipoRespuesta = 'calificacion' | 'inventario'
+
 export interface Criterio {
   id: string
   titulo: string
   /** Qué mirar exactamente. Sale al dejar el cursor encima. */
   ayuda?: string
+  /** Lo hereda del grupo al aplanarlos; no se escribe a mano. */
+  respuesta?: TipoRespuesta
 }
 
 /** Un grupo de criterios, como las dos bandas del FR20. */
@@ -63,6 +77,15 @@ export interface GrupoCriterios {
   id: string
   titulo: string
   criterios: Criterio[]
+  /** Qué se responde en este grupo. Si no se dice, se califica. */
+  respuesta?: TipoRespuesta
+}
+
+/** Lo que se anota de un insumo: cuántos, hasta cuándo y cómo está. */
+export interface RenglonInventario {
+  cantidad?: number | null
+  vence?: string | null
+  estado?: 'bueno' | 'malo' | null
 }
 
 /**
@@ -180,8 +203,14 @@ export function lugarDe(i: Pick<Inspeccion, 'lugar' | 'finca_nombre' | 'sitio_no
 
 /** Todos los criterios del formato, en orden, aplanados. */
 export function criteriosDe(f: Pick<Formato, 'grupos'>): Criterio[] {
-  return (f.grupos ?? []).flatMap(g => g.criterios)
+  // Cada criterio se lleva puesto qué se responde de él, que lo dice su
+  // grupo. Así quien cuenta o quien dibuja no tiene que volver a los grupos.
+  return (f.grupos ?? []).flatMap(g =>
+    g.criterios.map(cr => ({ ...cr, respuesta: g.respuesta ?? 'calificacion' as TipoRespuesta })))
 }
+
+/** Si de este criterio se anota inventario en vez de calificarlo. */
+export const esInventario = (cr: Criterio) => cr.respuesta === 'inventario'
 
 // ─── Una inspección diligenciada ─────────────────────────────────────────
 
@@ -237,6 +266,8 @@ export interface ItemInspeccion {
   orden: number
   /** criterio.id → C | NC | NA */
   respuestas: Record<string, Marca>
+  /** Lo anotado de cada insumo, cuando el formato lo pide. */
+  inventario?: Record<string, RenglonInventario>
   /** Qué se encontró. Obligatorio si hay algún NC. */
   hallazgo: string | null
   foto: string | null
@@ -263,9 +294,19 @@ export interface Cuenta {
 
 export function contar(
   respuestas: Record<string, Marca> | undefined, criterios: Criterio[],
+  inventario?: Record<string, RenglonInventario>,
 ): Cuenta {
   let c = 0, nc = 0, na = 0, faltan = 0
   for (const cr of criterios) {
+    if (esInventario(cr)) {
+      // Un insumo cuenta por su estado: bueno cumple, malo no cumple. Sin
+      // estado está sin responder, igual que un criterio en blanco.
+      const r = inventario?.[cr.id]
+      if (r?.estado === 'bueno') c++
+      else if (r?.estado === 'malo') nc++
+      else faltan++
+      continue
+    }
     const m = respuestas?.[cr.id]
     if (m === 'C') c++
     else if (m === 'NC') nc++
@@ -280,7 +321,7 @@ export function contar(
 export function contarTodo(items: ItemInspeccion[], criterios: Criterio[]): Cuenta {
   const total = { c: 0, nc: 0, na: 0, faltan: 0 }
   for (const it of items) {
-    const p = contar(it.respuestas, criterios)
+    const p = contar(it.respuestas, criterios, it.inventario)
     total.c += p.c; total.nc += p.nc; total.na += p.na; total.faltan += p.faltan
   }
   const base = total.c + total.nc
@@ -310,7 +351,7 @@ export function loQueFalta(items: ItemInspeccion[], criterios: Criterio[]): stri
   if (!items.length) faltas.push('No hay ningún elemento en la inspección.')
   for (const it of items) {
     const quien = it.codigo || `elemento ${it.orden + 1}`
-    const p = contar(it.respuestas, criterios)
+    const p = contar(it.respuestas, criterios, it.inventario)
     if (p.faltan) faltas.push(`${quien}: faltan ${p.faltan} criterio(s) por marcar.`)
     if (p.nc && !String(it.hallazgo ?? '').trim()) {
       faltas.push(`${quien}: tiene ${p.nc} criterio(s) en NC y no dice qué se encontró.`)
@@ -503,8 +544,8 @@ export const FR42: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'elementos-en-columnas',
   filas_elemento: 3,
-  // Revisión 2: la hoja dice cuántos espacios de botiquín trae.
-  revision: 2,
+  // Revisión 3: el bloque del contenido se responde como inventario.
+  revision: 3,
   // Lo único que la hoja pregunta de cada botiquín es dónde está.
   columnas_elemento: [
     {
@@ -540,6 +581,10 @@ export const FR42: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
     {
       id: 'contenido',
       titulo: 'Contenido del botiquín',
+      // De cada insumo no se dice si «cumple»: se dice cuántos hay, cuándo
+      // se vencen y si están buenos o malos. Así es la hoja y así sirve,
+      // porque lo que hace falta reponer sale de la cantidad y la fecha.
+      respuesta: 'inventario',
       criterios: [
         { id: 'gasas', titulo: 'Gasas limpias (paquete x 20)' },
         { id: 'esparadrapo', titulo: 'Esparadrapo de tela Rollo de 4" (1 unidad)' },

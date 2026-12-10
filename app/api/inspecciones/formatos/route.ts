@@ -72,6 +72,11 @@ export async function GET() {
       parches.orientacion = base.orientacion
       parches.filas_elemento = base.filas_elemento
       parches.revision = base.revision
+      // Cómo se responde cada grupo es parte de la forma de la hoja, no del
+      // contenido: se pone al día sin tocar los criterios que él escribió.
+      const porId = new Map((base.grupos ?? []).map(g => [g.id, g.respuesta]))
+      parches.grupos = ((f as any).grupos ?? []).map((g: any) =>
+        porId.has(g.id) ? { ...g, respuesta: porId.get(g.id) } : g)
     }
     if (atrasado || !(f as any).pie_imagen) {
       if (base.pie_imagen) {
