@@ -1,0 +1,287 @@
+// ─── Inspecciones de seguridad y salud en el trabajo ─────────────────────
+// La definición que comparten el formato, la pantalla donde se diligencia y
+// el PDF que sale. Un formato nuevo es un registro más en la base, no una
+// pantalla nueva: por eso los criterios viven en el dato y no en el código.
+//
+// El modelo está pegado al AVC-FR20 porque ese es el formato real que hay
+// que reproducir: un encabezado con fecha, lugar, hora, responsables y
+// periodicidad; una fila por elemento inspeccionado; y una columna por
+// criterio, que se marca C, NC o NA.
+// ─────────────────────────────────────────────────────────────────────────
+
+/**
+ * Lo que se marca en cada criterio.
+ *
+ * El NA no es «no sé»: es «esto no aplica a este elemento» —un extintor sin
+ * manguera no tiene manguera que revisar—. Por eso el NA sale del cálculo de
+ * cumplimiento en vez de contar como incumplido.
+ */
+export type Marca = 'C' | 'NC' | 'NA'
+
+export const MARCAS: { id: Marca; nombre: string; color: string; ayuda: string }[] = [
+  { id: 'C', nombre: 'C', color: '#10B981',
+    ayuda: 'Cumple el criterio.' },
+  { id: 'NC', nombre: 'NC', color: '#EF4444',
+    ayuda: 'No cumple. Es un hallazgo: pide decir qué se encontró, y se puede '
+         + 'pasar a la Matriz de Mejoras con responsable y fecha.' },
+  { id: 'NA', nombre: 'NA', color: '#6B7280',
+    ayuda: 'No aplica a este elemento. No cuenta como incumplido ni baja el '
+         + 'porcentaje: sale de la cuenta.' },
+]
+
+export const marcaDe = (m: string | null | undefined) =>
+  MARCAS.find(x => x.id === m) ?? null
+
+/** Un criterio que se revisa con los ojos y se marca C, NC o NA. */
+export interface Criterio {
+  id: string
+  titulo: string
+  /** Qué mirar exactamente. Sale al dejar el cursor encima. */
+  ayuda?: string
+}
+
+/** Un grupo de criterios, como las dos bandas del FR20. */
+export interface GrupoCriterios {
+  id: string
+  titulo: string
+  criterios: Criterio[]
+}
+
+/**
+ * Un formato de inspección.
+ *
+ * `campos_elemento` dice qué columnas de identificación salen antes de los
+ * criterios. No se diligencian: se llenan solas desde el inventario, que es
+ * el que sabe el agente y las libras de ese extintor. Pedírselas otra vez al
+ * inspector es pedirle que copie a mano lo que la plataforma ya sabe, y que
+ * se equivoque.
+ */
+export interface Formato {
+  id: string
+  company_id?: string
+  codigo: string
+  version: string
+  nombre: string
+  /** De qué tipo son los elementos que inspecciona. */
+  tipo_recurso: string
+  periodicidad: string
+  /** El texto de «Indicaciones» que va sobre las columnas. */
+  indicaciones: string | null
+  grupos: GrupoCriterios[]
+  /** Claves de `datos` del recurso que salen como columna informativa. */
+  campos_elemento: string[]
+  activo: boolean
+  created_at?: string
+}
+
+/** Todos los criterios del formato, en orden, aplanados. */
+export function criteriosDe(f: Pick<Formato, 'grupos'>): Criterio[] {
+  return (f.grupos ?? []).flatMap(g => g.criterios)
+}
+
+// ─── Una inspección diligenciada ─────────────────────────────────────────
+
+export type EstadoInspeccion = 'borrador' | 'cerrada'
+
+export interface Inspeccion {
+  id: string
+  company_id?: string
+  formato_id: string
+  /** El consecutivo que se muestra: FR20-2026-001. */
+  consecutivo: string
+  finca_id: string | null
+  sitio_id: string | null
+  fecha: string
+  hora: string | null
+  responsable_id: string | null
+  responsable_nombre: string | null
+  responsable_cargo: string | null
+  /** Quién responde por el lugar, que no es quien inspecciona. */
+  responsable_lugar: string | null
+  periodicidad: string
+  observaciones: string | null
+  firma: string | null
+  estado: EstadoInspeccion
+  cerrada_at?: string | null
+  created_at?: string
+  /** Puestos por la consulta. */
+  finca_nombre?: string | null
+  sitio_nombre?: string | null
+  formato?: Formato | null
+  items?: ItemInspeccion[]
+}
+
+/** Un elemento inspeccionado dentro de una inspección: una fila del formato. */
+export interface ItemInspeccion {
+  id: string
+  inspeccion_id?: string
+  recurso_id: string | null
+  orden: number
+  /** criterio.id → C | NC | NA */
+  respuestas: Record<string, Marca>
+  /** Qué se encontró. Obligatorio si hay algún NC. */
+  hallazgo: string | null
+  foto: string | null
+  /** Puestos por la consulta, desde el inventario. */
+  codigo?: string | null
+  ubicacion?: string | null
+  sitio_nombre?: string | null
+  datos?: Record<string, any>
+}
+
+// ─── Lo que se calcula, no se guarda ─────────────────────────────────────
+// Un dato calculado que además se almacena termina discrepando de su propia
+// fórmula. Lo mismo que se decidió en la Matriz de Mejoras.
+
+export interface Cuenta {
+  c: number
+  nc: number
+  na: number
+  /** Criterios que todavía no se han marcado. */
+  faltan: number
+  /** C sobre (C + NC). El NA no entra. Nulo si no hay nada que contar. */
+  cumplimiento: number | null
+}
+
+export function contar(
+  respuestas: Record<string, Marca> | undefined, criterios: Criterio[],
+): Cuenta {
+  let c = 0, nc = 0, na = 0, faltan = 0
+  for (const cr of criterios) {
+    const m = respuestas?.[cr.id]
+    if (m === 'C') c++
+    else if (m === 'NC') nc++
+    else if (m === 'NA') na++
+    else faltan++
+  }
+  const base = c + nc
+  return { c, nc, na, faltan, cumplimiento: base ? Math.round((c / base) * 100) : null }
+}
+
+/** La cuenta de toda la inspección, sumando sus elementos. */
+export function contarTodo(items: ItemInspeccion[], criterios: Criterio[]): Cuenta {
+  const total = { c: 0, nc: 0, na: 0, faltan: 0 }
+  for (const it of items) {
+    const p = contar(it.respuestas, criterios)
+    total.c += p.c; total.nc += p.nc; total.na += p.na; total.faltan += p.faltan
+  }
+  const base = total.c + total.nc
+  return { ...total, cumplimiento: base ? Math.round((total.c / base) * 100) : null }
+}
+
+/** ¿Se puede cerrar? Falta algo por marcar, o un NC sin decir qué se encontró. */
+export function loQueFalta(items: ItemInspeccion[], criterios: Criterio[]): string[] {
+  const faltas: string[] = []
+  if (!items.length) faltas.push('No hay ningún elemento en la inspección.')
+  for (const it of items) {
+    const quien = it.codigo || `elemento ${it.orden + 1}`
+    const p = contar(it.respuestas, criterios)
+    if (p.faltan) faltas.push(`${quien}: faltan ${p.faltan} criterio(s) por marcar.`)
+    if (p.nc && !String(it.hallazgo ?? '').trim()) {
+      faltas.push(`${quien}: tiene ${p.nc} criterio(s) en NC y no dice qué se encontró.`)
+    }
+  }
+  return faltas
+}
+
+// ─── El formato AVC-FR20, tal como está en el Excel ──────────────────────
+// Se siembra en la base la primera vez. De ahí en adelante es un dato que el
+// superadministrador puede cambiar sin tocar código.
+
+export const FR20: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
+  codigo: 'AVC-FR20',
+  version: '1',
+  nombre: 'Inspección de extintores de seguridad',
+  tipo_recurso: 'extintor',
+  periodicidad: 'trimestral',   // es la que viene marcada con X en el Excel
+  indicaciones: 'Marque de la siguiente forma: C, si cumple el criterio; '
+    + 'NC, si no cumple el criterio y NA: cuando no aplique',
+  campos_elemento: ['agente', 'capacidad', 'fecha_recarga', 'empresa_recarga'],
+  activo: true,
+  grupos: [
+    {
+      id: 'fisicas',
+      titulo: 'Condiciones físicas del extintor',
+      criterios: [
+        { id: 'cilindro', titulo: 'Cilindro',
+          ayuda: 'Sin golpes, sin óxido, sin abolladuras. Un cilindro picado '
+               + 'puede reventar al presionarse.' },
+        { id: 'palanca_activadora', titulo: 'Palanca activadora',
+          ayuda: 'Que esté completa y se mueva. Es la que dispara el agente.' },
+        { id: 'palanca_fija', titulo: 'Palanca fija (asa o mango)',
+          ayuda: 'Por donde se agarra. Si está suelta o rota, no se puede cargar.' },
+        { id: 'pasador', titulo: 'Pasador de seguridad',
+          ayuda: 'El que se hala para poder disparar. Si falta, el extintor '
+               + 'pudo haberse usado ya.' },
+        { id: 'precinto', titulo: 'Precinto de seguridad',
+          ayuda: 'El sello plástico. Roto significa que alguien lo accionó y '
+               + 'hay que mandarlo a recargar.' },
+        { id: 'manometro', titulo: 'Manómetro',
+          ayuda: 'El reloj de la presión. Que exista, que no esté roto y que '
+               + 'se pueda leer.' },
+        { id: 'boquilla', titulo: 'Boquilla',
+          ayuda: 'Libre, sin tapones ni insectos adentro.' },
+        { id: 'manguera', titulo: 'Manguera',
+          ayuda: 'Sin grietas ni dobleces. Los de 10 libras y menos no la '
+               + 'llevan: ahí va NA.' },
+        { id: 'anillo', titulo: 'Anillo de seguridad' },
+        { id: 'presion', titulo: 'Presión',
+          ayuda: 'La aguja del manómetro en la zona verde. En rojo o en blanco '
+               + 'el extintor no sirve y hay que reemplazarlo ya.' },
+        { id: 'etiqueta_fisica', titulo: 'Etiqueta',
+          ayuda: 'Legible y pegada. Es la que dice qué agente tiene y hasta '
+               + 'cuándo vale la recarga.' },
+      ],
+    },
+    {
+      id: 'instalacion',
+      titulo: 'Condiciones de instalación',
+      criterios: [
+        { id: 'via_acceso', titulo: 'Vía de acceso libre',
+          ayuda: 'Que no haya nada adelante. Un extintor detrás de estibas es '
+               + 'un extintor que no existe.' },
+        { id: 'senalizacion', titulo: 'Señalización (visible y en buen estado)',
+          ayuda: 'La señal que dice que ahí hay un extintor, visible desde lejos.' },
+        { id: 'demarcacion', titulo: 'Demarcación (visible y en buen estado)',
+          ayuda: 'El área pintada en el piso o la pared, para que nadie le '
+               + 'arrime nada.' },
+        { id: 'soporte', titulo: 'Soporte (adecuado y firme)',
+          ayuda: 'El gancho o la base. Firme, y a la altura en que alguien lo '
+               + 'pueda descolgar.' },
+        { id: 'visibilidad', titulo: 'Visibilidad y limpieza' },
+        { id: 'intemperie', titulo: 'Protección a intemperie',
+          ayuda: 'Si está afuera, que tenga cubierta. El sol y la lluvia dañan '
+               + 'la etiqueta y oxidan el cilindro. Adentro va NA.' },
+      ],
+    },
+  ],
+}
+
+/**
+ * Las cuatro opciones de periodicidad que el formato en papel trae impresas,
+ * para marcar una con X. Son las mismas del AVC-FR20 y en su mismo orden.
+ *
+ * No es la lista completa de periodicidades de la plataforma: la anual y el
+ * «sin programar» existen en el inventario pero no están impresas en la hoja,
+ * y una X en una casilla que la hoja no tiene no se puede dibujar.
+ */
+export const PERIODICIDADES_FORMATO: { id: string; nombre: string }[] = [
+  { id: 'mensual', nombre: 'Mensual' },
+  { id: 'bimensual', nombre: 'Bimensual' },
+  { id: 'trimestral', nombre: 'Trimestral' },
+  { id: 'semestral', nombre: 'Semestral' },
+]
+
+/** El consecutivo que sigue: FR20-2026-001. */
+export function consecutivoSiguiente(codigo: string, usados: string[]): string {
+  const sufijo = codigo.replace(/^AVC-/, '')
+  const año = new Date().getFullYear()
+  const marca = `${sufijo}-${año}-`
+  let tope = 0
+  for (const u of usados) {
+    if (!String(u).startsWith(marca)) continue
+    const n = parseInt(String(u).slice(marca.length), 10)
+    if (!isNaN(n)) tope = Math.max(tope, n)
+  }
+  return marca + String(tope + 1).padStart(3, '0')
+}

@@ -12,7 +12,8 @@ import {
   CalendarDays, GraduationCap, TrendingUp,
   Home, Activity, FileCheck2,
   HardHat, FileText, ArrowLeftRight, AlertTriangle, MessageSquare, Package,
-  Bell, Shield, Leaf, LogIn, DoorOpen, UserX, MapPin, Wrench, Radar as RadarIcon, Table2
+  Bell, Shield, Leaf, LogIn, DoorOpen, UserX, MapPin, Wrench, Radar as RadarIcon, Table2,
+  ClipboardCheck
 } from 'lucide-react'
 import { CommandPalette } from '@/components/CommandPalette'
 import { BarraInferior, type EnlaceTrabajador } from '@/components/nav/BarraInferior'
@@ -47,6 +48,7 @@ const ALL_NAV_HREFS = [
   // Más específica que la matriz: va primero para que gane al marcar el activo.
   '/dashboard/gestion-sst/matriz/fincas',
   '/dashboard/gestion-sst/matriz',
+  '/dashboard/inspecciones',
   '/dashboard/emergencias/recursos',
   '/dashboard/emergencias/sitios',
   '/dashboard/gestion-sst/radar',
@@ -179,6 +181,10 @@ const ADMIN_NAV: NavEntry[] = [
       // El nivel intermedio: la finca dice en qué predio, el sitio dice en
       // qué lugar del predio. Un extintor no vive «en la finca».
       { href: '/dashboard/emergencias/sitios',   icon: MapPin,  label: 'Sitios',   superadminOnly: true },
+      // Las inspecciones viven aquí porque lo que inspeccionan es el
+      // inventario de este módulo: el extintor es a la vez recurso de
+      // emergencia y elemento inspeccionado, y hay un solo registro de él.
+      { href: '/dashboard/inspecciones', icon: ClipboardCheck, label: 'Inspecciones', superadminOnly: true },
     ],
   },
   {

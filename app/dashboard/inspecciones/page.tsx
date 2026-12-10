@@ -1,0 +1,399 @@
+'use client'
+
+import { useState, useEffect, useCallback, useMemo } from 'react'
+import Link from 'next/link'
+import {
+  ClipboardCheck, Plus, Loader2, Trash2, AlertTriangle, Check,
+  FileText, ChevronRight,
+} from 'lucide-react'
+import { PERIODICIDADES } from '@/lib/recursos'
+
+type FormatoCorto = {
+  id: string; codigo: string; version: string; nombre: string; tipo_recurso: string
+}
+type Fila = {
+  id: string; formato_id: string; consecutivo: string
+  finca_nombre: string | null; sitio_nombre: string | null
+  fecha: string; hora: string | null; responsable_nombre: string | null
+  periodicidad: string; estado: 'borrador' | 'cerrada'
+  elementos: number; nc: number
+}
+type SitioCorto = { id: string; nombre: string; finca_id: string | null; activo: boolean }
+type Finca = { id: string; nombre: string }
+
+/**
+ * Las inspecciones de seguridad y salud en el trabajo.
+ *
+ * Abrir una inspección no es llenar un formulario en blanco: es escoger el
+ * formato y el sitio, y la plataforma trae del inventario los elementos que
+ * hay ahí. El inspector solo marca C, NC o NA, que es lo único que de verdad
+ * tiene que mirar con los ojos.
+ */
+export default function InspeccionesPage() {
+  const [filas, setFilas] = useState<Fila[]>([])
+  const [formatos, setFormatos] = useState<FormatoCorto[]>([])
+  const [sitios, setSitios] = useState<SitioCorto[]>([])
+  const [fincas, setFincas] = useState<Finca[]>([])
+  const [puedeEditar, setPuedeEditar] = useState(false)
+  const [puedeBorrar, setPuedeBorrar] = useState(false)
+  const [cargando, setCargando] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
+
+  const [abriendo, setAbriendo] = useState(false)
+  const [guardando, setGuardando] = useState(false)
+  const [form, setForm] = useState({
+    formato_id: '', sitio_id: '', fecha: new Date().toISOString().slice(0, 10),
+    hora: '', responsable_lugar: '', periodicidad: '',
+  })
+  const [cuantos, setCuantos] = useState<number | null>(null)
+
+  const cargar = useCallback(async () => {
+    setCargando(true)
+    try {
+      const [r1, r2] = await Promise.all([
+        fetch('/api/inspecciones', { cache: 'no-store' }),
+        // Siembra el AVC-FR20 la primera vez que alguien entra.
+        fetch('/api/inspecciones/formatos', { cache: 'no-store' }),
+      ])
+      const d1 = await r1.json()
+      const d2 = await r2.json()
+      if (!r1.ok) { setError(d1?.error || 'No se pudo cargar'); return }
+      setFilas(d1.inspecciones ?? [])
+      setPuedeEditar(!!d1.puedeEditar)
+      setPuedeBorrar(!!d1.puedeBorrar)
+      setFormatos(d2.formatos ?? [])
+
+      const r3 = await fetch('/api/emergencias/recursos', { cache: 'no-store' })
+      const d3 = await r3.json()
+      if (r3.ok) { setSitios(d3.sitios ?? []); setFincas(d3.fincas ?? []) }
+    } finally { setCargando(false) }
+  }, [])
+
+  useEffect(() => { cargar() }, [cargar])
+
+  const sitiosActivos = useMemo(() => sitios.filter(s => s.activo), [sitios])
+
+  /** Cuántos elementos van a entrar, para decirlo antes de abrir. */
+  const contarElementos = useCallback(async (formatoId: string, sitioId: string) => {
+    const f = formatos.find(x => x.id === formatoId)
+    if (!f) { setCuantos(null); return }
+    const r = await fetch(`/api/emergencias/recursos?tipo=${f.tipo_recurso}`,
+      { cache: 'no-store' })
+    const d = await r.json()
+    if (!r.ok) { setCuantos(null); return }
+    const lista = (d.recursos ?? []).filter((x: any) =>
+      x.estado === 'activo' && (!sitioId || x.sitio_id === sitioId))
+    setCuantos(lista.length)
+  }, [formatos])
+
+  function abrirDialogo() {
+    const f = formatos[0]
+    setForm({
+      formato_id: f?.id ?? '', sitio_id: '',
+      fecha: new Date().toISOString().slice(0, 10), hora: '',
+      responsable_lugar: '', periodicidad: '',
+    })
+    setCuantos(null)
+    setAbriendo(true)
+    if (f) contarElementos(f.id, '')
+  }
+
+  async function abrirInspeccion() {
+    if (!form.formato_id) return
+    setGuardando(true); setError(null); setAviso(null)
+    try {
+      const r = await fetch('/api/inspecciones', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          formato_id: form.formato_id,
+          sitio_id: form.sitio_id || null,
+          fecha: form.fecha,
+          hora: form.hora || null,
+          responsable_lugar: form.responsable_lugar || null,
+          ...(form.periodicidad ? { periodicidad: form.periodicidad } : {}),
+        }),
+      })
+      const d = await r.json()
+      if (!r.ok) { setError(d?.error || 'No se pudo abrir'); return }
+      setAbriendo(false)
+      window.location.href = `/dashboard/inspecciones/${d.inspeccion.id}`
+    } finally { setGuardando(false) }
+  }
+
+  async function borrar(f: Fila) {
+    if (!window.confirm(
+      `¿Borrar la inspección ${f.consecutivo}?\n\n`
+      + 'Se va con todo lo que se marcó en ella. No tiene vuelta atrás.'
+    )) return
+    setError(null); setAviso(null)
+    const r = await fetch(`/api/inspecciones?id=${f.id}`, { method: 'DELETE' })
+    const d = await r.json()
+    if (!r.ok) { setError(d?.error || 'No se pudo borrar'); return }
+    setAviso(`${d.consecutivo} se borró.`)
+    await cargar()
+  }
+
+  const nombreFormato = (id: string) => {
+    const f = formatos.find(x => x.id === id)
+    return f ? `${f.codigo} · ${f.nombre}` : ''
+  }
+
+  const campo = 'w-full px-3 py-2 rounded-lg text-sm outline-none'
+  const estiloCampo = {
+    background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text)',
+  }
+
+  if (cargando) {
+    return (
+      <div className="p-10 text-center">
+        <Loader2 size={26} className="animate-spin mx-auto mb-3" style={{ color: 'var(--primary)' }} />
+        <p className="text-sm" style={{ color: 'var(--text-dim)' }}>Reuniendo las inspecciones…</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="p-4 sm:p-6 max-w-5xl mx-auto">
+      <div className="flex items-start justify-between gap-4 flex-wrap mb-5">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-black" style={{ color: 'var(--text)', fontFamily: 'var(--font-display)' }}>
+            Inspecciones
+          </h1>
+          <p className="text-sm mt-1 max-w-2xl" style={{ color: 'var(--text-dim)' }}>
+            Se escoge el formato y el sitio, y los elementos los trae el inventario.
+            En campo solo hay que marcar C, NC o NA.
+          </p>
+        </div>
+        {puedeEditar && formatos.length > 0 && (
+          <button onClick={abrirDialogo}
+            className="px-4 py-2 rounded-xl text-sm font-bold text-white flex items-center gap-2 shrink-0"
+            style={{ background: 'var(--primary)' }}>
+            <Plus size={15} /> Nueva inspección
+          </button>
+        )}
+      </div>
+
+      {error && (
+        <div className="mb-3 rounded-xl p-3 text-sm"
+          style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: '#F87171' }}>
+          {error}
+        </div>
+      )}
+      {aviso && (
+        <div className="mb-3 rounded-xl p-3 text-sm"
+          style={{ background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.3)', color: '#34D399' }}>
+          {aviso}
+        </div>
+      )}
+
+      {/* Los formatos que hay */}
+      {formatos.length > 0 && (
+        <div className="mb-5">
+          <p className="text-xs font-black uppercase tracking-wider mb-2 px-1"
+            style={{ color: 'var(--text-faint)' }}>
+            Formatos disponibles
+          </p>
+          <div className="flex gap-2 flex-wrap">
+            {formatos.map(f => (
+              <div key={f.id} className="rounded-xl px-3 py-2 flex items-center gap-2"
+                style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+                <FileText size={14} style={{ color: 'var(--primary)' }} />
+                <div>
+                  <p className="text-xs font-bold font-mono" style={{ color: 'var(--text)' }}>
+                    {f.codigo} <span className="font-sans font-normal" style={{ color: 'var(--text-faint)' }}>
+                      v{f.version}
+                    </span>
+                  </p>
+                  <p className="text-[11px]" style={{ color: 'var(--text-dim)' }}>{f.nombre}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {!filas.length ? (
+        <div className="rounded-2xl p-10 text-center"
+          style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+          <ClipboardCheck size={30} className="mx-auto mb-3" style={{ color: 'var(--text-faint)' }} />
+          <p className="font-bold" style={{ color: 'var(--text)' }}>Todavía no hay inspecciones</p>
+          <p className="text-xs mt-1 max-w-md mx-auto" style={{ color: 'var(--text-dim)' }}>
+            Abra una, escoja el sitio, y los extintores que hay ahí entran solos
+            desde el inventario.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {filas.map(f => (
+            <Link key={f.id} href={`/dashboard/inspecciones/${f.id}`}
+              className="block rounded-xl p-3"
+              style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+              <div className="flex items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-black font-mono text-sm" style={{ color: 'var(--text)' }}>
+                      {f.consecutivo}
+                    </span>
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded flex items-center gap-1"
+                      style={f.estado === 'cerrada'
+                        ? { background: 'rgba(16,185,129,0.2)', color: '#34D399' }
+                        : { background: 'rgba(245,158,11,0.2)', color: '#FBBF24' }}>
+                      {f.estado === 'cerrada' ? <Check size={10} /> : null}
+                      {f.estado === 'cerrada' ? 'Cerrada' : 'Borrador'}
+                    </span>
+                    {f.nc > 0 && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded flex items-center gap-1"
+                        style={{ background: 'rgba(239,68,68,0.2)', color: '#F87171' }}>
+                        <AlertTriangle size={10} /> {f.nc} NC
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs mt-0.5" style={{ color: 'var(--text-dim)' }}>
+                    {nombreFormato(f.formato_id)}
+                  </p>
+                  <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-faint)' }}>
+                    {[f.finca_nombre, f.sitio_nombre].filter(Boolean).join(' › ') || 'Toda la empresa'}
+                    {' · '}{f.fecha}{f.hora ? ` ${f.hora}` : ''}
+                    {' · '}{f.elementos} elemento(s)
+                    {f.responsable_nombre ? ` · ${f.responsable_nombre}` : ''}
+                  </p>
+                </div>
+                {puedeBorrar && (
+                  <button
+                    onClick={e => { e.preventDefault(); e.stopPropagation(); borrar(f) }}
+                    title="Borrar la inspección"
+                    className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                    style={{ background: 'var(--bg)', color: '#F87171' }}>
+                    <Trash2 size={13} />
+                  </button>
+                )}
+                <ChevronRight size={16} className="shrink-0" style={{ color: 'var(--text-faint)' }} />
+              </div>
+            </Link>
+          ))}
+        </div>
+      )}
+
+      {/* El diálogo no se cierra al picar el fondo: solo con Cancelar. */}
+      {abriendo && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ background: 'rgba(0,0,0,0.6)' }}>
+          <div className="w-full max-w-md rounded-2xl p-5"
+            style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+            <h3 className="font-black text-lg mb-4" style={{ color: 'var(--text)' }}>
+              Nueva inspección
+            </h3>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold mb-1" style={{ color: 'var(--text-dim)' }}>
+                  Formato
+                </label>
+                <select value={form.formato_id}
+                  onChange={e => {
+                    setForm(f => ({ ...f, formato_id: e.target.value }))
+                    contarElementos(e.target.value, form.sitio_id)
+                  }}
+                  className={campo} style={estiloCampo}>
+                  {formatos.map(f => (
+                    <option key={f.id} value={f.id}>{f.codigo} · {f.nombre}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold mb-1" style={{ color: 'var(--text-dim)' }}>
+                  Sitio
+                </label>
+                <select value={form.sitio_id}
+                  onChange={e => {
+                    setForm(f => ({ ...f, sitio_id: e.target.value }))
+                    contarElementos(form.formato_id, e.target.value)
+                  }}
+                  className={campo} style={estiloCampo}>
+                  <option value="">Todos los sitios de la empresa</option>
+                  {sitiosActivos.map(s => {
+                    const fi = fincas.find(x => x.id === s.finca_id)
+                    return (
+                      <option key={s.id} value={s.id}>
+                        {fi ? `${fi.nombre} › ` : ''}{s.nombre}
+                      </option>
+                    )
+                  })}
+                </select>
+                {cuantos !== null && (
+                  <p className="text-[11px] mt-1.5"
+                    style={{ color: cuantos ? 'var(--text-dim)' : '#FBBF24' }}>
+                    {cuantos
+                      ? `Entran ${cuantos} elemento(s) del inventario.`
+                      : 'No hay elementos activos de ese tipo ahí. Regístrelos primero '
+                        + 'en Emergencias › Recursos.'}
+                  </p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold mb-1" style={{ color: 'var(--text-dim)' }}>
+                    Fecha
+                  </label>
+                  <input type="date" value={form.fecha}
+                    onChange={e => setForm(f => ({ ...f, fecha: e.target.value }))}
+                    className={campo} style={estiloCampo} />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1" style={{ color: 'var(--text-dim)' }}>
+                    Hora
+                  </label>
+                  <input type="time" value={form.hora}
+                    onChange={e => setForm(f => ({ ...f, hora: e.target.value }))}
+                    className={campo} style={estiloCampo} />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold mb-1" style={{ color: 'var(--text-dim)' }}>
+                  Periodicidad
+                </label>
+                <select value={form.periodicidad}
+                  onChange={e => setForm(f => ({ ...f, periodicidad: e.target.value }))}
+                  className={campo} style={estiloCampo}>
+                  <option value="">La que trae el formato</option>
+                  {PERIODICIDADES.filter(p => p.meses !== null).map(p => (
+                    <option key={p.id} value={p.id}>{p.nombre}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold mb-1" style={{ color: 'var(--text-dim)' }}>
+                  Responsable del lugar
+                  <span className="font-normal" style={{ color: 'var(--text-faint)' }}> (opcional)</span>
+                </label>
+                <input value={form.responsable_lugar}
+                  onChange={e => setForm(f => ({ ...f, responsable_lugar: e.target.value }))}
+                  placeholder="Quién responde por el sitio"
+                  className={campo} style={estiloCampo} />
+              </div>
+            </div>
+
+            <div className="flex gap-2 mt-5">
+              <button onClick={() => setAbriendo(false)}
+                className="flex-1 px-4 py-2 rounded-xl text-sm font-bold"
+                style={{ background: 'var(--bg)', color: 'var(--text-dim)', border: '1px solid var(--border)' }}>
+                Cancelar
+              </button>
+              <button onClick={abrirInspeccion}
+                disabled={!form.formato_id || guardando || cuantos === 0}
+                className="flex-1 px-4 py-2 rounded-xl text-sm font-bold text-white disabled:opacity-50"
+                style={{ background: 'var(--primary)' }}>
+                {guardando ? 'Abriendo…' : 'Abrir y diligenciar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

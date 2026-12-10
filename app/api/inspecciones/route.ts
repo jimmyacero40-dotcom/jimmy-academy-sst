@@ -1,0 +1,360 @@
+import { NextResponse } from 'next/server'
+import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
+import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
+import {
+  consecutivoSiguiente, criteriosDe, loQueFalta, MARCAS,
+  type Marca,
+} from '@/lib/inspecciones'
+
+export const dynamic = 'force-dynamic'
+
+const ROLES = ['superadmin', 'admin', 'analista_sst']
+const ROLES_EDICION = ['superadmin', 'admin', 'analista_sst']
+const ROLES_BORRADO = ['superadmin', 'admin']
+
+const ID_MARCAS = new Set(MARCAS.map(m => m.id) as string[])
+
+/** Solo marcas válidas, y solo de criterios que el formato de verdad tiene. */
+function respuestasLimpias(
+  crudas: any, idsDeCriterios: Set<string>,
+): Record<string, Marca> {
+  const limpio: Record<string, Marca> = {}
+  for (const [clave, valor] of Object.entries(crudas ?? {})) {
+    if (!idsDeCriterios.has(clave)) continue
+    const v = String(valor).toUpperCase()
+    if (ID_MARCAS.has(v)) limpio[clave] = v as Marca
+  }
+  return limpio
+}
+
+/** Una inspección completa, con su formato y sus elementos. */
+async function armar(companyId: string, id: string) {
+  const { data: ins } = await supabase.from('inspecciones')
+    .select('*').eq('id', id).eq('company_id', companyId).maybeSingle()
+  if (!ins) return null
+
+  const [{ data: formato }, { data: items }] = await Promise.all([
+    supabase.from('inspeccion_formatos').select('*')
+      .eq('id', (ins as any).formato_id).maybeSingle(),
+    supabase.from('inspeccion_items')
+      .select('id, recurso_id, orden, respuestas, hallazgo, foto')
+      .eq('inspeccion_id', id).order('orden'),
+  ])
+
+  // Los datos de identificación salen del inventario, no se vuelven a pedir.
+  const ids = (items ?? []).map((i: any) => i.recurso_id).filter(Boolean)
+  const porRecurso = new Map<string, any>()
+  if (ids.length) {
+    const { data: recursos } = await supabase.from('recursos')
+      .select('id, codigo, ubicacion, datos, sitio_id, vence_at, estado').in('id', ids)
+    for (const r of recursos ?? []) porRecurso.set((r as any).id, r)
+  }
+  const sitioIds = [...new Set([...porRecurso.values()]
+    .map(r => r.sitio_id).filter(Boolean).concat((ins as any).sitio_id ?? []))]
+  const nombreSitio = new Map<string, string>()
+  if (sitioIds.length) {
+    const { data: ss } = await supabase.from('sitios').select('id, nombre').in('id', sitioIds)
+    for (const s of ss ?? []) nombreSitio.set((s as any).id, (s as any).nombre)
+  }
+  let fincaNombre: string | null = null
+  if ((ins as any).finca_id) {
+    const { data: f } = await supabase.from('fincas').select('nombre')
+      .eq('id', (ins as any).finca_id).maybeSingle()
+    fincaNombre = (f as any)?.nombre ?? null
+  }
+
+  return {
+    ...(ins as any),
+    finca_nombre: fincaNombre,
+    sitio_nombre: (ins as any).sitio_id ? nombreSitio.get((ins as any).sitio_id) ?? null : null,
+    formato: formato ?? null,
+    items: (items ?? []).map((i: any) => {
+      const r = i.recurso_id ? porRecurso.get(i.recurso_id) : null
+      return {
+        ...i,
+        codigo: r?.codigo ?? null,
+        ubicacion: r?.ubicacion ?? null,
+        datos: r?.datos ?? {},
+        vence_at: r?.vence_at ?? null,
+        sitio_nombre: r?.sitio_id ? nombreSitio.get(r.sitio_id) ?? null : null,
+      }
+    }),
+  }
+}
+
+/**
+ * Las inspecciones. Con `?id=` devuelve una completa, para diligenciarla.
+ */
+export async function GET(req: Request) {
+  const user = await getCurrentUser()
+  if (!user || !ROLES.includes(user.role)) {
+    return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
+  }
+  const companyId = await getActiveCompanyId()
+  if (!companyId) return NextResponse.json({ inspecciones: [] })
+
+  const q = new URL(req.url).searchParams
+  const id = q.get('id')
+
+  if (id) {
+    const ins = await armar(companyId, id)
+    if (!ins) return NextResponse.json({ error: 'esa inspección no existe' }, { status: 404 })
+    return NextResponse.json({
+      inspeccion: ins,
+      puedeEditar: ROLES_EDICION.includes(user.role),
+      puedeBorrar: ROLES_BORRADO.includes(user.role),
+    })
+  }
+
+  const { data: filas } = await supabase.from('inspecciones')
+    .select('id, formato_id, consecutivo, finca_id, sitio_id, fecha, hora, '
+          + 'responsable_nombre, periodicidad, estado, cerrada_at, created_at')
+    .eq('company_id', companyId).order('fecha', { ascending: false }).limit(500)
+
+  // Para la lista basta el conteo de NC y de elementos: no hace falta traer
+  // las respuestas de cada criterio de cada fila.
+  const ids = (filas ?? []).map((f: any) => f.id)
+  const porInspeccion = new Map<string, { items: number; nc: number }>()
+  if (ids.length) {
+    const { data: items } = await supabase.from('inspeccion_items')
+      .select('inspeccion_id, respuestas').in('inspeccion_id', ids).limit(20000)
+    for (const it of items ?? []) {
+      const clave = (it as any).inspeccion_id
+      const actual = porInspeccion.get(clave) ?? { items: 0, nc: 0 }
+      actual.items++
+      actual.nc += Object.values((it as any).respuestas ?? {})
+        .filter(v => v === 'NC').length
+      porInspeccion.set(clave, actual)
+    }
+  }
+
+  const [{ data: formatos }, { data: fincas }, { data: sitios }] = await Promise.all([
+    supabase.from('inspeccion_formatos').select('id, codigo, version, nombre, tipo_recurso')
+      .eq('company_id', companyId),
+    supabase.from('fincas').select('id, nombre').eq('company_id', companyId),
+    supabase.from('sitios').select('id, nombre').eq('company_id', companyId),
+  ])
+  const nf = new Map((fincas ?? []).map((f: any) => [f.id, f.nombre]))
+  const ns = new Map((sitios ?? []).map((s: any) => [s.id, s.nombre]))
+
+  return NextResponse.json({
+    inspecciones: (filas ?? []).map((f: any) => ({
+      ...f,
+      finca_nombre: f.finca_id ? nf.get(f.finca_id) ?? null : null,
+      sitio_nombre: f.sitio_id ? ns.get(f.sitio_id) ?? null : null,
+      elementos: porInspeccion.get(f.id)?.items ?? 0,
+      nc: porInspeccion.get(f.id)?.nc ?? 0,
+    })),
+    formatos: formatos ?? [],
+    puedeEditar: ROLES_EDICION.includes(user.role),
+    puedeBorrar: ROLES_BORRADO.includes(user.role),
+  })
+}
+
+/**
+ * Abre una inspección.
+ *
+ * Los elementos no se escriben: se escogen del inventario. Si no se dice
+ * cuáles, entran todos los recursos activos de ese tipo en el sitio —que es
+ * lo que uno hace al caminar una bodega con el formato en la mano.
+ */
+export async function POST(req: Request) {
+  const user = await getCurrentUser()
+  if (!user || !ROLES_EDICION.includes(user.role)) {
+    return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
+  }
+  const companyId = await getActiveCompanyId()
+  if (!companyId) return NextResponse.json({ error: 'sin empresa activa' }, { status: 400 })
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let b: any
+  try { b = await req.json() } catch { return NextResponse.json({ error: 'json inválido' }, { status: 400 }) }
+
+  const formatoId = String(b?.formato_id ?? '')
+  if (!formatoId) return NextResponse.json({ error: 'Falta decir con qué formato' }, { status: 400 })
+
+  const { data: formato } = await supabase.from('inspeccion_formatos')
+    .select('*').eq('id', formatoId).eq('company_id', companyId).maybeSingle()
+  if (!formato) return NextResponse.json({ error: 'ese formato no existe' }, { status: 404 })
+
+  const sitioId = b?.sitio_id ? String(b.sitio_id) : null
+  let fincaId = b?.finca_id ? String(b.finca_id) : null
+  if (sitioId && !fincaId) {
+    const { data: s } = await supabase.from('sitios').select('finca_id')
+      .eq('id', sitioId).eq('company_id', companyId).maybeSingle()
+    fincaId = (s as any)?.finca_id ?? null
+  }
+
+  // ── Qué elementos entran ────────────────────────────────────────────
+  let recursoIds: string[] = Array.isArray(b?.recurso_ids)
+    ? b.recurso_ids.map(String).filter(Boolean) : []
+  if (!recursoIds.length) {
+    let q = supabase.from('recursos').select('id')
+      .eq('company_id', companyId)
+      .eq('tipo', (formato as any).tipo_recurso)
+      .eq('estado', 'activo')
+    if (sitioId) q = q.eq('sitio_id', sitioId)
+    const { data } = await q.order('codigo').limit(500)
+    recursoIds = (data ?? []).map((r: any) => r.id)
+  } else {
+    // Que sean de verdad de la empresa y del tipo del formato: un id
+    // llegado por la petición no se cree por su palabra.
+    const { data } = await supabase.from('recursos').select('id')
+      .eq('company_id', companyId)
+      .eq('tipo', (formato as any).tipo_recurso)
+      .in('id', recursoIds)
+    const validos = new Set((data ?? []).map((r: any) => r.id))
+    recursoIds = recursoIds.filter(id => validos.has(id))
+  }
+
+  if (!recursoIds.length) {
+    return NextResponse.json({
+      error: 'No hay ningún elemento para inspeccionar. Registre primero los '
+           + 'recursos en Emergencias › Recursos, o escójalos a mano.',
+    }, { status: 400 })
+  }
+
+  const { data: usados } = await supabase.from('inspecciones')
+    .select('consecutivo').eq('company_id', companyId).limit(5000)
+  const consecutivo = consecutivoSiguiente(
+    (formato as any).codigo, (usados ?? []).map((u: any) => u.consecutivo))
+
+  const { data: ins, error } = await supabase.from('inspecciones').insert({
+    company_id: companyId,
+    formato_id: formatoId,
+    consecutivo,
+    finca_id: fincaId,
+    sitio_id: sitioId,
+    fecha: b?.fecha ? String(b.fecha).slice(0, 10) : new Date().toISOString().slice(0, 10),
+    hora: b?.hora ? String(b.hora).slice(0, 5) : null,
+    responsable_id: user.id,
+    responsable_nombre: b?.responsable_nombre
+      ? String(b.responsable_nombre).trim() : (user.name ?? null),
+    responsable_cargo: b?.responsable_cargo
+      ? String(b.responsable_cargo).trim() : (user.cargo ?? null),
+    responsable_lugar: b?.responsable_lugar ? String(b.responsable_lugar).trim() : null,
+    periodicidad: String(b?.periodicidad ?? (formato as any).periodicidad),
+    creado_por: user.id,
+  }).select('id').maybeSingle()
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+  const { error: errItems } = await supabase.from('inspeccion_items').insert(
+    recursoIds.map((rid, i) => ({
+      inspeccion_id: (ins as any).id, recurso_id: rid, orden: i,
+    })))
+  if (errItems) {
+    // Una inspección sin elementos no sirve para nada y estorba en la lista.
+    await supabase.from('inspecciones').delete().eq('id', (ins as any).id)
+    return NextResponse.json({ error: errItems.message }, { status: 500 })
+  }
+
+  const completa = await armar(companyId, (ins as any).id)
+  return NextResponse.json({ inspeccion: completa, elementos: recursoIds.length })
+}
+
+/**
+ * Guarda lo marcado, o cierra la inspección.
+ *
+ * Cerrar es lo que la vuelve un soporte del SG-SST, así que no se cierra a
+ * medias: si falta un criterio por marcar, o hay un NC sin decir qué se
+ * encontró, se dice exactamente qué falta y no se cierra.
+ */
+export async function PATCH(req: Request) {
+  const user = await getCurrentUser()
+  if (!user || !ROLES_EDICION.includes(user.role)) {
+    return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
+  }
+  const companyId = await getActiveCompanyId()
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let b: any
+  try { b = await req.json() } catch { return NextResponse.json({ error: 'json inválido' }, { status: 400 }) }
+  const id = String(b?.id ?? '')
+  if (!id) return NextResponse.json({ error: 'falta el id' }, { status: 400 })
+
+  const { data: ins } = await supabase.from('inspecciones')
+    .select('id, formato_id, estado').eq('id', id).eq('company_id', companyId ?? '').maybeSingle()
+  if (!ins) return NextResponse.json({ error: 'esa inspección no existe' }, { status: 404 })
+
+  const { data: formato } = await supabase.from('inspeccion_formatos')
+    .select('grupos').eq('id', (ins as any).formato_id).maybeSingle()
+  const criterios = criteriosDe({ grupos: (formato as any)?.grupos ?? [] })
+  const idsDeCriterios = new Set(criterios.map(c => c.id))
+
+  // ── El encabezado ──────────────────────────────────────────────────
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const cabeza: any = {}
+  for (const campo of ['responsable_nombre', 'responsable_cargo',
+                       'responsable_lugar', 'observaciones', 'hora']) {
+    if (b?.[campo] !== undefined) cabeza[campo] = String(b[campo] ?? '').trim() || null
+  }
+  if (b?.fecha !== undefined && b.fecha) cabeza.fecha = String(b.fecha).slice(0, 10)
+  if (b?.periodicidad !== undefined) cabeza.periodicidad = String(b.periodicidad)
+  if (b?.firma !== undefined) cabeza.firma = b.firma ? String(b.firma) : null
+  if (Object.keys(cabeza).length) {
+    await supabase.from('inspecciones').update(cabeza).eq('id', id)
+  }
+
+  // ── Lo marcado en cada elemento ────────────────────────────────────
+  if (Array.isArray(b?.items)) {
+    // Solo los items que de verdad son de esta inspección.
+    const { data: mios } = await supabase.from('inspeccion_items')
+      .select('id').eq('inspeccion_id', id)
+    const validos = new Set((mios ?? []).map((i: any) => i.id))
+
+    for (const it of b.items) {
+      const itemId = String(it?.id ?? '')
+      if (!validos.has(itemId)) continue
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const cambios: any = {}
+      if (it?.respuestas !== undefined) {
+        cambios.respuestas = respuestasLimpias(it.respuestas, idsDeCriterios)
+      }
+      if (it?.hallazgo !== undefined) {
+        cambios.hallazgo = String(it.hallazgo ?? '').trim() || null
+      }
+      if (it?.foto !== undefined) cambios.foto = it.foto ? String(it.foto) : null
+      if (Object.keys(cambios).length) {
+        await supabase.from('inspeccion_items').update(cambios).eq('id', itemId)
+      }
+    }
+  }
+
+  // ── Cerrar, o volver a abrir ───────────────────────────────────────
+  if (b?.cerrar === true) {
+    const completa = await armar(companyId ?? '', id)
+    const faltas = loQueFalta((completa as any)?.items ?? [], criterios)
+    if (faltas.length) {
+      return NextResponse.json({
+        error: 'Todavía no se puede cerrar', faltas,
+      }, { status: 400 })
+    }
+    await supabase.from('inspecciones')
+      .update({ estado: 'cerrada', cerrada_at: new Date().toISOString() }).eq('id', id)
+  } else if (b?.cerrar === false) {
+    await supabase.from('inspecciones')
+      .update({ estado: 'borrador', cerrada_at: null }).eq('id', id)
+  }
+
+  const completa = await armar(companyId ?? '', id)
+  return NextResponse.json({ inspeccion: completa })
+}
+
+/** Borra una inspección. Sus elementos se van con ella. */
+export async function DELETE(req: Request) {
+  const user = await getCurrentUser()
+  if (!user || !ROLES_BORRADO.includes(user.role)) {
+    return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
+  }
+  const companyId = await getActiveCompanyId()
+  const id = new URL(req.url).searchParams.get('id') ?? ''
+  if (!id) return NextResponse.json({ error: 'falta el id' }, { status: 400 })
+
+  const { data: ins } = await supabase.from('inspecciones')
+    .select('consecutivo, estado').eq('id', id).eq('company_id', companyId ?? '').maybeSingle()
+  if (!ins) return NextResponse.json({ error: 'esa inspección no existe' }, { status: 404 })
+
+  const { error } = await supabase.from('inspecciones').delete().eq('id', id)
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  return NextResponse.json({ ok: true, consecutivo: (ins as any).consecutivo })
+}

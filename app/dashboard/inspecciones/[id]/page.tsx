@@ -1,0 +1,550 @@
+'use client'
+
+import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useParams, useRouter } from 'next/navigation'
+import {
+  Loader2, Check, AlertTriangle, Download, Save, Lock, Unlock,
+  ChevronLeft, Camera, X, Info, CheckCheck,
+} from 'lucide-react'
+import { comprimirImagen } from '@/lib/comprimir-imagen'
+import { exportarInspeccion } from '@/lib/inspeccion-pdf'
+import {
+  MARCAS, criteriosDe, contar, contarTodo, loQueFalta,
+  type Inspeccion, type ItemInspeccion, type Marca,
+} from '@/lib/inspecciones'
+import { tipoDe } from '@/lib/recursos'
+
+/** La ayuda que sale al dejar el cursor encima, o al tocarla en el celular. */
+function Ayuda({ texto }: { texto: string }) {
+  const [v, setV] = useState(false)
+  return (
+    <span className="relative inline-flex items-center">
+      <button type="button" onMouseEnter={() => setV(true)} onMouseLeave={() => setV(false)}
+        onClick={e => { e.preventDefault(); setV(x => !x) }}
+        className="w-4 h-4 rounded-full flex items-center justify-center shrink-0"
+        style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}>
+        <Info size={9} style={{ color: 'var(--text-faint)' }} />
+      </button>
+      {v && (
+        <span className="absolute left-5 top-0 z-30 w-56 rounded-lg p-2 text-[11px] font-normal leading-snug shadow-xl"
+          style={{ background: 'var(--bg-card-hover)', border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+          {texto}
+        </span>
+      )}
+    </span>
+  )
+}
+
+/**
+ * Diligenciar una inspección.
+ *
+ * En campo esto se abre en el celular, así que no es una tabla ancha: es una
+ * tarjeta por elemento, y cada criterio una línea con sus tres botones. La
+ * tabla de 17 columnas del papel no se puede tocar con el dedo.
+ *
+ * Lo que se marca se guarda al tocarlo, no al final: alguien que camina una
+ * bodega con el celular en la mano pierde señal, y una hora de inspección que
+ * se perdió por no haber apretado «Guardar» no se repite.
+ */
+export default function DiligenciarPage() {
+  const params = useParams()
+  const router = useRouter()
+  const id = String(params?.id ?? '')
+
+  const [ins, setIns] = useState<Inspeccion | null>(null)
+  const [puedeEditar, setPuedeEditar] = useState(false)
+  const [cargando, setCargando] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
+  const [faltas, setFaltas] = useState<string[]>([])
+  const [guardando, setGuardando] = useState(false)
+  const [subiendo, setSubiendo] = useState<string | null>(null)
+
+  const cargar = useCallback(async () => {
+    setCargando(true)
+    try {
+      const r = await fetch(`/api/inspecciones?id=${id}`, { cache: 'no-store' })
+      const d = await r.json()
+      if (!r.ok) { setError(d?.error || 'No se pudo cargar'); return }
+      setIns(d.inspeccion)
+      setPuedeEditar(!!d.puedeEditar)
+    } finally { setCargando(false) }
+  }, [id])
+
+  useEffect(() => { if (id) cargar() }, [id, cargar])
+
+  const criterios = useMemo(
+    () => criteriosDe({ grupos: ins?.formato?.grupos ?? [] }), [ins])
+  const cerrada = ins?.estado === 'cerrada'
+  const editable = puedeEditar && !cerrada
+
+  /** Guarda en el servidor lo que se acaba de marcar, sin esperar al final. */
+  const guardarItem = useCallback(async (item: ItemInspeccion, cambios: any) => {
+    setError(null)
+    const r = await fetch('/api/inspecciones', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, items: [{ id: item.id, ...cambios }] }),
+    })
+    const d = await r.json()
+    if (!r.ok) { setError(d?.error || 'No se pudo guardar lo que marcó'); return }
+    setIns(d.inspeccion)
+  }, [id])
+
+  /** Marca un criterio. Volver a tocar la misma marca la quita. */
+  function marcar(item: ItemInspeccion, criterioId: string, m: Marca) {
+    if (!editable || !ins) return
+    const actuales = { ...(item.respuestas ?? {}) }
+    if (actuales[criterioId] === m) delete actuales[criterioId]
+    else actuales[criterioId] = m
+
+    // Se pinta ya y se guarda detrás: en campo nadie espera al servidor
+    // entre un criterio y el siguiente.
+    setIns({
+      ...ins,
+      items: (ins.items ?? []).map(x =>
+        x.id === item.id ? { ...x, respuestas: actuales } : x),
+    })
+    guardarItem(item, { respuestas: actuales })
+  }
+
+  /** Todo en C de un golpe, para el caso normal: el extintor está bien. */
+  function todoC(item: ItemInspeccion) {
+    if (!editable || !ins) return
+    const actuales = { ...(item.respuestas ?? {}) }
+    for (const c of criterios) if (!actuales[c.id]) actuales[c.id] = 'C'
+    setIns({
+      ...ins,
+      items: (ins.items ?? []).map(x =>
+        x.id === item.id ? { ...x, respuestas: actuales } : x),
+    })
+    guardarItem(item, { respuestas: actuales })
+  }
+
+  async function guardarCabeza(cambios: any) {
+    if (!editable) return
+    setError(null)
+    const r = await fetch('/api/inspecciones', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, ...cambios }),
+    })
+    const d = await r.json()
+    if (!r.ok) { setError(d?.error || 'No se pudo guardar'); return }
+    setIns(d.inspeccion)
+  }
+
+  async function subirFoto(item: ItemInspeccion, archivo: File) {
+    setSubiendo(item.id); setError(null)
+    try {
+      const liviana = await comprimirImagen(archivo, 1200, 0.8)
+      const fd = new FormData()
+      fd.append('archivo', liviana)
+      const r = await fetch('/api/emergencias/foto', { method: 'POST', body: fd })
+      const d = await r.json()
+      if (!r.ok) { setError(d?.error || 'No se pudo subir la foto'); return }
+      await guardarItem(item, { foto: d.foto })
+    } finally { setSubiendo(null) }
+  }
+
+  async function cerrar() {
+    setGuardando(true); setError(null); setAviso(null); setFaltas([])
+    try {
+      const r = await fetch('/api/inspecciones', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, cerrar: true }),
+      })
+      const d = await r.json()
+      if (!r.ok) {
+        setError(d?.error || 'No se pudo cerrar')
+        setFaltas(d?.faltas ?? [])
+        return
+      }
+      setIns(d.inspeccion)
+      setAviso('Inspección cerrada. Ya es soporte del SG-SST.')
+    } finally { setGuardando(false) }
+  }
+
+  async function reabrir() {
+    if (!window.confirm(
+      '¿Volver a abrir la inspección?\n\n'
+      + 'Queda en borrador y se puede cambiar lo que se marcó. El PDF que ya '
+      + 'haya bajado y firmado deja de coincidir con lo que diga la plataforma.'
+    )) return
+    setGuardando(true)
+    try {
+      const r = await fetch('/api/inspecciones', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, cerrar: false }),
+      })
+      const d = await r.json()
+      if (!r.ok) { setError(d?.error || 'No se pudo abrir'); return }
+      setIns(d.inspeccion)
+      setAviso('Quedó en borrador.')
+    } finally { setGuardando(false) }
+  }
+
+  const campo = 'w-full px-3 py-2 rounded-lg text-sm outline-none'
+  const estiloCampo = {
+    background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text)',
+  }
+
+  if (cargando) {
+    return (
+      <div className="p-10 text-center">
+        <Loader2 size={26} className="animate-spin mx-auto mb-3" style={{ color: 'var(--primary)' }} />
+        <p className="text-sm" style={{ color: 'var(--text-dim)' }}>Abriendo la inspección…</p>
+      </div>
+    )
+  }
+  if (!ins) {
+    return (
+      <div className="p-10 text-center">
+        <p className="font-bold" style={{ color: 'var(--text)' }}>
+          {error || 'Esa inspección no existe'}
+        </p>
+        <button onClick={() => router.push('/dashboard/inspecciones')}
+          className="mt-3 text-sm font-bold" style={{ color: 'var(--primary)' }}>
+          Volver a las inspecciones
+        </button>
+      </div>
+    )
+  }
+
+  const items = ins.items ?? []
+  const total = contarTodo(items, criterios)
+  const pendientes = loQueFalta(items, criterios)
+  const def = tipoDe(ins.formato?.tipo_recurso ?? 'extintor')
+  const camposInfo = (ins.formato?.campos_elemento ?? [])
+    .map(c => def.campos.find(x => x.clave === c))
+    .filter(Boolean) as { clave: string; etiqueta: string; unidad?: string }[]
+
+  return (
+    <div className="p-4 sm:p-6 max-w-4xl mx-auto pb-24">
+      <button onClick={() => router.push('/dashboard/inspecciones')}
+        className="text-xs font-bold flex items-center gap-1 mb-3"
+        style={{ color: 'var(--text-dim)' }}>
+        <ChevronLeft size={13} /> Inspecciones
+      </button>
+
+      {/* ── El encabezado ───────────────────────────────────────────── */}
+      <div className="rounded-2xl p-4 mb-4"
+        style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+        <div className="flex items-start justify-between gap-3 flex-wrap">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-xl font-black font-mono" style={{ color: 'var(--text)' }}>
+                {ins.consecutivo}
+              </h1>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded"
+                style={cerrada
+                  ? { background: 'rgba(16,185,129,0.2)', color: '#34D399' }
+                  : { background: 'rgba(245,158,11,0.2)', color: '#FBBF24' }}>
+                {cerrada ? 'Cerrada' : 'Borrador'}
+              </span>
+            </div>
+            <p className="text-sm font-bold mt-0.5" style={{ color: 'var(--text)' }}>
+              {ins.formato?.codigo} · {ins.formato?.nombre}
+            </p>
+            <p className="text-xs mt-0.5" style={{ color: 'var(--text-dim)' }}>
+              {[ins.finca_nombre, ins.sitio_nombre].filter(Boolean).join(' › ') || 'Toda la empresa'}
+              {' · '}{ins.fecha}{ins.hora ? ` ${ins.hora}` : ''}
+            </p>
+          </div>
+
+          <div className="text-right shrink-0">
+            <p className="text-3xl font-black font-mono"
+              style={{
+                color: total.cumplimiento === null ? 'var(--text-faint)'
+                  : total.cumplimiento >= 90 ? '#10B981'
+                  : total.cumplimiento >= 70 ? '#F59E0B' : '#EF4444',
+              }}>
+              {total.cumplimiento === null ? '—' : `${total.cumplimiento}%`}
+            </p>
+            <p className="text-[10px] font-bold uppercase tracking-wide"
+              style={{ color: 'var(--text-faint)' }}>
+              cumplimiento
+            </p>
+            <p className="text-[11px] mt-1 font-mono" style={{ color: 'var(--text-dim)' }}>
+              C {total.c} · NC {total.nc} · NA {total.na}
+              {total.faltan ? ` · faltan ${total.faltan}` : ''}
+            </p>
+          </div>
+        </div>
+
+        {editable && (
+          <div className="grid sm:grid-cols-3 gap-3 mt-4 pt-4"
+            style={{ borderTop: '1px solid var(--border)' }}>
+            <div>
+              <label className="block text-xs font-bold mb-1" style={{ color: 'var(--text-dim)' }}>
+                Responsable de la inspección
+              </label>
+              <input defaultValue={ins.responsable_nombre ?? ''}
+                onBlur={e => guardarCabeza({ responsable_nombre: e.target.value })}
+                className={campo} style={estiloCampo} />
+            </div>
+            <div>
+              <label className="block text-xs font-bold mb-1" style={{ color: 'var(--text-dim)' }}>
+                Cargo
+              </label>
+              <input defaultValue={ins.responsable_cargo ?? ''}
+                onBlur={e => guardarCabeza({ responsable_cargo: e.target.value })}
+                className={campo} style={estiloCampo} />
+            </div>
+            <div>
+              <label className="flex items-center gap-1.5 text-xs font-bold mb-1" style={{ color: 'var(--text-dim)' }}>
+                Responsable del lugar
+                <Ayuda texto="Quién responde por el sitio. No es quien inspecciona: es a quien hay que avisarle lo que salió mal." />
+              </label>
+              <input defaultValue={ins.responsable_lugar ?? ''}
+                onBlur={e => guardarCabeza({ responsable_lugar: e.target.value })}
+                className={campo} style={estiloCampo} />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {error && (
+        <div className="mb-3 rounded-xl p-3 text-sm"
+          style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: '#F87171' }}>
+          <p className="font-bold">{error}</p>
+          {faltas.length > 0 && (
+            <ul className="mt-1.5 space-y-0.5 text-xs">
+              {faltas.map((f, i) => <li key={i}>· {f}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
+      {aviso && (
+        <div className="mb-3 rounded-xl p-3 text-sm"
+          style={{ background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.3)', color: '#34D399' }}>
+          {aviso}
+        </div>
+      )}
+
+      {ins.formato?.indicaciones && (
+        <p className="text-[11px] mb-3 px-1" style={{ color: 'var(--text-faint)' }}>
+          <strong>Indicaciones:</strong> {ins.formato.indicaciones}
+        </p>
+      )}
+
+      {/* ── Una tarjeta por elemento ────────────────────────────────── */}
+      <div className="space-y-3">
+        {items.map(it => {
+          const p = contar(it.respuestas, criterios)
+          return (
+            <div key={it.id} className="rounded-2xl overflow-hidden"
+              style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+              {/* Quién es este elemento: todo sale del inventario */}
+              <div className="p-3 flex items-start justify-between gap-3 flex-wrap"
+                style={{ borderBottom: '1px solid var(--border)', background: 'var(--bg-card-hover)' }}>
+                <div className="min-w-0">
+                  <p className="font-black font-mono text-sm" style={{ color: 'var(--text)' }}>
+                    {it.codigo ?? '(sin código)'}
+                  </p>
+                  <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-dim)' }}>
+                    {[it.sitio_nombre, it.ubicacion].filter(Boolean).join(' · ') || 'sin ubicación'}
+                  </p>
+                  {camposInfo.length > 0 && (
+                    <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-faint)' }}>
+                      {camposInfo.map(c => {
+                        const v = (it.datos ?? {})[c.clave]
+                        if (v === undefined || v === null || v === '') return null
+                        return `${c.etiqueta}: ${v}${c.unidad ? ' ' + c.unidad : ''}`
+                      }).filter(Boolean).join(' · ')}
+                    </p>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="text-right">
+                    <p className="text-lg font-black font-mono"
+                      style={{
+                        color: p.cumplimiento === null ? 'var(--text-faint)'
+                          : p.cumplimiento === 100 ? '#10B981'
+                          : p.cumplimiento >= 70 ? '#F59E0B' : '#EF4444',
+                      }}>
+                      {p.cumplimiento === null ? '—' : `${p.cumplimiento}%`}
+                    </p>
+                    <p className="text-[10px] font-mono" style={{ color: 'var(--text-faint)' }}>
+                      {p.faltan ? `faltan ${p.faltan}` : `${p.nc} NC`}
+                    </p>
+                  </div>
+                  {editable && p.faltan > 0 && (
+                    <button onClick={() => todoC(it)}
+                      title="Marcar en C todo lo que falte de este elemento. Lo que ya marcó no se toca."
+                      className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1"
+                      style={{ background: 'rgba(16,185,129,0.15)', color: '#34D399' }}>
+                      <CheckCheck size={12} /> Todo C
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Los criterios, por grupo */}
+              <div className="p-3 space-y-3">
+                {(ins.formato?.grupos ?? []).map(g => (
+                  <div key={g.id}>
+                    <p className="text-[10px] font-black uppercase tracking-wider mb-1.5"
+                      style={{ color: 'var(--text-faint)' }}>
+                      {g.titulo}
+                    </p>
+                    <div className="space-y-1">
+                      {g.criterios.map(cr => {
+                        const m = it.respuestas?.[cr.id]
+                        return (
+                          <div key={cr.id} className="flex items-center gap-2 py-0.5">
+                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                              <span className="text-xs truncate" style={{ color: 'var(--text)' }}>
+                                {cr.titulo}
+                              </span>
+                              {cr.ayuda && <Ayuda texto={cr.ayuda} />}
+                            </div>
+                            <div className="flex gap-1 shrink-0">
+                              {MARCAS.map(op => {
+                                const puesta = m === op.id
+                                return (
+                                  <button key={op.id}
+                                    onClick={() => marcar(it, cr.id, op.id)}
+                                    disabled={!editable}
+                                    title={op.ayuda}
+                                    className="w-10 h-8 rounded-lg text-[11px] font-black disabled:opacity-60"
+                                    style={{
+                                      background: puesta ? op.color : 'var(--bg)',
+                                      color: puesta ? '#fff' : 'var(--text-faint)',
+                                      border: `1px solid ${puesta ? op.color : 'var(--border)'}`,
+                                    }}>
+                                    {op.nombre}
+                                  </button>
+                                )
+                              })}
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ))}
+
+                {/* El hallazgo: obligatorio si hay algún NC */}
+                {(p.nc > 0 || String(it.hallazgo ?? '').trim()) && (
+                  <div className="rounded-xl p-2.5"
+                    style={{
+                      background: 'rgba(239,68,68,0.07)',
+                      border: '1px solid rgba(239,68,68,0.25)',
+                    }}>
+                    <label className="flex items-center gap-1.5 text-xs font-bold mb-1"
+                      style={{ color: '#F87171' }}>
+                      <AlertTriangle size={12} /> Qué se encontró
+                      <Ayuda texto="Un NC sin decir qué se encontró no sirve para corregir nada. Esto es lo que después se pasa a la Matriz de Mejoras." />
+                    </label>
+                    <textarea defaultValue={it.hallazgo ?? ''} rows={2} disabled={!editable}
+                      onBlur={e => guardarItem(it, { hallazgo: e.target.value })}
+                      placeholder="El manómetro está en rojo y el precinto roto."
+                      className={campo} style={estiloCampo} />
+                  </div>
+                )}
+
+                {/* La foto de la evidencia */}
+                <div className="flex items-center gap-2">
+                  {it.foto && (
+                    <div className="relative">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={it.foto} alt={`evidencia de ${it.codigo}`}
+                        className="w-16 h-16 rounded-lg object-cover"
+                        style={{ border: '1px solid var(--border)' }} />
+                      {editable && (
+                        <button onClick={() => guardarItem(it, { foto: null })}
+                          className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full flex items-center justify-center text-white"
+                          style={{ background: '#EF4444' }}>
+                          <X size={11} />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {editable && (
+                    <label className="px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-2 cursor-pointer"
+                      style={{ background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+                      {subiendo === it.id
+                        ? <Loader2 size={13} className="animate-spin" />
+                        : <Camera size={13} />}
+                      {subiendo === it.id ? 'Subiendo…' : it.foto ? 'Cambiar foto' : 'Foto de evidencia'}
+                      <input type="file" accept="image/*" capture="environment" className="hidden"
+                        onChange={e => {
+                          const a = e.target.files?.[0]
+                          if (a) subirFoto(it, a)
+                          e.target.value = ''
+                        }} />
+                    </label>
+                  )}
+                </div>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+
+      {/* ── Observaciones generales ─────────────────────────────────── */}
+      <div className="rounded-2xl p-4 mt-4"
+        style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+        <label className="block text-xs font-bold mb-1" style={{ color: 'var(--text-dim)' }}>
+          Observaciones adicionales
+        </label>
+        <textarea defaultValue={ins.observaciones ?? ''} rows={3} disabled={!editable}
+          onBlur={e => guardarCabeza({ observaciones: e.target.value })}
+          className={campo} style={estiloCampo} />
+      </div>
+
+      {/* ── La barra de abajo: lo que se hace con la inspección ─────── */}
+      <div className="fixed bottom-0 left-0 right-0 lg:left-auto lg:right-auto lg:relative z-30
+                      p-3 lg:p-0 lg:mt-4 flex gap-2 flex-wrap justify-end"
+        style={{
+          background: 'var(--bg)',
+          borderTop: '1px solid var(--border)',
+        }}>
+        <button onClick={() => exportarInspeccion(ins)}
+          className="px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2"
+          style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+          <Download size={15} /> Bajar el PDF
+        </button>
+
+        {editable && (
+          <button onClick={cerrar} disabled={guardando || pendientes.length > 0}
+            title={pendientes.length
+              ? pendientes.slice(0, 3).join('  ')
+              : 'Cerrar la inspección. Queda como soporte y deja de poder cambiarse.'}
+            className="px-4 py-2.5 rounded-xl text-sm font-bold text-white flex items-center gap-2 disabled:opacity-50"
+            style={{ background: 'var(--primary)' }}>
+            {guardando ? <Loader2 size={15} className="animate-spin" /> : <Lock size={15} />}
+            {pendientes.length
+              ? `Faltan ${pendientes.length} cosa(s)`
+              : 'Cerrar la inspección'}
+          </button>
+        )}
+        {cerrada && puedeEditar && (
+          <button onClick={reabrir} disabled={guardando}
+            className="px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2"
+            style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+            <Unlock size={15} /> Volver a abrir
+          </button>
+        )}
+      </div>
+
+      {editable && pendientes.length > 0 && (
+        <div className="rounded-xl p-3 mt-3 text-xs"
+          style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.25)', color: '#FBBF24' }}>
+          <p className="font-bold mb-1 flex items-center gap-1.5">
+            <Save size={12} /> Lo que marca se guarda solo. Para cerrarla falta:
+          </p>
+          <ul className="space-y-0.5">
+            {pendientes.slice(0, 8).map((f, i) => <li key={i}>· {f}</li>)}
+            {pendientes.length > 8 && <li>· y {pendientes.length - 8} más</li>}
+          </ul>
+        </div>
+      )}
+
+      {cerrada && (
+        <p className="text-xs mt-3 flex items-center gap-1.5" style={{ color: '#34D399' }}>
+          <Check size={13} /> Cerrada. Lo marcado ya no se puede cambiar sin volver a abrirla.
+        </p>
+      )}
+    </div>
+  )
+}
