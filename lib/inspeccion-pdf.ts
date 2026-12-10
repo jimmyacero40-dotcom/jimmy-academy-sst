@@ -175,8 +175,17 @@ export async function exportarInspeccion(
   const anchoCriterio = ex(ANCHO_CRITERIO)
   const DER = xIdentFin + criterios.length * anchoCriterio
   const xCriterio = (i: number) => xIdentFin + i * anchoCriterio
-  /** De caracteres de Excel a una posición absoluta en la página. */
-  const cx = (chars: number) => M + ex(chars)
+  /**
+   * Un corte del encabezado, como fracción del ancho de la hoja.
+   *
+   * Las fracciones salieron de dividir los cortes del Excel —63.1, 103.6,
+   * 319.7…— por el ancho total de esa hoja, 319.7 caracteres. Así la
+   * proporción es la del formato y el último corte cae exactamente en el
+   * borde derecho, sin importar qué anchos traiga el formato guardado.
+   */
+  const fx = (fraccion: number) => M + (W - M * 2) * fraccion
+  /** De caracteres de Excel a una posición absoluta, por proporción. */
+  const cx = (chars: number) => fx(chars / 319.7)
 
   // ── Pintar ──────────────────────────────────────────────────────────
   type Opc = {
@@ -284,7 +293,7 @@ export async function exportarInspeccion(
       { bold: true, size: 12, grueso: { top: true, right: true } })
 
     // Los cinco rótulos del control del documento, con los cortes de la hoja.
-    const cortes = [cx(22.8), cx(63.1), cx(103.6), cx(153.0), cx(228.4), DER]
+    const cortes = [bordeX[1], cx(63.1), cx(103.6), cx(153.0), cx(228.4), DER]
     const docFilas: [string, string][] = [
       ['Versión', formato.version ?? '1'],
       ['Código', formato.codigo ?? ''],

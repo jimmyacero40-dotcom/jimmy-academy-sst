@@ -45,10 +45,14 @@ export async function GET() {
       .sort((a: any, b: any) => String(a.codigo).localeCompare(String(b.codigo)))
   }
 
-  // Un formato sembrado antes de que existieran estas piezas —las columnas
-  // agrupadas, la lámina del pie— se queda sin ellas para siempre, porque la
-  // siembra solo mira si el código existe. Se rellena lo que esté vacío, y
-  // nada más: lo que el superadministrador haya cambiado no se pisa.
+  // Un formato ya sembrado no se entera de las correcciones que se le hagan
+  // al dibujo de la hoja, porque la siembra solo mira si el código existe.
+  // Por eso el dibujo lleva número de revisión: si el guardado va atrás, se
+  // pone al día solo al leerlo.
+  //
+  // Esto se cambia solo del dibujo —columnas, lámina y fechas del documento—.
+  // Los criterios y las indicaciones no se tocan: eso es lo que él puede
+  // haber cambiado, y pisárselo sería perderle el trabajo.
   for (const f of formatos) {
     const base = DE_FABRICA.find(x =>
       x.codigo.toUpperCase() === String((f as any).codigo).toUpperCase()
@@ -56,21 +60,28 @@ export async function GET() {
     if (!base) continue
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const parches: any = {}
-    if (!((f as any).columnas_elemento ?? []).length) {
+    const atrasado = ((f as any).revision ?? 0) < (base.revision ?? 0)
+
+    if (atrasado || !((f as any).columnas_elemento ?? []).length) {
       parches.columnas_elemento = base.columnas_elemento
+      parches.revision = base.revision
     }
-    if (!(f as any).pie_imagen && base.pie_imagen) {
-      parches.pie_imagen = base.pie_imagen
-      parches.pie_titulo = base.pie_titulo
+    if (atrasado || !(f as any).pie_imagen) {
+      if (base.pie_imagen) {
+        parches.pie_imagen = base.pie_imagen
+        parches.pie_titulo = base.pie_titulo
+      }
     }
-    if (!(f as any).fecha_responsable && base.fecha_responsable) {
-      parches.fecha_responsable = base.fecha_responsable
+    if (atrasado || !(f as any).fecha_responsable) {
+      if (base.fecha_responsable) parches.fecha_responsable = base.fecha_responsable
     }
+
     if (Object.keys(parches).length) {
       await supabase.from('inspeccion_formatos').update(parches).eq('id', (f as any).id)
       Object.assign(f as any, parches)
     }
   }
+
 
   return NextResponse.json({
     formatos,

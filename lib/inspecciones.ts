@@ -117,6 +117,20 @@ export interface Formato {
   grupos: GrupoCriterios[]
   /** Claves de `datos` del recurso que salen como columna informativa. */
   campos_elemento: string[]
+  /**
+   * En qué revisión va el dibujo de la hoja de fábrica.
+   *
+   * Existe porque un formato ya sembrado no se entera de las correcciones:
+   * la siembra solo mira si el código existe. Cuando aquí se corrige la
+   * geometría —y pasó: los anchos quedaron en 153 caracteres en vez de los
+   * 178,6 del Excel, y la hoja se salía de la página— se sube este número y
+   * los formatos guardados se ponen al día solos al leerlos.
+   *
+   * Solo toca el dibujo: columnas, lámina y fechas del documento. Los
+   * criterios y las indicaciones no se pisan nunca, que es lo que él puede
+   * haber cambiado.
+   */
+  revision: number
   /** Las mismas columnas, pero agrupadas como las agrupa la hoja. */
   columnas_elemento: BandaElemento[]
   /** El dibujo que el formato lleva al final, si lo lleva. */
@@ -282,6 +296,8 @@ export const FR20: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   indicaciones: 'Marque de la siguiente forma: C, si cumple el criterio; '
     + 'NC, si no cumple el criterio y NA: cuando no aplique',
   campos_elemento: ['agente', 'capacidad', 'fecha_recarga', 'empresa_recarga'],
+  // Revisión 2: los anchos pasaron a ser los del Excel, en caracteres.
+  revision: 2,
   // Agrupadas como las agrupa la hoja: «INFORMACIÓN ETIQUETA» es una banda
   // sobre tres columnas, no tres columnas sueltas.
   columnas_elemento: [

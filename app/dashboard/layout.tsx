@@ -181,9 +181,19 @@ const ADMIN_NAV: NavEntry[] = [
       // El nivel intermedio: la finca dice en qué predio, el sitio dice en
       // qué lugar del predio. Un extintor no vive «en la finca».
       { href: '/dashboard/emergencias/sitios',   icon: MapPin,  label: 'Sitios',   superadminOnly: true },
-      // Las inspecciones viven aquí porque lo que inspeccionan es el
-      // inventario de este módulo: el extintor es a la vez recurso de
-      // emergencia y elemento inspeccionado, y hay un solo registro de él.
+    ],
+  },
+  {
+    // Inspecciones es su propio módulo, no una parte de Emergencias. Se
+    // apoya en el inventario de allá —el extintor es a la vez recurso de
+    // emergencia y elemento inspeccionado—, pero inspecciona de todo:
+    // locativas, herramienta, vehículos, orden y aseo. Colgarlo de
+    // Emergencias lo dejaba pareciendo un apéndice de los extintores.
+    kind: 'module',
+    id: 'inspecciones',
+    icon: ClipboardCheck,
+    label: 'Inspecciones',
+    items: [
       { href: '/dashboard/inspecciones', icon: ClipboardCheck, label: 'Inspecciones', superadminOnly: true },
     ],
   },
