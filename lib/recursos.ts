@@ -1,0 +1,317 @@
+// ─── Recursos de emergencia ───────────────────────────────────────────────
+// La definición que comparten el inventario, el formulario de alta y las
+// inspecciones. Si se agrega un tipo de recurso, se agrega aquí y las tres
+// pantallas lo entienden sin tocar la base de datos.
+//
+// Por qué un catálogo y no columnas: el extintor se mide en libras de agente
+// y el botiquín en fecha de caducidad del contenido. Un formulario que le
+// pida «capacidad en libras» a una camilla es un formulario que la gente
+// llena con cualquier cosa. Cada tipo pide lo suyo y nada más.
+// ──────────────────────────────────────────────────────────────────────────
+
+export type TipoRecurso =
+  | 'extintor' | 'botiquin' | 'camilla' | 'lavaojos' | 'ducha'
+  | 'alarma' | 'kit_derrame' | 'senalizacion' | 'dea'
+
+/** Un campo propio de un tipo de recurso. */
+export interface CampoPropio {
+  clave: string
+  etiqueta: string
+  tipo: 'texto' | 'numero' | 'fecha' | 'opcion'
+  opciones?: string[]
+  /** Lo que sale al dejar el cursor encima. */
+  ayuda?: string
+  obligatorio?: boolean
+  unidad?: string
+}
+
+export interface DefinicionTipo {
+  id: TipoRecurso
+  nombre: string
+  /** El plural, para los conteos: «3 extintores». */
+  plural: string
+  /** Su género, para que la caja diga «de la camilla» y no «del camilla». */
+  articulo: 'el' | 'la'
+  /** Las tres primeras letras del código que se genera: EXT-001. */
+  prefijo: string
+  /** Un color para distinguirlo de un golpe en el inventario. */
+  color: string
+  /**
+   * Cómo se llama su fecha de vencimiento, que todos guardan en la misma
+   * columna. El extintor vence la recarga; el botiquín, el contenido. Nulo
+   * = ese tipo no vence.
+   */
+  vencimiento: string | null
+  /** Cada cuánto suele inspeccionarse. Es solo el valor que llega puesto. */
+  periodicidadSugerida: Periodicidad
+  campos: CampoPropio[]
+}
+
+export const TIPOS: DefinicionTipo[] = [
+  {
+    id: 'extintor', nombre: 'Extintor', plural: 'extintores', articulo: 'el', prefijo: 'EXT',
+    color: '#DC2626', vencimiento: 'Vencimiento de la recarga',
+    periodicidadSugerida: 'mensual',
+    campos: [
+      { clave: 'agente', etiqueta: 'Tipo de agente extintor', tipo: 'opcion',
+        opciones: ['Multipropósito ABC', 'CO₂', 'Agua a presión', 'Espuma AFFF',
+                   'Polvo químico seco BC', 'Solkaflam 123', 'Acetato de potasio (K)'],
+        obligatorio: true,
+        ayuda: 'El agente decide qué fuego apaga. Un ABC sirve para casi todo; '
+             + 'uno de agua junto a un tablero eléctrico es un peligro.' },
+      { clave: 'capacidad', etiqueta: 'Capacidad', tipo: 'numero', unidad: 'libras',
+        obligatorio: true, ayuda: 'En libras, como viene marcado en el cilindro.' },
+      { clave: 'fecha_recarga', etiqueta: 'Fecha de la última recarga', tipo: 'fecha',
+        ayuda: 'La que dice la etiqueta de la empresa que recargó.' },
+      { clave: 'empresa_recarga', etiqueta: 'Empresa que realiza la recarga', tipo: 'texto' },
+      { clave: 'prueba_hidrostatica', etiqueta: 'Última prueba hidrostática', tipo: 'fecha',
+        ayuda: 'Se le hace al cilindro cada cinco años. Sin ella el extintor no '
+             + 'es confiable aunque esté recargado.' },
+    ],
+  },
+  {
+    id: 'botiquin', nombre: 'Botiquín', plural: 'botiquines', articulo: 'el', prefijo: 'BOT',
+    color: '#059669', vencimiento: 'Caducidad más próxima del contenido',
+    periodicidadSugerida: 'mensual',
+    campos: [
+      { clave: 'clase', etiqueta: 'Clase de botiquín', tipo: 'opcion',
+        opciones: ['Fijo', 'Portátil', 'De vehículo'], obligatorio: true },
+      { clave: 'dotacion', etiqueta: 'Dotación de referencia', tipo: 'texto',
+        ayuda: 'Contra qué lista se revisa el contenido. Por ejemplo: '
+             + '«Resolución 0705 de 2007».' },
+      { clave: 'sellado', etiqueta: '¿Queda sellado?', tipo: 'opcion',
+        opciones: ['Sí', 'No'],
+        ayuda: 'Un botiquín sellado se sabe si lo abrieron. Uno abierto hay que '
+             + 'revisarlo más seguido porque le sacan cosas.' },
+    ],
+  },
+  {
+    id: 'camilla', nombre: 'Camilla', plural: 'camillas', articulo: 'la', prefijo: 'CAM',
+    color: '#2563EB', vencimiento: null, periodicidadSugerida: 'trimestral',
+    campos: [
+      { clave: 'clase', etiqueta: 'Clase de camilla', tipo: 'opcion',
+        opciones: ['Rígida (tipo FEL)', 'Plegable', 'Canastilla', 'Miller'],
+        obligatorio: true },
+      { clave: 'inmovilizadores', etiqueta: '¿Tiene inmovilizador de cabeza?', tipo: 'opcion',
+        opciones: ['Sí', 'No'],
+        ayuda: 'Sin inmovilizador no se debe mover a alguien con sospecha de '
+             + 'lesión en la columna.' },
+      { clave: 'correas', etiqueta: 'Número de correas de sujeción', tipo: 'numero' },
+    ],
+  },
+  {
+    id: 'lavaojos', nombre: 'Lavaojos', plural: 'lavaojos', articulo: 'el', prefijo: 'LAV',
+    color: '#0891B2', vencimiento: null, periodicidadSugerida: 'mensual',
+    campos: [
+      { clave: 'clase', etiqueta: 'Clase', tipo: 'opcion',
+        opciones: ['Fijo a la red', 'Portátil con solución', 'Combinado con ducha'] },
+      { clave: 'caducidad_solucion', etiqueta: 'Caducidad de la solución', tipo: 'fecha',
+        ayuda: 'Solo en los portátiles. El fijo va a la red y no tiene solución.' },
+    ],
+  },
+  {
+    id: 'ducha', nombre: 'Ducha de emergencia', plural: 'duchas', articulo: 'la', prefijo: 'DUC',
+    color: '#0284C7', vencimiento: null, periodicidadSugerida: 'mensual',
+    campos: [
+      { clave: 'accionamiento', etiqueta: 'Accionamiento', tipo: 'opcion',
+        opciones: ['Cadena', 'Palanca', 'Pedal'] },
+    ],
+  },
+  {
+    id: 'alarma', nombre: 'Alarma', plural: 'alarmas', articulo: 'la', prefijo: 'ALA',
+    color: '#EA580C', vencimiento: null, periodicidadSugerida: 'mensual',
+    campos: [
+      { clave: 'clase', etiqueta: 'Clase', tipo: 'opcion',
+        opciones: ['Sonora', 'Sonora y luminosa', 'Pulsador manual',
+                   'Detector de humo', 'Campana o silbato'] },
+      { clave: 'alimentacion', etiqueta: 'Alimentación', tipo: 'opcion',
+        opciones: ['Red eléctrica', 'Batería', 'Red con respaldo de batería', 'Manual'],
+        ayuda: 'Una alarma que solo funciona con la red no suena cuando el '
+             + 'incendio tumbó la luz.' },
+    ],
+  },
+  {
+    id: 'kit_derrame', nombre: 'Kit de derrame', plural: 'kits de derrame', articulo: 'el', prefijo: 'KIT',
+    color: '#CA8A04', vencimiento: null, periodicidadSugerida: 'trimestral',
+    campos: [
+      { clave: 'para', etiqueta: '¿Para qué sustancia?', tipo: 'texto',
+        ayuda: 'Agroquímicos, combustible, aceite. El absorbente no es el mismo '
+             + 'para todo.' },
+      { clave: 'contenido', etiqueta: 'Contenido de referencia', tipo: 'texto' },
+    ],
+  },
+  {
+    id: 'senalizacion', nombre: 'Señalización', plural: 'señales', articulo: 'la', prefijo: 'SEN',
+    color: '#7C3AED', vencimiento: null, periodicidadSugerida: 'semestral',
+    campos: [
+      { clave: 'clase', etiqueta: 'Clase de señal', tipo: 'opcion',
+        opciones: ['Ruta de evacuación', 'Salida de emergencia', 'Punto de encuentro',
+                   'Ubicación de extintor', 'Ubicación de botiquín', 'Prohibición',
+                   'Obligación', 'Advertencia'] },
+      { clave: 'fotoluminiscente', etiqueta: '¿Fotoluminiscente?', tipo: 'opcion',
+        opciones: ['Sí', 'No'],
+        ayuda: 'Se ve en oscuridad. En rutas de evacuación es lo que se exige.' },
+    ],
+  },
+  {
+    id: 'dea', nombre: 'Desfibrilador (DEA)', plural: 'desfibriladores', articulo: 'el', prefijo: 'DEA',
+    color: '#BE123C', vencimiento: 'Vencimiento de parches o batería',
+    periodicidadSugerida: 'mensual',
+    campos: [
+      { clave: 'marca', etiqueta: 'Marca y modelo', tipo: 'texto' },
+      { clave: 'vence_parches', etiqueta: 'Vencimiento de los parches', tipo: 'fecha' },
+      { clave: 'vence_bateria', etiqueta: 'Vencimiento de la batería', tipo: 'fecha' },
+    ],
+  },
+]
+
+/** «del extintor», «de la camilla». */
+export const deDe = (t: DefinicionTipo) =>
+  (t.articulo === 'la' ? 'de la ' : 'del ') + t.nombre.toLowerCase()
+
+export const tipoDe = (id: string): DefinicionTipo =>
+  TIPOS.find(t => t.id === id) ?? TIPOS[0]
+
+// ─── Periodicidad ─────────────────────────────────────────────────────────
+// Las mismas opciones que trae el formato AVC-FR20 en su esquina, más la
+// anual y la de los que no se inspeccionan con calendario.
+
+export type Periodicidad =
+  | 'mensual' | 'bimensual' | 'trimestral' | 'semestral' | 'anual' | 'ninguna'
+
+export interface DefinicionPeriodo {
+  id: Periodicidad
+  nombre: string
+  /** Cuántos meses pasan entre una inspección y la siguiente. */
+  meses: number | null
+}
+
+export const PERIODICIDADES: DefinicionPeriodo[] = [
+  { id: 'mensual',    nombre: 'Mensual',    meses: 1 },
+  { id: 'bimensual',  nombre: 'Bimensual',  meses: 2 },
+  { id: 'trimestral', nombre: 'Trimestral', meses: 3 },
+  { id: 'semestral',  nombre: 'Semestral',  meses: 6 },
+  { id: 'anual',      nombre: 'Anual',      meses: 12 },
+  { id: 'ninguna',    nombre: 'Sin programar', meses: null },
+]
+
+export const periodicidadDe = (id: string): DefinicionPeriodo =>
+  PERIODICIDADES.find(p => p.id === id) ?? PERIODICIDADES[0]
+
+/**
+ * Cuándo toca la próxima inspección, contando desde la última.
+ * Sin última inspección toca ya: un recurso que nunca se ha revisado está
+ * vencido, no al día.
+ */
+export function proximaInspeccion(
+  periodicidad: string, ultima: string | null
+): string | null {
+  const meses = periodicidadDe(periodicidad).meses
+  if (meses === null) return null
+  if (!ultima) return null
+  const d = new Date(ultima + 'T12:00:00')
+  if (isNaN(d.getTime())) return null
+  d.setMonth(d.getMonth() + meses)
+  return d.toISOString().slice(0, 10)
+}
+
+// ─── Estado del recurso ───────────────────────────────────────────────────
+
+export type EstadoRecurso = 'activo' | 'mantenimiento' | 'fuera_servicio' | 'baja'
+
+export const ESTADOS: { id: EstadoRecurso; nombre: string; color: string; ayuda: string }[] = [
+  { id: 'activo', nombre: 'Activo', color: '#10B981',
+    ayuda: 'Está en su sitio y sirve. Entra en el programa de inspecciones.' },
+  { id: 'mantenimiento', nombre: 'En mantenimiento', color: '#F59E0B',
+    ayuda: 'Salió del sitio por recarga o arreglo. No se inspecciona mientras '
+         + 'esté afuera, pero sigue siendo suyo.' },
+  { id: 'fuera_servicio', nombre: 'Fuera de servicio', color: '#EF4444',
+    ayuda: 'Está en el sitio pero no sirve. Es un hallazgo, no un recurso: '
+         + 'cuenta como faltante en la cobertura de la finca.' },
+  { id: 'baja', nombre: 'Dado de baja', color: '#6B7280',
+    ayuda: 'Ya no existe. Se conserva para el histórico y no se cuenta en nada.' },
+]
+
+export const estadoDe = (id: string) =>
+  ESTADOS.find(e => e.id === id) ?? ESTADOS[0]
+
+/** ¿Este recurso entra en el programa de inspecciones? */
+export const seInspecciona = (estado: string, periodicidad: string) =>
+  estado === 'activo' && periodicidadDe(periodicidad).meses !== null
+
+// ─── Los registros ────────────────────────────────────────────────────────
+
+export interface Sitio {
+  id: string
+  company_id?: string
+  finca_id: string | null
+  nombre: string
+  descripcion: string | null
+  responsable_id: string | null
+  activo: boolean
+  created_at?: string
+  /** Puestos por la consulta, no almacenados. */
+  finca_nombre?: string | null
+  responsable_nombre?: string | null
+  recursos?: number
+}
+
+export interface Recurso {
+  id: string
+  company_id?: string
+  sitio_id: string | null
+  codigo: string
+  tipo: TipoRecurso
+  ubicacion: string | null
+  estado: EstadoRecurso
+  cantidad: number
+  /** La fecha que el tipo llama `vencimiento`. */
+  vence_at: string | null
+  foto: string | null
+  datos: Record<string, any>
+  periodicidad: Periodicidad
+  observaciones: string | null
+  created_at?: string
+  updated_at?: string
+  /** Puestos por la consulta. */
+  sitio_nombre?: string | null
+  finca_id?: string | null
+  finca_nombre?: string | null
+}
+
+/**
+ * ¿Está vencido, o por vencerse? Mide contra hoy y con un aviso de 30 días:
+ * un extintor cuya recarga vence la semana entrante ya hay que mandarlo, no
+ * el día que se venza.
+ */
+export const DIAS_DE_AVISO = 30
+
+export type Vigencia = 'vencido' | 'por_vencer' | 'al_dia' | 'sin_fecha'
+
+export function vigenciaDe(vence: string | null | undefined): Vigencia {
+  if (!vence) return 'sin_fecha'
+  const hoy = new Date(); hoy.setHours(12, 0, 0, 0)
+  const d = new Date(vence + 'T12:00:00')
+  if (isNaN(d.getTime())) return 'sin_fecha'
+  const dias = Math.round((d.getTime() - hoy.getTime()) / 86400000)
+  if (dias < 0) return 'vencido'
+  if (dias <= DIAS_DE_AVISO) return 'por_vencer'
+  return 'al_dia'
+}
+
+/** El código que sigue para un tipo, mirando los que ya existen. */
+export function codigoSiguiente(tipo: string, codigosUsados: string[]): string {
+  const pre = tipoDe(tipo).prefijo
+  let tope = 0
+  for (const c of codigosUsados) {
+    const m = /^([A-Z]{3})-(\d+)$/.exec(String(c).trim().toUpperCase())
+    if (m && m[1] === pre) tope = Math.max(tope, parseInt(m[2], 10))
+  }
+  return `${pre}-${String(tope + 1).padStart(3, '0')}`
+}
+
+/** Normaliza para comparar nombres escritos a mano. */
+export function normaliza(s: string): string {
+  return (s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .trim().toUpperCase().replace(/\s+/g, ' ')
+}

@@ -47,6 +47,8 @@ const ALL_NAV_HREFS = [
   // Más específica que la matriz: va primero para que gane al marcar el activo.
   '/dashboard/gestion-sst/matriz/fincas',
   '/dashboard/gestion-sst/matriz',
+  '/dashboard/emergencias/recursos',
+  '/dashboard/emergencias/sitios',
   '/dashboard/gestion-sst/radar',
   '/dashboard/gestion-sst/reportal',
   '/dashboard/gestion-sst/contratistas',
@@ -160,8 +162,23 @@ const ADMIN_NAV: NavEntry[] = [
       // AVC-FR46, así que no tiene sentido una pantalla para cada uno.
       { href: '/dashboard/comites',                   icon: Users,         label: 'Comités' },
       { href: null, icon: Layers,        label: 'Documentos',     disabled: true },
-      { href: null, icon: AlertTriangle, label: 'Emergencias',    disabled: true },
       { href: null, icon: MessageSquare, label: 'Comunicaciones', disabled: true },
+    ],
+  },
+  {
+    // Emergencias es el dueño del inventario de recursos: el extintor, la
+    // camilla y el botiquín se registran aquí una sola vez y las
+    // inspecciones los consumen. Registrarlos en los dos módulos es
+    // garantizar que un día el inventario diga 40 y las inspecciones 39.
+    kind: 'module',
+    id: 'emergencias',
+    icon: AlertTriangle,
+    label: 'Emergencias',
+    items: [
+      { href: '/dashboard/emergencias/recursos', icon: Package, label: 'Recursos', superadminOnly: true },
+      // El nivel intermedio: la finca dice en qué predio, el sitio dice en
+      // qué lugar del predio. Un extintor no vive «en la finca».
+      { href: '/dashboard/emergencias/sitios',   icon: MapPin,  label: 'Sitios',   superadminOnly: true },
     ],
   },
   {
