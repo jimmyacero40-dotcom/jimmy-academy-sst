@@ -433,7 +433,7 @@ export async function exportarInspeccion(
       rotulo(cx(c0), yy, cx(c1) - cx(c0), h, o.nombre.toUpperCase(),
         { size: 5, grueso: bordes })
       celda(cx(c1), yy, cx(c2) - cx(c1), h, inspeccion.periodicidad === o.id ? 'X' : '',
-        { bold: true, size: 9, color: C.rojo, grueso: { ...bordes, right: col === 1 } })
+        { bold: true, size: 9, color: C.negro, grueso: { ...bordes, right: col === 1 } })
     })
     y += h1 + h2
 
@@ -749,9 +749,9 @@ export async function exportarInspeccion(
             celda(xVence, y, xBueno - xVence, h, ddmmaaaa(r?.vence),
               { size: 6, grueso: { bottom: ultimaFila } })
             celda(xBueno, y, xMalo - xBueno, h, r?.estado === 'bueno' ? 'X' : '',
-              { bold: true, size: 8, color: C.verdeOk, grueso: { bottom: ultimaFila } })
+              { bold: true, size: 8, color: C.negro, grueso: { bottom: ultimaFila } })
             celda(xMalo, y, xElemT(n) + anchoElemT - xMalo, h, r?.estado === 'malo' ? 'X' : '',
-              { bold: true, size: 8, color: C.rojo,
+              { bold: true, size: 8, color: C.negro,
                 grueso: { right: ultimo, bottom: ultimaFila } })
             continue
           }
@@ -759,7 +759,7 @@ export async function exportarInspeccion(
           const m = deLaHoja[n]?.respuestas?.[cr.id]
           ;(['C', 'NC', 'NA'] as const).forEach((marca, k) => {
             celda(xElemT(n) + k * anchoMarcaT, y, anchoMarcaT, h, m === marca ? 'X' : '', {
-              bold: true, size: 8, color: C.rojo,
+              bold: true, size: 8, color: C.negro,
               grueso: { left: k === 0, bottom: ultimaFila },
             })
           })
@@ -835,7 +835,7 @@ export async function exportarInspeccion(
         const m = it?.respuestas?.[cr.id]
         celda(xCriterio(i), y, anchoCriterio, hFila, m ?? '', {
           bold: true, size: 7,
-          color: m === 'NC' ? C.rojo : m === 'C' ? C.verdeOk : C.gris,
+          color: C.negro,
           grueso: { bottom: ultimo, left: i === 0, right: i === criterios.length - 1 },
         })
       })

@@ -665,3 +665,57 @@ export function consecutivoSiguiente(codigo: string, usados: string[]): string {
   }
   return marca + String(tope + 1).padStart(3, '0')
 }
+
+// ─── El formato AVC-FR116, inspección a kit de derrames ──────────────────
+// La misma hoja de renglones del FR20: cada kit ocupa una fila y los diez
+// elementos del kit son las columnas. Diez renglones, como el Excel.
+
+export const FR116: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
+  codigo: 'AVC-FR116',
+  version: '1',
+  nombre: 'Inspección a kit de derrames',
+  tipo_recurso: 'kit_derrame',
+  periodicidad: 'trimestral',   // es la que viene marcada con X en el Excel
+  indicaciones: 'Marque C, si Cumple con el criterio evaluado; NC si No '
+    + 'cumple con el criterio evaluado y NA si No aplica para la condición '
+    + 'o equipo inspeccionado',
+  campos_elemento: [],
+  orientacion: 'elementos-en-filas',
+  filas_elemento: 10,
+  revision: 1,
+  // La hoja pregunta dónde está el kit y nada más. El ancho es el del Excel
+  // —las columnas B y C juntas—, en caracteres.
+  columnas_elemento: [
+    {
+      titulo: null,
+      columnas: [
+        { clave: 'ubicacion', etiqueta: 'Ubicación del kit', ancho: 25.4 },
+      ],
+    },
+  ],
+  pie_imagen: null,
+  pie_titulo: null,
+  fecha_responsable: '2026-08-18',
+  fecha_revision: null,
+  activo: true,
+  // Lo que debe tener el kit, en el orden del Excel. Aquí cada criterio es
+  // un elemento de la dotación: o está y sirve, o no.
+  grupos: [
+    {
+      id: 'criterios',
+      titulo: 'Criterios a evaluar',
+      criterios: [
+        { id: 'panos-tela', titulo: 'Paños en tela' },
+        { id: 'barrera-absorbente', titulo: 'Barrera absorbente' },
+        { id: 'material-granulado', titulo: 'Material absorbente granulado' },
+        { id: 'recogedor', titulo: 'Recogedor de mano' },
+        { id: 'masilla-desengrasante', titulo: 'Masilla Epóxica / Desengrasante' },
+        { id: 'bolsa-roja', titulo: 'Bolsa Roja' },
+        { id: 'maleta', titulo: 'Maleta' },
+        { id: 'gafa', titulo: 'Gafa de seguridad' },
+        { id: 'respirador', titulo: 'Respirador' },
+        { id: 'guantes', titulo: 'Guantes' },
+      ],
+    },
+  ],
+}

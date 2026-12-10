@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
-import { FR20, FR34, FR42 } from '@/lib/inspecciones'
+import { FR20, FR34, FR42, FR116 } from '@/lib/inspecciones'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,7 +11,7 @@ const ROLES = ['superadmin', 'admin', 'analista_sst']
 const ROLES_EDICION = ['superadmin', 'admin']
 
 /** Los formatos sembrados de fábrica. Se crean la primera vez que se entra. */
-const DE_FABRICA = [FR20, FR34, FR42]
+const DE_FABRICA = [FR20, FR34, FR42, FR116]
 
 /**
  * Los formatos de inspección de la empresa.
