@@ -63,6 +63,11 @@ export default function DiligenciarPage() {
   // también: sin él el formato impreso no se parece al de siempre.
   const [empresa, setEmpresa] = useState<{ name: string; logo_url: string | null }>(
     { name: 'AgroVenture Capital', logo_url: null })
+  // Las rúbricas guardadas, las mismas de la lista de asistencia. La hoja
+  // lleva una raya de firma, y una raya en blanco en un soporte del SG-SST
+  // es una inspección que nadie firmó.
+  const [firmas, setFirmas] = useState<
+    { id: string; nombre: string; cargo: string | null; imagen: string }[]>([])
 
   const cargar = useCallback(async () => {
     setCargando(true)
@@ -78,6 +83,11 @@ export default function DiligenciarPage() {
   useEffect(() => { if (id) cargar() }, [id, cargar])
 
   useEffect(() => {
+    fetch('/api/firmas-capacitador', { cache: 'no-store' })
+      .then(r => r.ok ? r.json() : [])
+      .then(d => setFirmas(Array.isArray(d) ? d : []))
+      .catch(() => { /* sin firmas la raya queda en blanco, para firmar a mano */ })
+
     fetch('/api/company-info', { cache: 'no-store' })
       .then(r => r.ok ? r.json() : null)
       .then(d => { if (d?.name) setEmpresa({ name: d.name, logo_url: d.logo_url ?? null }) })
@@ -281,15 +291,14 @@ export default function DiligenciarPage() {
           </div>
         </div>
 
-        {editable && (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-4 pt-4"
-            style={{ borderTop: '1px solid var(--border)' }}>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-4 pt-4"
+          style={{ borderTop: '1px solid var(--border)' }}>
             <div>
               <label className="flex items-center gap-1.5 text-xs font-bold mb-1" style={{ color: 'var(--text-dim)' }}>
                 Lugar
                 <Ayuda texto="Lo que va en la casilla «Lugar» de la hoja. Si lo deja vacío se escribe la finca y el sitio; si escribe algo, manda lo que escribió." />
               </label>
-              <input defaultValue={ins.lugar ?? ''}
+              <input defaultValue={ins.lugar ?? ''} disabled={!editable}
                 placeholder={[ins.finca_nombre, ins.sitio_nombre].filter(Boolean).join(' - ') || 'Escriba el lugar'}
                 onBlur={e => guardarCabeza({ lugar: e.target.value })}
                 className={campo} style={estiloCampo} />
@@ -298,7 +307,7 @@ export default function DiligenciarPage() {
               <label className="block text-xs font-bold mb-1" style={{ color: 'var(--text-dim)' }}>
                 Responsable de la inspección
               </label>
-              <input defaultValue={ins.responsable_nombre ?? ''}
+              <input defaultValue={ins.responsable_nombre ?? ''} disabled={!editable}
                 onBlur={e => guardarCabeza({ responsable_nombre: e.target.value })}
                 className={campo} style={estiloCampo} />
             </div>
@@ -306,7 +315,7 @@ export default function DiligenciarPage() {
               <label className="block text-xs font-bold mb-1" style={{ color: 'var(--text-dim)' }}>
                 Cargo
               </label>
-              <input defaultValue={ins.responsable_cargo ?? ''}
+              <input defaultValue={ins.responsable_cargo ?? ''} disabled={!editable}
                 onBlur={e => guardarCabeza({ responsable_cargo: e.target.value })}
                 className={campo} style={estiloCampo} />
             </div>
@@ -315,12 +324,11 @@ export default function DiligenciarPage() {
                 Responsable del lugar
                 <Ayuda texto="Quién responde por el sitio. No es quien inspecciona: es a quien hay que avisarle lo que salió mal." />
               </label>
-              <input defaultValue={ins.responsable_lugar ?? ''}
-                onBlur={e => guardarCabeza({ responsable_lugar: e.target.value })}
-                className={campo} style={estiloCampo} />
-            </div>
+            <input defaultValue={ins.responsable_lugar ?? ''} disabled={!editable}
+              onBlur={e => guardarCabeza({ responsable_lugar: e.target.value })}
+              className={campo} style={estiloCampo} />
           </div>
-        )}
+        </div>
       </div>
 
       {error && (
@@ -511,6 +519,33 @@ export default function DiligenciarPage() {
         <textarea defaultValue={ins.observaciones ?? ''} rows={3} disabled={!editable}
           onBlur={e => guardarCabeza({ observaciones: e.target.value })}
           className={campo} style={estiloCampo} />
+
+        {/* La firma que va al pie de la hoja */}
+        <div className="mt-4 pt-4" style={{ borderTop: '1px solid var(--border)' }}>
+          <label className="flex items-center gap-1.5 text-xs font-bold mb-1"
+            style={{ color: 'var(--text-dim)' }}>
+            Firma de quien realiza la inspección
+            <Ayuda texto="La rúbrica que va sobre la raya del formato. Son las mismas firmas guardadas que usan las listas de asistencia. Si la deja sin escoger, la raya sale en blanco para firmar a mano." />
+          </label>
+          <div className="flex items-center gap-3 flex-wrap">
+            <select value={ins.firma_id ?? ''} disabled={!editable}
+              onChange={e => guardarCabeza({ firma_id: e.target.value || null })}
+              className={campo} style={{ ...estiloCampo, maxWidth: 320 }}>
+              <option value="">Sin firma (la raya queda en blanco)</option>
+              {firmas.map(f => (
+                <option key={f.id} value={f.id}>
+                  {f.nombre}{f.cargo ? ' - ' + f.cargo : ''}
+                </option>
+              ))}
+            </select>
+            {ins.firma_id && firmas.find(f => f.id === ins.firma_id) && (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img src={firmas.find(f => f.id === ins.firma_id)!.imagen}
+                alt="La firma escogida" className="h-12 rounded"
+                style={{ background: '#fff', padding: '2px 8px' }} />
+            )}
+          </div>
+        </div>
       </div>
 
       {/* ── La barra de abajo: lo que se hace con la inspección ─────── */}

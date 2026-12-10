@@ -85,7 +85,11 @@ export interface ColumnaElemento {
   /** Una clave del recurso —codigo, ubicacion, vence_at— o una de sus datos. */
   clave: string
   etiqueta: string
-  /** Qué tan ancha, en milímetros de la hoja. */
+  /**
+   * Qué tan ancha, en caracteres de Excel: el mismo número que tiene la
+   * columna en el archivo. El PDF escala todo junto para que la hoja entre
+   * en la página, así que estos valores se copian del formato y ya.
+   */
   ancho?: number
 }
 
@@ -163,6 +167,15 @@ export interface Inspeccion {
    * El catálogo sirve para traer los elementos; el lugar es lo que se lee.
    */
   lugar: string | null
+  /**
+   * Cuál de las firmas guardadas va al pie, la misma lista que usa la lista
+   * de asistencia. Se escoge al cerrar: una rúbrica puesta sola, sin que
+   * nadie la haya escogido, no es una firma.
+   */
+  firma_id: string | null
+  /** Quién firma, según la rúbrica escogida. Lo arma el API al leerla. */
+  firma_nombre?: string | null
+  firma_cargo?: string | null
   fecha: string
   hora: string | null
   responsable_id: string | null
@@ -275,18 +288,18 @@ export const FR20: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
     {
       titulo: null,
       columnas: [
-        { clave: 'codigo', etiqueta: 'Identificación del extintor', ancho: 22 },
-        { clave: 'ubicacion', etiqueta: 'Ubicación del extintor', ancho: 34 },
-        { clave: 'agente', etiqueta: 'Tipo de agente extintor', ancho: 20 },
-        { clave: 'capacidad', etiqueta: 'Capacidad (libras)', ancho: 16 },
+        { clave: 'codigo', etiqueta: 'Identificación del extintor', ancho: 22.8 },
+        { clave: 'ubicacion', etiqueta: 'Ubicación del extintor', ancho: 40.3 },
+        { clave: 'agente', etiqueta: 'Tipo de agente extintor', ancho: 23.8 },
+        { clave: 'capacidad', etiqueta: 'Capacidad (libras)', ancho: 16.7 },
       ],
     },
     {
       titulo: 'INFORMACIÓN ETIQUETA',
       columnas: [
-        { clave: 'fecha_recarga', etiqueta: 'Fecha de recarga', ancho: 19 },
-        { clave: 'vence_at', etiqueta: 'Fecha de vencimiento de recarga', ancho: 21 },
-        { clave: 'empresa_recarga', etiqueta: 'Empresa que realiza recarga', ancho: 21 },
+        { clave: 'fecha_recarga', etiqueta: 'Fecha de recarga', ancho: 23.8 },
+        { clave: 'vence_at', etiqueta: 'Fecha de vencimiento de recarga', ancho: 25.6 },
+        { clave: 'empresa_recarga', etiqueta: 'Empresa que realiza recarga', ancho: 25.6 },
       ],
     },
   ],

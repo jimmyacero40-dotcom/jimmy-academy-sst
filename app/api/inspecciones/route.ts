@@ -56,6 +56,16 @@ async function armar(companyId: string, id: string) {
     const { data: ss } = await supabase.from('sitios').select('id, nombre').in('id', sitioIds)
     for (const s of ss ?? []) nombreSitio.set((s as any).id, (s as any).nombre)
   }
+  // La rúbrica escogida, la misma lista que usa la lista de asistencia. Se
+  // trae aquí y no se guarda copiada en la inspección: si él la corrige, el
+  // PDF que se baje mañana sale con la buena.
+  let firma: { imagen: string; nombre: string; cargo: string | null } | null = null
+  if ((ins as any).firma_id) {
+    const { data: fi } = await supabase.from('firmas_capacitador')
+      .select('imagen, nombre, cargo').eq('id', (ins as any).firma_id).maybeSingle()
+    firma = (fi as any) ?? null
+  }
+
   let fincaNombre: string | null = null
   if ((ins as any).finca_id) {
     const { data: f } = await supabase.from('fincas').select('nombre')
@@ -65,6 +75,10 @@ async function armar(companyId: string, id: string) {
 
   return {
     ...(ins as any),
+    // Si hay rúbrica escogida, manda sobre lo que se haya dibujado a mano.
+    firma: firma?.imagen ?? (ins as any).firma ?? null,
+    firma_nombre: firma?.nombre ?? null,
+    firma_cargo: firma?.cargo ?? null,
     finca_nombre: fincaNombre,
     sitio_nombre: (ins as any).sitio_id ? nombreSitio.get((ins as any).sitio_id) ?? null : null,
     formato: formato ?? null,
@@ -296,6 +310,7 @@ export async function PATCH(req: Request) {
   if (b?.fecha !== undefined && b.fecha) cabeza.fecha = String(b.fecha).slice(0, 10)
   if (b?.periodicidad !== undefined) cabeza.periodicidad = String(b.periodicidad)
   if (b?.firma !== undefined) cabeza.firma = b.firma ? String(b.firma) : null
+  if (b?.firma_id !== undefined) cabeza.firma_id = b.firma_id ? String(b.firma_id) : null
   if (Object.keys(cabeza).length) {
     await supabase.from('inspecciones').update(cabeza).eq('id', id)
   }
