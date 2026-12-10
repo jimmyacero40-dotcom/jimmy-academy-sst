@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { autorizadoIntegracion } from '@/lib/integracion'
+import { autorizadoIntegracion, descripcionDeHallazgo } from '@/lib/integracion'
 
 export const dynamic = 'force-dynamic'
 
@@ -41,7 +41,14 @@ export async function POST(req: Request) {
       external_id: h.external_id, company_id: companyId,
       contratista_nit: h.contratista_nit ?? null, contratista_nombre: h.contratista_nombre ?? null,
       inspeccion_id: h.inspeccion_id ?? null, inspeccion_fecha: h.inspeccion_fecha || null, zona: h.zona ?? null,
-      descripcion: h.descripcion ?? null, propuesta: h.propuesta ?? null, inspector: h.inspector ?? null, evidencia: h.evidencia ?? null,
+      // Los cuatro campos del ítem, cada uno en su sitio. Son opcionales:
+      // mientras la plataforma de contratistas siga mandando solo
+      // «descripcion», esa se trata como el criterio y la descripción se
+      // arma igual, diciendo que ese requisito no se cumplió.
+      criterio: h.criterio ?? null, observacion: h.observacion ?? null,
+      respuesta: h.respuesta ?? null, item: h.item ?? h.numeral ?? null,
+      descripcion: descripcionDeHallazgo(h) || h.descripcion || null,
+      propuesta: h.propuesta ?? null, inspector: h.inspector ?? null, evidencia: h.evidencia ?? null,
       estado: 'pendiente_revision',
     })
     resultados.push({ external_id: h.external_id, ok: !error, estado: 'pendiente_revision', motivo: error?.message })

@@ -7,6 +7,12 @@ type Hallazgo = {
   id: string; external_id: string; empresa: string; contratista_nit: string | null
   inspeccion_id: string | null; inspeccion_fecha: string | null; zona: string | null
   descripcion: string | null; propuesta: string | null; inspector: string | null
+  /** El requisito de la lista de chequeo, tal como está escrito. */
+  criterio?: string | null
+  /** Lo que el inspector vio: el dato de lo que no cumplió. */
+  observacion?: string | null
+  respuesta?: string | null
+  item?: string | null
   estado: string; matriz_numero: string | null; motivo_rechazo: string | null; created_at: string
 }
 
@@ -236,10 +242,34 @@ function FormularioMatriz({ hallazgo, procesando, onCancelar, onAceptar }: {
 
         <label className="block">
           <span className="text-xs font-semibold text-gray-600">Descripción de la condición</span>
+          <span className="block text-[11px] text-gray-400">Qué fue lo que no cumplió</span>
           <textarea rows={3} value={f.descripcion} onChange={e => set('descripcion', e.target.value)} className={campo} />
         </label>
+
+        {/* De dónde salió. El requisito dice contra qué se midió y la
+            observación dice qué vio el inspector: tenerlos a la vista evita
+            que la descripción termine repitiendo el requisito en positivo,
+            que es lo que pasaba. */}
+        {(hallazgo.criterio || hallazgo.observacion) && (
+          <div className="rounded-lg bg-gray-50 border border-gray-200 px-3 py-2 space-y-1">
+            {hallazgo.criterio && (
+              <p className="text-[11px] text-gray-600">
+                <strong>Requisito evaluado:</strong> {hallazgo.criterio}
+                {hallazgo.item ? ' (ítem ' + hallazgo.item + ')' : ''}
+                {hallazgo.respuesta ? ' · ' + hallazgo.respuesta : ''}
+              </p>
+            )}
+            {hallazgo.observacion && (
+              <p className="text-[11px] text-gray-600">
+                <strong>Lo que vio el inspector:</strong> {hallazgo.observacion}
+              </p>
+            )}
+          </div>
+        )}
+
         <label className="block">
           <span className="text-xs font-semibold text-gray-600">Acción propuesta</span>
+          <span className="block text-[11px] text-gray-400">Qué se propone para mejorar</span>
           <textarea rows={2} value={f.propuesta} onChange={e => set('propuesta', e.target.value)} className={campo} />
         </label>
 

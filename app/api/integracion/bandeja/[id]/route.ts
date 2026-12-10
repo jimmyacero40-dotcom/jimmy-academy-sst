@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
-import { notificarGestion, siguienteConsecutivo } from '@/lib/integracion'
+import { notificarGestion, siguienteConsecutivo, descripcionDeHallazgo } from '@/lib/integracion'
 
 export const dynamic = 'force-dynamic'
 const ROLES = ['superadmin', 'admin', 'analista_sst']
@@ -60,7 +60,12 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     return s ? s.toUpperCase() : null
   }
   const contratista = h.contratista_nombre || h.contratista_nit || null
-  const descripcion = String(b.descripcion ?? h.descripcion ?? '').trim() || h.descripcion
+  // Lo que SST haya corregido en la bandeja manda. Si no corrigió nada, se
+  // arma con los campos del ítem: el hallazgo es lo que NO cumplió, no el
+  // requisito escrito en positivo, que es lo que llegaba antes.
+  const descripcion = String(b.descripcion ?? '').trim()
+    || descripcionDeHallazgo(h as any)
+    || h.descripcion
 
   /*
    * ── Antes de crear: ¿esto ya está en la matriz? ──
