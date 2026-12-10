@@ -68,6 +68,38 @@ const FILAS = {
   firma: 30,
 }
 
+/**
+ * Los altos de la hoja transpuesta, en puntos, del Excel del AVC-FR42.
+ *
+ * Las filas de arriba son las mismas de siempre —título, control del
+ * documento, fecha y periodicidad, indicaciones—. Lo que cambia es de la
+ * cabecera de la tabla para abajo: cada botiquín tiene su propia cabecera
+ * con el lugar donde está, y los criterios bajan por la izquierda.
+ */
+const FILAS_T = {
+  titulo: 54, rotuloDoc: 23, valorDoc: 23, respiro: 9,
+  datos1: 34, datos2: 37, indicaciones: 30,
+  // La cabecera de cada elemento: su número, dónde está y el valor.
+  elementoTitulo: 15, lugarRotulo: 15, lugarValor: 27,
+  // Y la de las marcas: CALIFICACIÓN sobre CUMPLE / NO CUMPLE / N.A.
+  calificacion: 15, marcas: 27,
+  // El alto de un renglón de criterio. Los de ubicación son más altos
+  // porque las preguntas son largas; los del contenido caben en uno.
+  criterioAlto: 47, criterioBajo: 30,
+  // El rótulo «ELEMENTO» que encabeza el bloque del contenido.
+  grupoCabecera: 29,
+  observaciones: 196, firma: 44,
+}
+
+/**
+ * Los anchos de la hoja transpuesta, en caracteres del Excel.
+ *
+ * A es el rótulo del grupo, girado; B el número; C y D el texto del aspecto.
+ * Lo que queda se reparte entre los elementos, y dentro de cada uno van las
+ * tres casillas de calificación y la de observaciones.
+ */
+const COLS_T = { rotulo: 5.1, numero: 9.8, aspecto: 31.6, porElemento: 44.67 }
+
 /** Cuántos extintores caben en una hoja, como renglones hay en el papel. */
 /** Los renglones que trae la hoja cuando el formato no lo dice. */
 const POR_HOJA_POR_DEFECTO = 13
@@ -158,9 +190,28 @@ export async function exportarInspeccion(
   const anchoCol = (c: ColumnaElemento) => c.ancho ?? 20
   const ANCHO_CRITERIO = 8.3
 
-  const totalChars = colsIdent.reduce((s, c) => s + anchoCol(c), 0)
-    + criterios.length * ANCHO_CRITERIO
-  const totalPt = FILAS.titulo + FILAS.rotuloDoc + FILAS.valorDoc + FILAS.respiro
+  /** La hoja del FR42: los criterios bajan y los elementos van en columnas. */
+  const transpuesta = formato.orientacion === 'elementos-en-columnas'
+
+  // Cuántos renglones de criterio lleva la hoja transpuesta, y de qué alto.
+  // Los de la primera banda son preguntas largas y van más altos; los del
+  // resto —la dotación del botiquín— caben en un renglón bajo.
+  const altoDeCriterio = (iGrupo: number) =>
+    iGrupo === 0 ? FILAS_T.criterioAlto : FILAS_T.criterioBajo
+  const ptCriteriosT = grupos.reduce((acc, g, i) =>
+    acc + g.criterios.length * altoDeCriterio(i)
+    + (i > 0 ? FILAS_T.grupoCabecera : 0), 0)
+
+  const totalChars = transpuesta
+    ? COLS_T.rotulo + COLS_T.numero + COLS_T.aspecto + POR_HOJA * COLS_T.porElemento
+    : colsIdent.reduce((s, c) => s + anchoCol(c), 0) + criterios.length * ANCHO_CRITERIO
+  const totalPt = transpuesta
+    ? FILAS_T.titulo + FILAS_T.rotuloDoc + FILAS_T.valorDoc + FILAS_T.respiro
+      + FILAS_T.datos1 + FILAS_T.datos2 + FILAS_T.indicaciones
+      + FILAS_T.elementoTitulo + FILAS_T.lugarRotulo + FILAS_T.lugarValor
+      + FILAS_T.calificacion + FILAS_T.marcas
+      + ptCriteriosT + FILAS_T.observaciones + FILAS_T.firma
+    : FILAS.titulo + FILAS.rotuloDoc + FILAS.valorDoc + FILAS.respiro
     + FILAS.datos1 + FILAS.datos2
     + FILAS.indicaciones + FILAS.bandas + FILAS.criterios
     + POR_HOJA * FILAS.elemento
@@ -177,8 +228,20 @@ export async function exportarInspeccion(
   for (const c of colsIdent) bordeX.push(bordeX[bordeX.length - 1] + ex(anchoCol(c)))
   const xIdentFin = bordeX[bordeX.length - 1]
   const anchoCriterio = ex(ANCHO_CRITERIO)
-  const DER = xIdentFin + criterios.length * anchoCriterio
+  const DER = transpuesta ? W - M : xIdentFin + criterios.length * anchoCriterio
   const xCriterio = (i: number) => xIdentFin + i * anchoCriterio
+
+  // ── Los cortes de la hoja transpuesta ──
+  const xRotuloT = M + ex(COLS_T.rotulo)
+  const xNumeroT = xRotuloT + ex(COLS_T.numero)
+  const xAspectoT = xNumeroT + ex(COLS_T.aspecto)
+  const anchoElemT = ex(COLS_T.porElemento)
+  /** Dónde empieza la columna del elemento n de la hoja. */
+  const xElemT = (n: number) => xAspectoT + n * anchoElemT
+  // Dentro de un elemento: tres casillas de calificación y la de
+  // observaciones, como en el Excel.
+  const anchoMarcaT = anchoElemT * 0.2
+  const xObsT = (n: number) => xElemT(n) + anchoMarcaT * 3
   /**
    * Un corte del encabezado, como fracción del ancho de la hoja.
    *
@@ -287,17 +350,20 @@ export async function exportarInspeccion(
     const hTit = pt(FILAS.titulo), hRot = pt(FILAS.rotuloDoc), hVal = pt(FILAS.valorDoc)
     const hLogo = hTit + hRot + hVal
 
-    const wLogo = bordeX[1] - M
+    // En la hoja transpuesta el logo abarca las tres primeras columnas,
+    // como en su Excel; en las otras, la primera de identificación.
+    const xLogoFin = transpuesta ? xNumeroT + ex(15.8) : bordeX[1]
+    const wLogo = xLogoFin - M
     celda(M, y, wLogo, hLogo, fotoLogo ? '' : empresa,
       { bold: true, size: 7, grueso: { top: true, left: true, bottom: true } })
     imagen(fotoLogo, medLogo, M + 2, y + 2, wLogo - 4, hLogo - 4)
 
-    celda(bordeX[1], y, DER - bordeX[1], hTit,
+    celda(xLogoFin, y, DER - xLogoFin, hTit,
       (formato.nombre ?? 'Inspección').toUpperCase(),
       { bold: true, size: 12, grueso: { top: true, right: true } })
 
     // Los cinco rótulos del control del documento, con los cortes de la hoja.
-    const cortes = [bordeX[1], cx(63.1), cx(103.6), cx(153.0), cx(228.4), DER]
+    const cortes = [xLogoFin, cx(63.1), cx(103.6), cx(153.0), cx(228.4), DER]
     const docFilas: [string, string][] = [
       ['Versión', formato.version ?? '1'],
       ['Código', formato.codigo ?? ''],
@@ -359,6 +425,16 @@ export async function exportarInspeccion(
     })
     y += h1 + h2
 
+    // La hoja transpuesta arma su propia cabecera de tabla: la de aquí es de
+    // criterios en columnas, y dibujarla encima tapaba el cuerpo.
+    if (transpuesta) {
+      celda(M, y, DER - M, pt(FILAS_T.indicaciones),
+        'Indicaciones: ' + (formato.indicaciones ?? ''),
+        { size: 5.2, alinear: 'left',
+          grueso: { left: true, right: true, top: true, bottom: true } })
+      return y + pt(FILAS_T.indicaciones)
+    }
+
     // ── El encabezado de la tabla ─────────────────────────────────────
     const hInd = pt(FILAS.indicaciones), hBan = pt(FILAS.bandas)
     const hCrit = pt(FILAS.criterios)
@@ -412,18 +488,28 @@ export async function exportarInspeccion(
 
   // ── El pie: el dibujo, las observaciones y la firma ─────────────────
   const pie = (yDesde: number, ultima: boolean) => {
-    const hObs = pt(FILAS.observaciones)
-    let y = yDesde + pt(FILAS.respiro2)
+    let y = yDesde + (transpuesta ? 0 : pt(FILAS.respiro2))
+
+    // La hoja transpuesta mide su pie desde abajo: la firma necesita unos
+    // nueve milímetros para la raya, el rótulo y el nombre, y su banda en el
+    // Excel es más angosta que eso. Cuadrándola por puntos caía fuera del
+    // papel y no se dibujaba. Las observaciones llenan lo que quede.
+    const ALTO_FIRMA = 9.5
+    const hObs = transpuesta
+      ? Math.max(12, H - M - ALTO_FIRMA - y)
+      : pt(FILAS.observaciones)
 
     // El dibujo va en su casilla, chiquito, como en el formato: es parte de
     // la hoja, y es lo que mira el que inspecciona cuando no sabe si eso que
     // está viendo es el anillo o el precinto.
-    const xObs = cx(63.1)
-    celda(M, y, xObs - M, hObs, '', { grueso: { top: true, left: true, bottom: true } })
-    imagen(fotoPie, medPie, M + 1.5, y + 1.5, xObs - M - 3, hObs - 3)
+    const xObs = fotoPie ? cx(63.1) : M
+    if (fotoPie) {
+      celda(M, y, xObs - M, hObs, '', { grueso: { top: true, left: true, bottom: true } })
+      imagen(fotoPie, medPie, M + 1.5, y + 1.5, xObs - M - 3, hObs - 3)
+    }
 
     celda(xObs, y, DER - xObs, hObs, '',
-      { grueso: { top: true, right: true, bottom: true } })
+      { grueso: { top: true, right: true, bottom: true, left: !fotoPie } })
     celda(xObs, y, DER - xObs, 4.6, 'Observaciones adicionales',
       { bold: true, size: 7, alinear: 'left', sinBorde: true })
 
@@ -472,12 +558,17 @@ export async function exportarInspeccion(
     }
 
     // ── La firma, donde la pone el formato: de la columna E a la S ────
-    y += hObs + pt(FILAS.blanco) + pt(FILAS.antesFirma)
+    // El blanco entre las observaciones y la raya de la firma. En la hoja
+    // transpuesta ese espacio es la fila de la firma y nada más.
+    const hAntesFirma = transpuesta
+      ? ALTO_FIRMA * 0.42
+      : pt(FILAS.blanco) + pt(FILAS.antesFirma)
+    y += hObs + hAntesFirma
     const x0 = cx(103.6), x1 = cx(228.4)
     if (fotoFirma) {
       // La rúbrica usa el blanco que el formato deja encima de la raya. Con
       // el alto de la fila de la firma salía del tamaño de una uña.
-      const alto = Math.min(13, pt(FILAS.blanco + FILAS.antesFirma) * 0.8)
+      const alto = Math.min(13, hAntesFirma * 0.8)
       imagen(fotoFirma, medFirma, x0, y - alto - 0.8, x1 - x0, alto)
     }
     doc.setDrawColor(...C.negro); doc.setLineWidth(0.5)
@@ -500,6 +591,108 @@ export async function exportarInspeccion(
     }
   }
 
+  /**
+   * El cuerpo de la hoja transpuesta.
+   *
+   * Cada elemento —un botiquín— tiene su propia columna, con el lugar donde
+   * está arriba y, debajo, las tres casillas de calificación y la de
+   * observaciones. Los criterios bajan por la izquierda, numerados, con el
+   * rótulo del grupo girado en el borde.
+   *
+   * La observación de cada criterio va en blanco a propósito: en la hoja se
+   * escribe a mano al lado de lo que no cumplió. Lo que quien inspecciona
+   * escribió en la plataforma sale completo en las observaciones del pie.
+   */
+  const cuerpoTranspuesto = (yDesde: number, deLaHoja: ItemInspeccion[]): number => {
+    const hTit = pt(FILAS_T.elementoTitulo), hRot = pt(FILAS_T.lugarRotulo)
+    const hVal = pt(FILAS_T.lugarValor), hCal = pt(FILAS_T.calificacion)
+    const hMar = pt(FILAS_T.marcas)
+    const altoCabecera = hTit + hRot + hVal + hCal + hMar
+    const wObs = anchoElemT - anchoMarcaT * 3
+    const comoLlamarlos = (formato.tipo_recurso ?? 'elemento').toUpperCase()
+
+    let y = yDesde
+
+    // Las dos columnas fijas de la izquierda, que valen para toda la tabla.
+    celda(xRotuloT, y, xNumeroT - xRotuloT, altoCabecera, 'N°',
+      { bold: true, size: 6, fondo: C.crema, grueso: { top: true } })
+    celda(xNumeroT, y, xAspectoT - xNumeroT, altoCabecera, 'ASPECTO A EVALUAR',
+      { bold: true, size: 7, fondo: C.crema, grueso: { top: true, right: true } })
+
+    // La cabecera de cada elemento.
+    for (let n = 0; n < POR_HOJA; n++) {
+      const it = deLaHoja[n]
+      const x = xElemT(n), w = anchoElemT
+      const ultimo = n === POR_HOJA - 1
+      rotulo(x, y, w, hTit, `${comoLlamarlos} N°${n + 1}`,
+        { size: 6.5, grueso: { top: true, left: true, right: ultimo } })
+      rotulo(x, y + hTit, w, hRot, 'LUGAR DE UBICACIÓN',
+        { size: 5.5, grueso: { left: true, right: ultimo } })
+      celda(x, y + hTit + hRot, w, hVal, it ? valorDe(it, 'ubicacion') : '',
+        { size: 6, grueso: { left: true, right: ultimo } })
+
+      const yCal = y + hTit + hRot + hVal
+      celda(x, yCal, anchoMarcaT * 3, hCal, 'CALIFICACIÓN',
+        { bold: true, size: 5.5, fondo: C.crema, grueso: { left: true } })
+      celda(xObsT(n), yCal, wObs, hCal, 'OBSERVACIONES',
+        { bold: true, size: 5.5, fondo: C.crema, grueso: { right: ultimo } })
+      ;['CUMPLE', 'NO CUMPLE', 'N.A.'].forEach((t, k) => {
+        celda(x + k * anchoMarcaT, yCal + hCal, anchoMarcaT, hMar, t,
+          { bold: true, size: 4.6, fondo: C.crema, grueso: { left: k === 0 } })
+      })
+      celda(xObsT(n), yCal + hCal, wObs, hMar, '',
+        { fondo: C.crema, grueso: { right: ultimo } })
+    }
+    y += altoCabecera
+
+    // Los grupos de criterios, uno debajo del otro.
+    grupos.forEach((g, ig) => {
+      // El rótulo girado del primer grupo abarca también la cabecera de la
+      // tabla, como en el Excel.
+      const yRotulo = ig === 0 ? yDesde : y
+
+      if (ig > 0) {
+        // El bloque del contenido lleva su propio encabezado.
+        const hCab = pt(FILAS_T.grupoCabecera)
+        celda(xRotuloT, y, xAspectoT - xRotuloT, hCab, 'ELEMENTO',
+          { bold: true, size: 6.5, fondo: C.crema, grueso: { right: true } })
+        for (let n = 0; n < POR_HOJA; n++) {
+          celda(xElemT(n), y, anchoElemT, hCab, '',
+            { fondo: C.crema, grueso: { left: true, right: n === POR_HOJA - 1 } })
+        }
+        y += hCab
+      }
+
+      const h = pt(altoDeCriterio(ig))
+      g.criterios.forEach((cr, i) => {
+        const ultimaFila = ig === grupos.length - 1 && i === g.criterios.length - 1
+        celda(xRotuloT, y, xNumeroT - xRotuloT, h, String(i + 1),
+          { size: 5.5, grueso: { bottom: ultimaFila } })
+        celda(xNumeroT, y, xAspectoT - xNumeroT, h, cr.titulo,
+          { size: 5.6, alinear: 'left', grueso: { right: true, bottom: ultimaFila } })
+
+        for (let n = 0; n < POR_HOJA; n++) {
+          const m = deLaHoja[n]?.respuestas?.[cr.id]
+          ;(['C', 'NC', 'NA'] as const).forEach((marca, k) => {
+            celda(xElemT(n) + k * anchoMarcaT, y, anchoMarcaT, h, m === marca ? 'X' : '', {
+              bold: true, size: 8, color: C.rojo,
+              grueso: { left: k === 0, bottom: ultimaFila },
+            })
+          })
+          celda(xObsT(n), y, wObs, h, '', {
+            grueso: { right: n === POR_HOJA - 1, bottom: ultimaFila },
+          })
+        }
+        y += h
+      })
+
+      celdaGirada(M, yRotulo, xRotuloT - M, y - yRotulo, g.titulo.toUpperCase(),
+        { grueso: { left: true, bottom: ig === grupos.length - 1 } })
+    })
+
+    return y
+  }
+
   // ── Las hojas ───────────────────────────────────────────────────────
   const hojas = Math.max(1, Math.ceil(items.length / POR_HOJA))
   const hFila = pt(FILAS.elemento)
@@ -510,6 +703,18 @@ export async function exportarInspeccion(
 
     // Los trece renglones: los que sobran salen en blanco, como en el papel.
     const deLaHoja = items.slice(hoja * POR_HOJA, (hoja + 1) * POR_HOJA)
+
+    if (transpuesta) {
+      y = cuerpoTranspuesto(y, deLaHoja)
+      pie(y, hoja === hojas - 1)
+      if (hojas > 1) {
+        doc.setFontSize(6); doc.setFont('helvetica', 'normal')
+        doc.setTextColor(...C.gris)
+        doc.text(`Hoja ${hoja + 1} de ${hojas}`, DER, M - 1.2, { align: 'right' })
+      }
+      continue
+    }
+
     for (let f = 0; f < POR_HOJA; f++) {
       const it = deLaHoja[f]
       const ultimo = f === POR_HOJA - 1
