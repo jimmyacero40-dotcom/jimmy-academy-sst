@@ -268,6 +268,23 @@ export function contarTodo(items: ItemInspeccion[], criterios: Criterio[]): Cuen
   return { ...total, cumplimiento: base ? Math.round((total.c / base) * 100) : null }
 }
 
+/**
+ * El cumplimiento solo es un resultado cuando la hoja está llena.
+ *
+ * Con un criterio en C y nueve sin marcar la cuenta daba 100%, y eso hace
+ * creer que la inspección salió perfecta cuando apenas empezó. Mientras
+ * falte algo por marcar no hay porcentaje: hay avance.
+ */
+export function cumplimientoFirme(cuenta: Cuenta): number | null {
+  return cuenta.faltan > 0 ? null : cuenta.cumplimiento
+}
+
+/** Cuántos criterios se han respondido de cuántos. */
+export function avance(cuenta: Cuenta): { hechos: number; total: number } {
+  const hechos = cuenta.c + cuenta.nc + cuenta.na
+  return { hechos, total: hechos + cuenta.faltan }
+}
+
 /** ¿Se puede cerrar? Falta algo por marcar, o un NC sin decir qué se encontró. */
 export function loQueFalta(items: ItemInspeccion[], criterios: Criterio[]): string[] {
   const faltas: string[] = []

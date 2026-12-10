@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import {
   Loader2, Check, AlertTriangle, Download, Save, Lock, Unlock,
@@ -10,6 +10,7 @@ import { comprimirImagen } from '@/lib/comprimir-imagen'
 import { exportarInspeccion } from '@/lib/inspeccion-pdf'
 import {
   MARCAS, criteriosDe, contar, contarTodo, loQueFalta, lugarDe,
+  cumplimientoFirme, avance,
   type Inspeccion, type ItemInspeccion, type Marca,
 } from '@/lib/inspecciones'
 import { tipoDe } from '@/lib/recursos'
@@ -99,16 +100,52 @@ export default function DiligenciarPage() {
   const cerrada = ins?.estado === 'cerrada'
   const editable = puedeEditar && !cerrada
 
-  /** Guarda en el servidor lo que se acaba de marcar, sin esperar al final. */
-  const guardarItem = useCallback(async (item: ItemInspeccion, cambios: any) => {
+  /**
+   * Guarda en el servidor lo que se acaba de marcar, sin esperar al final.
+   *
+   * Los guardados de un mismo elemento van EN FILA, uno detrás de otro. Antes
+   * salían todos a la vez y las respuestas volvían desordenadas: la respuesta
+   * de la primera marca —que todavía no sabía de la segunda— llegaba después
+   * y pisaba el estado. Eso es lo que se veía como un semáforo: la marca se
+   * prendía y se apagaba sola.
+   *
+   * Si llega otra marca mientras hay una en vuelo, no se manda una segunda
+   * petición: se guarda como la siguiente y se manda al volver. Cada cambio
+   * lleva el estado completo del elemento, así que basta con la última.
+   */
+  const enVuelo = useRef<Set<string>>(new Set())
+  const enEspera = useRef<Map<string, any>>(new Map())
+
+  const guardarItem = useCallback(async function guardar(itemId: string, cambios: any) {
+    if (enVuelo.current.has(itemId)) { enEspera.current.set(itemId, cambios); return }
+    enVuelo.current.add(itemId)
     setError(null)
-    const r = await fetch('/api/inspecciones', {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, items: [{ id: item.id, ...cambios }] }),
-    })
-    const d = await r.json()
-    if (!r.ok) { setError(d?.error || 'No se pudo guardar lo que marcó'); return }
-    setIns(d.inspeccion)
+    try {
+      const r = await fetch('/api/inspecciones', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, items: [{ id: itemId, ...cambios }] }),
+      })
+      const d = await r.json()
+      if (!r.ok) { setError(d?.error || 'No se pudo guardar lo que marcó'); return }
+      // Lo que se marcó en pantalla manda: el servidor solo lo guarda, no lo
+      // transforma. De la respuesta se toma todo lo demás —la foto, el
+      // hallazgo— pero las marcas se quedan como están, para que una
+      // respuesta en camino no borre la marca que se acaba de hacer.
+      setIns(prev => {
+        if (!prev) return d.inspeccion
+        const locales = new Map((prev.items ?? []).map((x: any) => [x.id, x.respuestas]))
+        return {
+          ...d.inspeccion,
+          items: (d.inspeccion.items ?? []).map((x: any) => ({
+            ...x, respuestas: locales.get(x.id) ?? x.respuestas,
+          })),
+        }
+      })
+    } finally {
+      enVuelo.current.delete(itemId)
+      const pendiente = enEspera.current.get(itemId)
+      if (pendiente) { enEspera.current.delete(itemId); guardar(itemId, pendiente) }
+    }
   }, [id])
 
   /** Marca un criterio. Volver a tocar la misma marca la quita. */
@@ -120,12 +157,12 @@ export default function DiligenciarPage() {
 
     // Se pinta ya y se guarda detrás: en campo nadie espera al servidor
     // entre un criterio y el siguiente.
-    setIns({
-      ...ins,
-      items: (ins.items ?? []).map(x =>
+    setIns(prev => prev && ({
+      ...prev,
+      items: (prev.items ?? []).map(x =>
         x.id === item.id ? { ...x, respuestas: actuales } : x),
-    })
-    guardarItem(item, { respuestas: actuales })
+    }))
+    guardarItem(item.id, { respuestas: actuales })
   }
 
   /** Todo en C de un golpe, para el caso normal: el extintor está bien. */
@@ -133,12 +170,12 @@ export default function DiligenciarPage() {
     if (!editable || !ins) return
     const actuales = { ...(item.respuestas ?? {}) }
     for (const c of criterios) if (!actuales[c.id]) actuales[c.id] = 'C'
-    setIns({
-      ...ins,
-      items: (ins.items ?? []).map(x =>
+    setIns(prev => prev && ({
+      ...prev,
+      items: (prev.items ?? []).map(x =>
         x.id === item.id ? { ...x, respuestas: actuales } : x),
-    })
-    guardarItem(item, { respuestas: actuales })
+    }))
+    guardarItem(item.id, { respuestas: actuales })
   }
 
   async function guardarCabeza(cambios: any) {
@@ -162,7 +199,7 @@ export default function DiligenciarPage() {
       const r = await fetch('/api/emergencias/foto', { method: 'POST', body: fd })
       const d = await r.json()
       if (!r.ok) { setError(d?.error || 'No se pudo subir la foto'); return }
-      await guardarItem(item, { foto: d.foto })
+      await guardarItem(item.id, { foto: d.foto })
     } finally { setSubiendo(null) }
   }
 
@@ -233,6 +270,8 @@ export default function DiligenciarPage() {
   const items = ins.items ?? []
   const total = contarTodo(items, criterios)
   const pendientes = loQueFalta(items, criterios)
+  const firme = cumplimientoFirme(total)
+  const vaEn = avance(total)
   const def = tipoDe(ins.formato?.tipo_recurso ?? 'extintor')
   const camposInfo = (ins.formato?.campos_elemento ?? [])
     .map(c => def.campos.find(x => x.clave === c))
@@ -272,17 +311,20 @@ export default function DiligenciarPage() {
           </div>
 
           <div className="text-right shrink-0">
+            {/* Mientras falte algo por marcar no se muestra porcentaje: se
+                muestra cuánto se lleva. Un 100% con un criterio marcado hace
+                creer que la hoja está lista. */}
             <p className="text-3xl font-black font-mono"
               style={{
-                color: total.cumplimiento === null ? 'var(--text-faint)'
-                  : total.cumplimiento >= 90 ? '#10B981'
-                  : total.cumplimiento >= 70 ? '#F59E0B' : '#EF4444',
+                color: firme === null ? 'var(--text-faint)'
+                  : firme >= 90 ? '#10B981'
+                  : firme >= 70 ? '#F59E0B' : '#EF4444',
               }}>
-              {total.cumplimiento === null ? '—' : `${total.cumplimiento}%`}
+              {firme === null ? `${vaEn.hechos}/${vaEn.total}` : `${firme}%`}
             </p>
             <p className="text-[10px] font-bold uppercase tracking-wide"
-              style={{ color: 'var(--text-faint)' }}>
-              cumplimiento
+              style={{ color: firme === null ? '#F59E0B' : 'var(--text-faint)' }}>
+              {firme === null ? 'sin terminar' : 'cumplimiento'}
             </p>
             <p className="text-[11px] mt-1 font-mono" style={{ color: 'var(--text-dim)' }}>
               C {total.c} · NC {total.nc} · NA {total.na}
@@ -359,6 +401,8 @@ export default function DiligenciarPage() {
       <div className="space-y-3">
         {items.map(it => {
           const p = contar(it.respuestas, criterios)
+          const pFirme = cumplimientoFirme(p)
+          const pVaEn = avance(p)
           return (
             <div key={it.id} className="rounded-2xl overflow-hidden"
               style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
@@ -386,13 +430,14 @@ export default function DiligenciarPage() {
                   <div className="text-right">
                     <p className="text-lg font-black font-mono"
                       style={{
-                        color: p.cumplimiento === null ? 'var(--text-faint)'
-                          : p.cumplimiento === 100 ? '#10B981'
-                          : p.cumplimiento >= 70 ? '#F59E0B' : '#EF4444',
+                        color: pFirme === null ? '#F59E0B'
+                          : pFirme === 100 ? '#10B981'
+                          : pFirme >= 70 ? '#F59E0B' : '#EF4444',
                       }}>
-                      {p.cumplimiento === null ? '—' : `${p.cumplimiento}%`}
+                      {pFirme === null ? `${pVaEn.hechos}/${pVaEn.total}` : `${pFirme}%`}
                     </p>
-                    <p className="text-[10px] font-mono" style={{ color: 'var(--text-faint)' }}>
+                    <p className="text-[10px] font-mono"
+                      style={{ color: p.faltan ? '#F59E0B' : 'var(--text-faint)' }}>
                       {p.faltan ? `faltan ${p.faltan}` : `${p.nc} NC`}
                     </p>
                   </div>
@@ -465,7 +510,7 @@ export default function DiligenciarPage() {
                       <Ayuda texto="Un NC sin decir qué se encontró no sirve para corregir nada. Esto es lo que después se pasa a la Matriz de Mejoras." />
                     </label>
                     <textarea defaultValue={it.hallazgo ?? ''} rows={2} disabled={!editable}
-                      onBlur={e => guardarItem(it, { hallazgo: e.target.value })}
+                      onBlur={e => guardarItem(it.id, { hallazgo: e.target.value })}
                       placeholder="El manómetro está en rojo y el precinto roto."
                       className={campo} style={estiloCampo} />
                   </div>
@@ -480,7 +525,7 @@ export default function DiligenciarPage() {
                         className="w-16 h-16 rounded-lg object-cover"
                         style={{ border: '1px solid var(--border)' }} />
                       {editable && (
-                        <button onClick={() => guardarItem(it, { foto: null })}
+                        <button onClick={() => guardarItem(it.id, { foto: null })}
                           className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full flex items-center justify-center text-white"
                           style={{ background: '#EF4444' }}>
                           <X size={11} />
