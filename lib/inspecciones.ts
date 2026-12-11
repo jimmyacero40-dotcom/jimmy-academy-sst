@@ -112,6 +112,30 @@ export interface CortesHojaDePie {
 
 /** Lo mismo para la hoja de columnas: anchos, no cortes. */
 /**
+ * Los cortes del encabezado de una hoja acostada, en caracteres del Excel.
+ *
+ * No todos los formatos reparten igual esa parte: el de extintores da
+ * mucho espacio al logo y pone el lugar antes de la hora, el de botiquines
+ * aprieta el control del documento. Copiarlos de uno a otro dejaba
+ * «Versión» partido en tres renglones.
+ */
+export interface CortesEncabezado {
+  /** Hasta dónde llega el logo. */
+  logo: number
+  /** Los cinco cortes del control del documento, hasta el borde. */
+  doc: number[]
+  /** Los tres tríos (inicio del rótulo, inicio del valor, fin). */
+  datos: number[][]
+  /** Qué dato va en cada hueco, en el orden en que están en la hoja. */
+  campos: ('fecha' | 'hora' | 'lugar')[]
+  /**
+   * La periodicidad: dónde empieza, dónde acaba su rótulo, y los cuatro
+   * cortes de las dos columnas de opción con su casilla.
+   */
+  periodicidad: number[]
+}
+
+/**
  * Cómo reparte su hoja un formato de los que llevan un elemento por
  * renglón. Todo sale del Excel, medido en caracteres desde el borde
  * izquierdo; nada se calcula a ojo.
@@ -131,6 +155,8 @@ export interface CortesHojaDeFilas {
    * como está en el Excel.
    */
   girar?: boolean
+  /** Los cortes del encabezado, si no son los del de extintores. */
+  encabezado?: CortesEncabezado
   /** Los altos del Excel, en puntos. Lo que no se diga, va como el de extintores. */
   filas?: Partial<Record<
     'titulo' | 'rotuloDoc' | 'valorDoc' | 'respiro' | 'datos1' | 'datos2'
@@ -139,10 +165,12 @@ export interface CortesHojaDeFilas {
 }
 
 export interface CortesHojaDeColumnas {
-  rotulo: number
-  numero: number
-  aspecto: number
-  porElemento: number
+  /** Los cortes del encabezado, si no son los del de extintores. */
+  encabezado?: CortesEncabezado
+  rotulo?: number
+  numero?: number
+  aspecto?: number
+  porElemento?: number
   /** Qué parte de la columna del elemento ocupa cada casilla de marca. */
   fraccionMarca?: number
 }
@@ -641,6 +669,14 @@ const CORTES_CAMILLA_KIT: Omit<CortesHojaDeFilas, 'criterios'> = {
   ident: [0, 5.4, 30.9],
   observaciones: 205.5,
   girar: false,
+  encabezado: {
+    logo: 30.9,
+    doc: [52.6, 80.9, 100.2, 144.3, 205.5],
+    // En esta hoja la hora va antes del lugar, al revés que en la de extintores.
+    campos: ['fecha', 'hora', 'lugar'],
+    datos: [[0, 30.9, 63.5], [63.5, 74.4, 100.2], [100.2, 111.6, 137.8]],
+    periodicidad: [137.8, 150.7, 162.9, 175.9, 188.2, 205.5],
+  },
   filas: {
     titulo: 40.05, rotuloDoc: 22.95, valorDoc: 22.95, respiro: 4.5,
     datos1: 31.5, datos2: 31.5,
@@ -722,6 +758,15 @@ export const FR34: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
 // que el modelo de datos es el mismo y solo cambia la hoja.
 
 export const FR42: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
+  cortes_t: {
+    encabezado: {
+      logo: 30.7,
+      doc: [55.2, 90.3, 107.9, 145.0, 180.1],
+      campos: ['fecha', 'hora', 'lugar'],
+      datos: [[0, 14.9, 46.4], [46.4, 64.0, 90.3], [90.3, 107.9, 134.2]],
+      periodicidad: [134.2, 145.0, 153.8, 162.5, 171.3, 180.1],
+    },
+  },
   codigo: 'AVC-FR42',
   version: '1',
   nombre: 'Inspección a botiquines de emergencia',
@@ -736,7 +781,7 @@ export const FR42: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   orientacion: 'elementos-en-columnas',
   filas_elemento: 3,
   // Revisión 3: el bloque del contenido se responde como inventario.
-  revision: 3,
+  revision: 4,
   // Lo único que la hoja pregunta de cada botiquín es dónde está.
   columnas_elemento: [
     {
@@ -1474,10 +1519,17 @@ export const FR30: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'elementos-en-columnas',
   filas_elemento: 3,
-  revision: 1,
+  revision: 2,
   cortes_t: {
+    encabezado: {
+      logo: 45.3,
+      doc: [58.2, 90.4, 116.2, 167.7, 225.7],
+      campos: ['fecha', 'lugar', 'hora'],
+      datos: [[0, 45.3, 84.0], [84.0, 96.9, 129.1], [129.1, 142.0, 174.2]],
+      periodicidad: [174.2, 187.0, 199.9, 206.4, 219.3, 225.7],
+    },
     // Esta hoja no lleva banda lateral: la primera columna es el número.
-    rotulo: 0, numero: 5.0, aspecto: 40.3, porElemento: 58.0,
+    rotulo: 0, numero: 5.0, aspecto: 45.3, porElemento: 62.9,
     fraccionMarca: 0.11,
   },
   columnas_elemento: [

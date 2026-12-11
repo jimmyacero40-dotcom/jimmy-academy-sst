@@ -225,6 +225,16 @@ export async function exportarInspeccion(
   // va como el de extintores, que fue el primero.
   const CF = formato.cortes_f ?? null
   const FILAS = { ...FILAS_POR_DEFECTO, ...(CF?.filas ?? {}) }
+  const ENC_POR_DEFECTO = {
+    logo: 22.8,
+    doc: [63.1, 103.6, 153.0, 228.4, 320.5],
+    campos: ['fecha', 'lugar', 'hora'] as ('fecha' | 'hora' | 'lugar')[],
+    datos: [[0, 63.1, 103.6], [103.6, 127.4, 172.2], [172.2, 203.5, 253.3]],
+    periodicidad: [253.3, 269.9, 286.5, 294.8, 311.4, 319.7],
+  }
+  const ENC = formato.cortes_f?.encabezado
+    ?? formato.cortes_t?.encabezado
+    ?? ENC_POR_DEFECTO
   const COLS_V = { ...COLS_V_POR_DEFECTO, ...(formato.cortes_v ?? {}) }
   const COLS_T = { ...COLS_T_POR_DEFECTO, ...(formato.cortes_t ?? {}) }
   const items = inspeccion.items ?? []
@@ -502,8 +512,7 @@ export async function exportarInspeccion(
 
     // En la hoja transpuesta el logo abarca las tres primeras columnas,
     // como en su Excel; en las otras, la primera de identificación.
-    const xLogoFin = transpuesta ? xNumeroT + ex(15.8)
-      : CF ? xIdentFin : bordeX[1]
+    const xLogoFin = M + ex(ENC.logo)
     const wLogo = xLogoFin - M
     celda(M, y, wLogo, hLogo, fotoLogo ? '' : empresa,
       { bold: true, size: 7, grueso: { top: true, left: true, bottom: true } })
@@ -514,7 +523,7 @@ export async function exportarInspeccion(
       { bold: true, size: 12, grueso: { top: true, right: true } })
 
     // Los cinco rótulos del control del documento, con los cortes de la hoja.
-    const cortes = [xLogoFin, cx(63.1), cx(103.6), cx(153.0), cx(228.4), DER]
+    const cortes = [xLogoFin, ...ENC.doc.slice(0, -1).map(v => M + ex(v)), DER]
     const docFilas: [string, string][] = [
       ['Versión', formato.version ?? '1'],
       ['Código', formato.codigo ?? ''],
@@ -536,42 +545,57 @@ export async function exportarInspeccion(
     // ── Fecha, lugar, hora, responsables y periodicidad ───────────────
     const h1 = pt(FILAS.datos1), h2 = pt(FILAS.datos2)
     const yFila2 = y + h1
-    const xPer = cx(253.3)
+    const xPer = M + ex(ENC.periodicidad[0])
     const par = (
       c0: number, c1: number, c2: number, y0: number, h: number,
       rot: string, valor: string, izq = false,
     ) => {
       const abajo = y0 === yFila2
-      rotulo(cx(c0), y0, cx(c1) - cx(c0), h, rot,
+      const x0 = M + ex(c0), x1 = M + ex(c1), x2 = M + ex(c2)
+      rotulo(x0, y0, x1 - x0, h, rot,
         { grueso: { left: izq, top: !abajo, bottom: abajo } })
-      celda(cx(c1), y0, cx(c2) - cx(c1), h, valor,
+      celda(x1, y0, x2 - x1, h, valor,
         { size: 7.5, alinear: 'center', grueso: { top: !abajo, bottom: abajo } })
     }
 
-    par(0, 63.1, 103.6, y, h1, 'FECHA DE LA INSPECCIÓN', ddmmaaaa(inspeccion.fecha), true)
-    par(103.6, 127.4, 172.2, y, h1, 'LUGAR', lugarDe(inspeccion))
-    par(172.2, 203.5, 253.3, y, h1, 'HORA INSPECCIÓN', inspeccion.hora ?? '')
-    par(0, 63.1, 103.6, yFila2, h2, 'RESPONSABLE DE LA INSPECCIÓN',
-      inspeccion.responsable_nombre ?? '', true)
-    par(103.6, 127.4, 172.2, yFila2, h2, 'CARGO', inspeccion.responsable_cargo ?? '')
-    par(172.2, 203.5, 253.3, yFila2, h2, 'RESPONSABLE DEL LUGAR',
-      inspeccion.responsable_lugar ?? '')
+    // Qué va en cada hueco, que no es igual en todos los formatos: en unos
+    // el lugar va antes de la hora y en otros al revés.
+    const DE_ARRIBA = {
+      fecha: ['FECHA DE LA INSPECCIÓN', ddmmaaaa(inspeccion.fecha)],
+      lugar: ['LUGAR', lugarDe(inspeccion)],
+      hora: ['HORA INSPECCIÓN', inspeccion.hora ?? ''],
+    }
+    const DE_ABAJO = {
+      fecha: ['RESPONSABLE DE LA INSPECCIÓN', inspeccion.responsable_nombre ?? ''],
+      lugar: ['CARGO', inspeccion.responsable_cargo ?? ''],
+      hora: ['RESPONSABLE DEL LUGAR', inspeccion.responsable_lugar ?? ''],
+    }
+    ENC.campos.forEach((campo, i) => {
+      const [c0, c1, c2] = ENC.datos[i]
+      const [rotA, valA] = DE_ARRIBA[campo]
+      const [rotB, valB] = DE_ABAJO[campo]
+      par(c0, c1, c2, y, h1, rotA, valA, i === 0)
+      par(c0, c1, c2, yFila2, h2, rotB, valB, i === 0)
+    })
 
     // La periodicidad: el rótulo a lo alto de las dos filas y las cuatro
     // opciones con su casilla, la X en rojo donde va.
-    rotulo(xPer, y, cx(269.9) - xPer, h1 + h2, 'PERIODICIDAD DE INSPECCIÓN',
+    rotulo(xPer, y, M + ex(ENC.periodicidad[1]) - xPer, h1 + h2,
+      'PERIODICIDAD DE INSPECCIÓN',
       { size: 4.3, grueso: { left: true, top: true, bottom: true } })
     PERIODICIDADES_FORMATO.forEach((o, i) => {
       const fila = i % 2, col = Math.floor(i / 2)
-      const c0 = col === 0 ? 269.9 : 294.8
-      const c1 = col === 0 ? 286.5 : 311.4
-      const c2 = col === 0 ? 294.8 : 319.7
+      const P = ENC.periodicidad
+      const c0 = col === 0 ? P[1] : P[3]
+      const c1 = col === 0 ? P[2] : P[4]
+      const c2 = col === 0 ? P[3] : P[5]
       const yy = fila === 0 ? y : yFila2
       const h = fila === 0 ? h1 : h2
       const bordes = { top: fila === 0, bottom: fila === 1 }
-      rotulo(cx(c0), yy, cx(c1) - cx(c0), h, o.nombre.toUpperCase(),
+      const p0 = M + ex(c0), p1 = M + ex(c1), p2 = M + ex(c2)
+      rotulo(p0, yy, p1 - p0, h, o.nombre.toUpperCase(),
         { size: 5, grueso: bordes })
-      celda(cx(c1), yy, cx(c2) - cx(c1), h, inspeccion.periodicidad === o.id ? 'X' : '',
+      celda(p1, yy, p2 - p1, h, inspeccion.periodicidad === o.id ? 'X' : '',
         { bold: true, size: 9, color: C.negro, grueso: { ...bordes, right: col === 1 } })
     })
     y += h1 + h2
