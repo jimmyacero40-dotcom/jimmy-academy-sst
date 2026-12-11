@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
-import { FR20, FR21, FR34, FR42, FR116 } from '@/lib/inspecciones'
+import {
+  FR20, FR21, FR26, FR27, FR28, FR29, FR30, FR34, FR42, FR116,
+} from '@/lib/inspecciones'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,7 +13,7 @@ const ROLES = ['superadmin', 'admin', 'analista_sst']
 const ROLES_EDICION = ['superadmin', 'admin']
 
 /** Los formatos sembrados de fábrica. Se crean la primera vez que se entra. */
-const DE_FABRICA = [FR20, FR21, FR34, FR42, FR116]
+const DE_FABRICA = [FR20, FR21, FR26, FR27, FR28, FR29, FR30, FR34, FR42, FR116]
 
 /**
  * Los formatos de inspección de la empresa.
@@ -39,8 +41,33 @@ export async function GET() {
   const faltan = DE_FABRICA.filter(f => !formatos.some((x: any) =>
     String(x.codigo).toUpperCase() === f.codigo.toUpperCase() && x.version === f.version))
   if (faltan.length) {
-    const { data: nuevos } = await supabase.from('inspeccion_formatos')
-      .insert(faltan.map(f => ({ ...f, company_id: companyId }))).select('*')
+    // Todos los objetos de un insert en bloque tienen que traer las mismas
+    // claves: si uno lleva los cortes de su hoja y otro no, PostgREST lo
+    // rechaza entero. Se completan con nulos los que no las usan.
+    const claves = new Set<string>()
+    for (const f of faltan) for (const k of Object.keys(f)) claves.add(k)
+
+    // Con qué llenar la clave que a un formato le falta. Las columnas de
+    // sí/no no admiten nulo, así que esas van en false.
+    const vacio = (clave: string) => {
+      for (const f of faltan) {
+        const v = (f as Record<string, unknown>)[clave]
+        if (typeof v === 'boolean') return false
+      }
+      return null
+    }
+
+    const parejos = faltan.map(f => {
+      const fila: Record<string, unknown> = { company_id: companyId }
+      for (const k of claves) {
+        const v = (f as Record<string, unknown>)[k]
+        fila[k] = v === undefined || v === null ? vacio(k) : v
+      }
+      return fila
+    })
+    const { data: nuevos, error: errSiembra } = await supabase
+      .from('inspeccion_formatos').insert(parejos).select('*')
+    if (errSiembra) console.error('[inspecciones] no se pudo sembrar:', errSiembra.message)
     formatos = [...formatos, ...(nuevos ?? [])]
       .sort((a: any, b: any) => String(a.codigo).localeCompare(String(b.codigo)))
   }

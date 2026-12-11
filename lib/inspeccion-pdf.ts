@@ -20,7 +20,8 @@
  */
 
 import {
-  criteriosDe, contar, contarTodo, lugarDe, sinUsar, PERIODICIDADES_FORMATO,
+  criteriosDe, contar, contarTodo, lugarDe, sinUsar, criteriosVigentes,
+  PERIODICIDADES_FORMATO,
   type Formato, type Inspeccion, type ItemInspeccion, type ColumnaElemento,
 } from '@/lib/inspecciones'
 
@@ -96,8 +97,13 @@ const FILAS_V = {
   antesFirma: 14, firma: 28,
 }
 
-/** Los cortes de la hoja de pie, en caracteres de Excel. Ancho total 170,2. */
-const COLS_V = {
+/**
+ * Los cortes de la hoja de pie que valen si el formato no trae los suyos.
+ * Son los del AVC-FR21, el primero que se dibujó así.
+ */
+const COLS_V_POR_DEFECTO = {
+  doc: [24.0, 56.9, 86.2, 115.2, 136.5, 170.2],
+  datos: [24.0, 79.8, 101.0, 129.4],
   total: 170.2,
   numero: 4.8,          // columna A
   aspecto: 73.3,        // hasta F
@@ -129,7 +135,11 @@ const FILAS_T = {
  * Lo que queda se reparte entre los elementos, y dentro de cada uno van las
  * tres casillas de calificación y la de observaciones.
  */
-const COLS_T = { rotulo: 5.1, numero: 9.8, aspecto: 31.6, porElemento: 44.67 }
+/** Lo mismo para la hoja de columnas: los del AVC-FR42. */
+const COLS_T_POR_DEFECTO = {
+  rotulo: 5.1, numero: 9.8, aspecto: 31.6, porElemento: 44.67,
+  fraccionMarca: 0.2,
+}
 
 /** Cuántos extintores caben en una hoja, como renglones hay en el papel. */
 /** Los renglones que trae la hoja cuando el formato no lo dice. */
@@ -210,6 +220,9 @@ export async function exportarInspeccion(
 
   const formato = formatoCrudo
   const criterios = criteriosDe({ grupos: formato.grupos ?? [] })
+  // Cada formato reparte el ancho de su hoja a su manera.
+  const COLS_V = { ...COLS_V_POR_DEFECTO, ...(formato.cortes_v ?? {}) }
+  const COLS_T = { ...COLS_T_POR_DEFECTO, ...(formato.cortes_t ?? {}) }
   const items = inspeccion.items ?? []
   const grupos = (formato.grupos ?? []).filter(g => g.criterios.length)
   // Los renglones que trae impresa la hoja de ESTE formato. Lo que sobre va
@@ -250,7 +263,8 @@ export async function exportarInspeccion(
   // no cumple son más, la hoja crece para que quepan todos.
   const PLAN_IMPRESOS = 7
   const noCumple = vertical
-    ? criterios.filter(cr => (items[0]?.respuestas?.[cr.id]) === 'NC')
+    ? criteriosVigentes(criterios, items[0]?.grupos_na)
+        .filter(cr => (items[0]?.respuestas?.[cr.id]) === 'NC')
     : []
   const filasPlan = Math.max(PLAN_IMPRESOS, noCumple.length)
 
@@ -263,6 +277,42 @@ export async function exportarInspeccion(
     + FILAS_V.totalGeneral
     + FILAS_V.planTitulo + FILAS_V.planCabecera + filasPlan * FILAS_V.planFila
     + FILAS_V.antesFirma + FILAS_V.firma
+
+  /**
+   * Cómo se reparten los bloques de la hoja de pie entre las páginas.
+   *
+   * El Excel de estos formatos no cabe en una sola hoja: el de reservorios
+   * ocupa dos y los integrales tres. Aplastarlos en una los dejaba
+   * ilegibles, así que se miden a la escala con la que el Excel imprime y
+   * se van pasando a la hoja siguiente cuando ya no caben. Cada hoja lleva
+   * su encabezado completo, que es la regla de siempre.
+   */
+  const escalaV = (COLS_V.escala ?? 67) / 100
+  /** De puntos de Excel a milímetros, a la escala de esta hoja. */
+  const ptV = (n: number) => n * 0.3528 * escalaV
+
+  const altoEncabezadoV =
+    FILAS_V.titulo + FILAS_V.rotuloDoc + FILAS_V.valorDoc + FILAS_V.respiro
+    + FILAS_V.datos * 3 + FILAS_V.indicaciones
+  const altoDeBloque = (g: { criterios: unknown[] }) =>
+    FILAS_V.grupoTitulo + FILAS_V.cabecera
+    + g.criterios.length * FILAS_V.criterio + FILAS_V.total
+
+  const caraDeLosBloques: number[][] = []
+  if (vertical) {
+    const cabenMm = H - M * 2 - ptV(altoEncabezadoV)
+    let cara: number[] = []
+    let usado = 0
+    grupos.forEach((g, i) => {
+      const alto = ptV(altoDeBloque(g))
+      if (cara.length && usado + alto > cabenMm) {
+        caraDeLosBloques.push(cara); cara = []; usado = 0
+      }
+      cara.push(i); usado += alto
+    })
+    if (cara.length) caraDeLosBloques.push(cara)
+    if (!caraDeLosBloques.length) caraDeLosBloques.push([])
+  }
 
   const totalChars = vertical ? COLS_V.total : transpuesta
     ? COLS_T.rotulo + COLS_T.numero + COLS_T.aspecto + POR_HOJA * COLS_T.porElemento
@@ -294,7 +344,7 @@ export async function exportarInspeccion(
   const xCriterio = (i: number) => xIdentFin + i * anchoCriterio
 
   // ── Los cortes de la hoja transpuesta ──
-  const xRotuloT = M + ex(COLS_T.rotulo)
+  const xRotuloT = M + ex(COLS_T.rotulo ?? 0)
   const xNumeroT = xRotuloT + ex(COLS_T.numero)
   const xAspectoT = xNumeroT + ex(COLS_T.aspecto)
   const anchoElemT = ex(COLS_T.porElemento)
@@ -302,7 +352,7 @@ export async function exportarInspeccion(
   const xElemT = (n: number) => xAspectoT + n * anchoElemT
   // Dentro de un elemento: tres casillas de calificación y la de
   // observaciones, como en el Excel.
-  const anchoMarcaT = anchoElemT * 0.2
+  const anchoMarcaT = anchoElemT * (COLS_T.fraccionMarca ?? 0.2)
   const xObsT = (n: number) => xElemT(n) + anchoMarcaT * 3
   /**
    * Los cortes del bloque de insumos dentro de la columna de un elemento:
@@ -832,8 +882,10 @@ export async function exportarInspeccion(
         y += h
       })
 
-      celdaGirada(M, yRotulo, xRotuloT - M, y - yRotulo, g.titulo.toUpperCase(),
-        { grueso: { left: true, bottom: true } })
+      if (xRotuloT - M > 0.5) {
+        celdaGirada(M, yRotulo, xRotuloT - M, y - yRotulo, g.titulo.toUpperCase(),
+          { grueso: { left: true, bottom: true } })
+      }
     })
 
     // Los espacios de botiquín que no se usaron quedan cerrados, desde el
@@ -855,7 +907,9 @@ export async function exportarInspeccion(
    * Los cortes son los del Excel y van por proporción del ancho de la hoja,
    * no en caracteres absolutos, para que el último caiga justo en el borde.
    */
-  const cuerpoVertical = (yDesde: number, it: ItemInspeccion | undefined): number => {
+  const cuerpoVertical = (
+    yDesde: number, it: ItemInspeccion | undefined, cuales: number[],
+  ): number => {
     let y = yDesde
     const vx = (chars: number) => M + (W - M * 2) * (chars / COLS_V.total)
     // Dónde TERMINA cada columna, que es como vienen los cortes del Excel.
@@ -864,8 +918,8 @@ export async function exportarInspeccion(
     const finC = vx(COLS_V.c), finNC = vx(COLS_V.nc), finNA = vx(COLS_V.na)
     const DERV = W - M
 
-    const hTit = pt(FILAS_V.grupoTitulo), hCab = pt(FILAS_V.cabecera)
-    const hCrit = pt(FILAS_V.criterio), hTot = pt(FILAS_V.total)
+    const hTit = ptV(FILAS_V.grupoTitulo), hCab = ptV(FILAS_V.cabecera)
+    const hCrit = ptV(FILAS_V.criterio), hTot = ptV(FILAS_V.total)
 
     /** Las tres casillas de marca de un renglón, y su observación al lado. */
     const tresCasillas = (
@@ -881,10 +935,37 @@ export async function exportarInspeccion(
         { size: 5.6, alinear: 'left', grueso: { right: true, bottom: abajo } })
     }
 
-    for (const g of grupos) {
-      // El nombre del bloque, en su banda verde de lado a lado.
-      rotulo(M, y, DERV - M, hTit, g.titulo.toUpperCase(),
-        { size: 7, grueso: { left: true, right: true, top: true } })
+    const fuera = new Set(it?.grupos_na ?? [])
+    // El total general, el plan de acción y la firma cierran la hoja: van
+    // en la última cara, no en cada una.
+    const ultimaCaraV = cuales.includes(grupos.length - 1)
+
+    for (const g of cuales.map(i => grupos[i]).filter(Boolean)) {
+      const noAplica = fuera.has(g.id)
+      const yBloque = y
+
+      // El nombre del bloque, en su banda verde. Cuando el formato lo pide,
+      // a la derecha van las casillas de «Aplica» y «No aplica»: una caseta
+      // sin productos químicos no tiene por qué responder ese bloque.
+      const conAplica = formato.aplica_por_grupo && COLS_V.aplicaDesde != null
+      const xAplica = conAplica ? vx(COLS_V.aplicaDesde as number) : DERV
+      rotulo(M, y, xAplica - M, hTit, g.titulo.toUpperCase(),
+        { size: 7, grueso: { left: true, right: !conAplica, top: true } })
+      if (conAplica) {
+        const xAplCas = vx(COLS_V.aplicaCasilla as number)
+        const xNo = vx(COLS_V.noAplicaDesde as number)
+        const xNoCas = vx(COLS_V.noAplicaCasilla as number)
+        rotulo(xAplica, y, xAplCas - xAplica, hTit, 'Aplica',
+          { size: 5.5, grueso: { top: true } })
+        celda(xAplCas, y, xNo - xAplCas, hTit, noAplica ? '' : 'X',
+          { bold: true, size: 8, color: C.negro, fondo: C.blanco,
+            grueso: { top: true } })
+        rotulo(xNo, y, xNoCas - xNo, hTit, 'No aplica',
+          { size: 5.5, grueso: { top: true } })
+        celda(xNoCas, y, DERV - xNoCas, hTit, noAplica ? 'X' : '',
+          { bold: true, size: 8, color: C.negro, fondo: C.blanco,
+            grueso: { top: true, right: true } })
+      }
       y += hTit
 
       // La cabecera de columnas se repite en cada bloque, como en el Excel.
@@ -918,7 +999,9 @@ export async function exportarInspeccion(
       })
 
       // El total del bloque: lo que el Excel suma al final de cada uno.
-      const p = contar(it?.respuestas, g.criterios, it?.inventario)
+      const p = noAplica
+        ? { c: 0, nc: 0, na: 0, faltan: 0, cumplimiento: null }
+        : contar(it?.respuestas, g.criterios, it?.inventario)
       rotulo(M, y, xAsp - M, hTot,
         'TOTAL ' + g.titulo.replace(/^[A-Z]\.\s*/, '').toUpperCase(),
         { size: 5.6, grueso: { left: true, bottom: true } })
@@ -931,11 +1014,17 @@ export async function exportarInspeccion(
       celda(finNA, y, DERV - finNA, hTot, '',
         { grueso: { right: true, bottom: true } })
       y += hTot
+
+      // Un bloque que no aplica se cierra, como el espacio que sobra.
+      if (noAplica) sellar(M, yBloque + hTit, DERV - M, y - yBloque - hTit)
     }
 
+    if (!ultimaCaraV) return y
+
     // ── El total general ──────────────────────────────────────────────
-    const tot = contar(it?.respuestas, criterios, it?.inventario)
-    const hTG = pt(FILAS_V.totalGeneral)
+    const tot = contar(it?.respuestas,
+      criteriosVigentes(criterios, it?.grupos_na), it?.inventario)
+    const hTG = ptV(FILAS_V.totalGeneral)
     rotulo(M, y, xAsp - M, hTG, 'TOTAL GENERAL',
       { size: 7, grueso: { left: true, top: true, bottom: true } })
     ;[tot.c, tot.nc, tot.na].forEach((n, k) => {
@@ -953,8 +1042,10 @@ export async function exportarInspeccion(
     // Sale de los criterios en no cumple: uno por cada cosa que arreglar,
     // con el registro de la Matriz de Mejoras que le quedó enlazado.
     const xAct = vx(COLS_V.planActividad), xResp = vx(COLS_V.planResponsable)
-    const hPT = pt(FILAS_V.planTitulo), hPC = pt(FILAS_V.planCabecera)
-    const hPF = pt(FILAS_V.planFila)
+    const hPT = ptV(FILAS_V.planTitulo), hPC = ptV(FILAS_V.planCabecera)
+    // Los renglones del plan se encogen si no caben en lo que queda.
+    const quedaMm = H - M - 10 - (y + hTG + hPT + hPC)
+    const hPF = Math.max(4, Math.min(ptV(FILAS_V.planFila), quedaMm / filasPlan))
 
     rotulo(M, y, DERV - M, hPT, 'PLAN DE ACCIÓN',
       { size: 7.5, grueso: { left: true, right: true, top: true } })
@@ -1000,12 +1091,12 @@ export async function exportarInspeccion(
   const encabezadoVertical = (): number => {
     const vx = (chars: number) => M + (W - M * 2) * (chars / COLS_V.total)
     const DERV = W - M
-    const xLogo = vx(24.0)
+    const xLogo = vx(COLS_V.doc[0])
     let y = M
 
     // El título, con el logo a su izquierda.
-    const hTitulo = pt(FILAS_V.titulo)
-    const hDoc = pt(FILAS_V.rotuloDoc) + pt(FILAS_V.valorDoc)
+    const hTitulo = ptV(FILAS_V.titulo)
+    const hDoc = ptV(FILAS_V.rotuloDoc) + ptV(FILAS_V.valorDoc)
     celda(M, y, xLogo - M, hTitulo + hDoc, '',
       { grueso: { left: true, top: true, bottom: true, right: true } })
     if (fotoLogo) imagen(fotoLogo, medLogo, M + 2, y + 2, xLogo - M - 4, hTitulo + hDoc - 4)
@@ -1014,13 +1105,13 @@ export async function exportarInspeccion(
     y += hTitulo
 
     // El control del documento: los cinco datos de la fila 2 y 3 del Excel.
-    const cortes = [24.0, 56.9, 86.2, 115.2, 136.5, 170.2]
+    const cortes = COLS_V.doc
     const rotulos = ['Versión', 'Código', 'Área', 'Fecha elaboración', 'Fecha de Revisión']
     const valores = [
       formato.version ?? '1', formato.codigo ?? '', 'SST',
       ddmmaaaa(formato.fecha_responsable), ddmmaaaa(formato.fecha_revision),
     ]
-    const hRot = pt(FILAS_V.rotuloDoc), hVal = pt(FILAS_V.valorDoc)
+    const hRot = ptV(FILAS_V.rotuloDoc), hVal = ptV(FILAS_V.valorDoc)
     rotulos.forEach((t, k) => {
       const x0 = vx(cortes[k]), x1 = vx(cortes[k + 1])
       celda(x0, y, x1 - x0, hRot, t,
@@ -1028,12 +1119,13 @@ export async function exportarInspeccion(
       celda(x0, y + hRot, x1 - x0, hVal, valores[k],
         { size: 6.5, grueso: { bottom: true, right: k === rotulos.length - 1 } })
     })
-    y += hRot + hVal + pt(FILAS_V.respiro)
+    y += hRot + hVal + ptV(FILAS_V.respiro)
 
     // Los datos de la inspección: tres filas, con la periodicidad a la
     // derecha abarcándolas, como en la hoja.
-    const hDatos = pt(FILAS_V.datos)
-    const cA = vx(24.0), cB = vx(79.8), cC = vx(101.0), cD = vx(129.4)
+    const hDatos = ptV(FILAS_V.datos)
+    const [dA, dB, dC, dD] = COLS_V.datos
+    const cA = vx(dA), cB = vx(dB), cC = vx(dC), cD = vx(dD)
     const filas: [string, string, string, string][] = [
       ['FECHA DE LA INSPECCIÓN', ddmmaaaa(inspeccion.fecha),
         'HORA', inspeccion.hora ?? ''],
@@ -1074,7 +1166,7 @@ export async function exportarInspeccion(
     y += hDatos * 3
 
     // Las indicaciones, de lado a lado.
-    const hInd = pt(FILAS_V.indicaciones)
+    const hInd = ptV(FILAS_V.indicaciones)
     celda(M, y, DERV - M, hInd, 'Indicaciones: ' + (formato.indicaciones ?? ''),
       { size: 5.4, alinear: 'left',
         grueso: { left: true, right: true, top: true, bottom: true } })
@@ -1091,10 +1183,10 @@ export async function exportarInspeccion(
   const firmaVertical = (yDesde: number) => {
     const vx = (chars: number) => M + (W - M * 2) * (chars / COLS_V.total)
     const x0 = vx(42.6), x1 = vx(127.6)
-    const y = Math.min(yDesde + pt(FILAS_V.antesFirma), H - M - 7)
+    const y = Math.min(yDesde + ptV(FILAS_V.antesFirma), H - M - 7)
 
     if (fotoFirma) {
-      const alto = Math.min(13, pt(FILAS_V.antesFirma) * 0.9)
+      const alto = Math.min(13, ptV(FILAS_V.antesFirma) * 0.9)
       imagen(fotoFirma, medFirma, x0, y - alto - 0.8, x1 - x0, alto)
     }
     doc.setDrawColor(...C.negro); doc.setLineWidth(0.5)
@@ -1125,7 +1217,8 @@ export async function exportarInspeccion(
   const tandas = Math.max(1, Math.ceil(items.length / POR_HOJA))
   // La hoja transpuesta lleva cada bloque en su propia cara, así que de cada
   // tanda de elementos salen tantas caras como bloques tenga el formato.
-  const caras = transpuesta ? Math.max(1, grupos.length) : 1
+  const caras = vertical ? caraDeLosBloques.length
+    : transpuesta ? Math.max(1, grupos.length) : 1
   const hojas = tandas * caras
   const hFila = pt(FILAS.elemento)
 
@@ -1140,9 +1233,10 @@ export async function exportarInspeccion(
     const deLaHoja = items.slice(tanda * POR_HOJA, (tanda + 1) * POR_HOJA)
 
     if (vertical) {
-      // Un reservorio por hoja: la hoja entera es de uno solo.
-      y = cuerpoVertical(y, deLaHoja[0])
-      firmaVertical(y)
+      // Un lugar por hoja, y sus bloques repartidos en las caras que haga
+      // falta, como los imprime el Excel.
+      y = cuerpoVertical(y, deLaHoja[0], caraDeLosBloques[cara] ?? [])
+      if (cara === caras - 1) firmaVertical(y)
       if (hojas > 1) {
         doc.setFontSize(6); doc.setFont('helvetica', 'normal')
         doc.setTextColor(...C.gris)

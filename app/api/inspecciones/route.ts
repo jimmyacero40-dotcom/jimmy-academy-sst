@@ -69,7 +69,8 @@ async function armar(companyId: string, id: string) {
     supabase.from('inspeccion_formatos').select('*')
       .eq('id', (ins as any).formato_id).maybeSingle(),
     supabase.from('inspeccion_items')
-      .select('id, recurso_id, orden, respuestas, inventario, notas, plan, hallazgo, foto')
+      .select('id, recurso_id, orden, respuestas, inventario, notas, plan, '
+        + 'grupos_na, hallazgo, foto')
       .eq('inspeccion_id', id).order('orden'),
   ])
 
@@ -364,6 +365,12 @@ export async function PATCH(req: Request) {
       if (it?.respuestas !== undefined) {
         cambios.respuestas = respuestasLimpias(it.respuestas, idsDeCriterios)
       }
+      if (it?.grupos_na !== undefined) {
+        // Solo bloques que de verdad son de este formato.
+        const idsDeGrupos = new Set((formato?.grupos ?? []).map((g: any) => g.id))
+        cambios.grupos_na = (Array.isArray(it.grupos_na) ? it.grupos_na : [])
+          .map(String).filter((g: string) => idsDeGrupos.has(g))
+      }
       if (it?.notas !== undefined) {
         // Solo lo que es de un criterio del formato, y como texto.
         const limpio: Record<string, string> = {}
@@ -465,7 +472,9 @@ async function pasarALaMatriz(
         tarea: inspeccion.formato?.nombre ?? 'Inspección',
         // La descripción dice qué fue lo que no cumplió, no el requisito en
         // positivo: es la misma regla de los hallazgos de contratistas.
-        descripcion: `No cumple: ${cr.titulo}.` + (nota ? ` ${nota}` : ''),
+        // Sin doble punto cuando el criterio ya viene con el suyo.
+        descripcion: 'No cumple: ' + cr.titulo.replace(/\.\s*$/, '') + '.'
+          + (nota ? ' ' + nota : ''),
         origen: `${inspeccion.formato?.codigo ?? 'Inspección'} ${inspeccion.consecutivo ?? ''}`.trim(),
         tipo_accion: 'CORRECTIVA',
         prioridad: 'MEDIA',

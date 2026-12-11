@@ -10,7 +10,7 @@ import { comprimirImagen } from '@/lib/comprimir-imagen'
 import { exportarInspeccion } from '@/lib/inspeccion-pdf'
 import {
   MARCAS, criteriosDe, contar, contarTodo, loQueFalta, lugarDe,
-  cumplimientoFirme, avance, esInventario, sinUsar,
+  cumplimientoFirme, avance, esInventario, sinUsar, criteriosVigentes,
   type Inspeccion, type ItemInspeccion, type Marca,
 } from '@/lib/inspecciones'
 import { tipoDe } from '@/lib/recursos'
@@ -178,7 +178,7 @@ export default function DiligenciarPage() {
     if (!editable || !ins) return
     const actuales = { ...(item.respuestas ?? {}) }
     const inv = { ...(item.inventario ?? {}) }
-    for (const c of criterios) {
+    for (const c of criteriosVigentes(criterios, item.grupos_na)) {
       if (esInventario(c)) {
         if (!inv[c.id]?.estado) inv[c.id] = { ...(inv[c.id] ?? {}), estado: 'bueno' }
       } else if (!actuales[c.id]) actuales[c.id] = 'C'
@@ -413,7 +413,8 @@ export default function DiligenciarPage() {
       {/* ── Una tarjeta por elemento ────────────────────────────────── */}
       <div className="space-y-3">
         {items.map(it => {
-          const p = contar(it.respuestas, criterios, it.inventario)
+          const p = contar(it.respuestas,
+            criteriosVigentes(criterios, it.grupos_na), it.inventario)
           const pFirme = cumplimientoFirme(p)
           const pVaEn = avance(p)
           // Un espacio que nadie tocó no es un descuido: es un espacio que
@@ -474,13 +475,47 @@ export default function DiligenciarPage() {
 
               {/* Los criterios, por grupo */}
               <div className="p-3 space-y-3">
-                {(ins.formato?.grupos ?? []).map(g => (
-                  <div key={g.id}>
-                    <p className="text-[10px] font-black uppercase tracking-wider mb-1.5"
-                      style={{ color: 'var(--text-faint)' }}>
-                      {g.titulo}
-                    </p>
-                    <div className="space-y-1">
+                {(ins.formato?.grupos ?? []).map(g => {
+                  // Un bloque entero se puede dar por no aplicable cuando el
+                  // formato lo permite: una caseta sin productos químicos no
+                  // tiene por qué responder ese bloque.
+                  const fuera = (it.grupos_na ?? []).includes(g.id)
+                  const marcarBloque = () => {
+                    const actuales = new Set(it.grupos_na ?? [])
+                    if (fuera) actuales.delete(g.id); else actuales.add(g.id)
+                    const lista = [...actuales]
+                    setIns(prev => prev && ({
+                      ...prev,
+                      items: (prev.items ?? []).map(x =>
+                        x.id === it.id ? { ...x, grupos_na: lista } : x),
+                    }))
+                    guardarItem(it.id, { grupos_na: lista })
+                  }
+                  return (
+                  <div key={g.id} style={{ opacity: fuera ? 0.45 : 1 }}>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <p className="text-[10px] font-black uppercase tracking-wider"
+                        style={{ color: 'var(--text-faint)' }}>
+                        {g.titulo}
+                        {fuera && <span style={{ color: '#F59E0B' }}> · no aplica</span>}
+                      </p>
+                      {ins.formato?.aplica_por_grupo && editable && (
+                        <button onClick={marcarBloque}
+                          title={fuera
+                            ? 'Volver a pedir este bloque.'
+                            : 'Este bloque no aplica aquí: sus criterios no se '
+                              + 'responden, no cuentan y la hoja los cierra con una línea.'}
+                          className="text-[10px] font-bold px-2 h-6 rounded-lg shrink-0"
+                          style={{
+                            background: fuera ? 'rgba(245,158,11,0.15)' : 'var(--bg)',
+                            color: fuera ? '#F59E0B' : 'var(--text-faint)',
+                            border: '1px solid var(--border)',
+                          }}>
+                          {fuera ? 'Sí aplica' : 'No aplica'}
+                        </button>
+                      )}
+                    </div>
+                    <div className="space-y-1" hidden={fuera}>
                       {g.criterios.map(cr => {
                         const m = it.respuestas?.[cr.id]
 
@@ -593,7 +628,8 @@ export default function DiligenciarPage() {
                       })}
                     </div>
                   </div>
-                ))}
+                  )
+                })}
 
                 {/* El hallazgo: obligatorio si hay algún NC */}
                 {(p.nc > 0 || String(it.hallazgo ?? '').trim()) && (

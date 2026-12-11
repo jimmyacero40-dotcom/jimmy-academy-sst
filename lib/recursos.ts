@@ -12,6 +12,8 @@
 export type TipoRecurso =
   | 'extintor' | 'botiquin' | 'camilla' | 'lavaojos' | 'ducha'
   | 'alarma' | 'kit_derrame' | 'senalizacion' | 'dea' | 'reservorio'
+  // Los lugares que se inspeccionan enteros, no equipo por equipo.
+  | 'almacen' | 'caseta' | 'invernadero' | 'oficina' | 'punto_ecologico'
 
 /** Un campo propio de un tipo de recurso. */
 export interface CampoPropio {
@@ -120,6 +122,62 @@ export const TIPOS: DefinicionTipo[] = [
         tipo: 'opcion', opciones: ['Sí', 'No', 'Parcial'],
         ayuda: 'Un reservorio sin cerramiento es el riesgo de ahogamiento más '
              + 'grande que tiene una finca.' },
+    ],
+  },
+  {
+    id: 'almacen', nombre: 'Almacén', plural: 'almacenes', articulo: 'el', prefijo: 'ALM',
+    color: '#B45309', vencimiento: null, periodicidadSugerida: 'mensual',
+    campos: [
+      { clave: 'que_guarda', etiqueta: '¿Qué se guarda aquí?', tipo: 'texto',
+        ejemplo: 'Insumos agrícolas y herramienta menor' },
+      { clave: 'quimicos', etiqueta: '¿Almacena sustancias químicas?', tipo: 'opcion',
+        opciones: ['Sí', 'No'],
+        ayuda: 'Si no guarda químicos, ese bloque de la inspección se marca '
+             + '«No aplica» y no hay que responderlo.' },
+      { clave: 'combustibles', etiqueta: '¿Almacena combustibles?', tipo: 'opcion',
+        opciones: ['Sí', 'No'] },
+    ],
+  },
+  {
+    id: 'caseta', nombre: 'Caseta', plural: 'casetas', articulo: 'la', prefijo: 'CAS',
+    color: '#65A30D', vencimiento: null, periodicidadSugerida: 'mensual',
+    campos: [
+      { clave: 'uso', etiqueta: '¿Para qué se usa?', tipo: 'texto',
+        ejemplo: 'Bombeo y mezcla de fertilizantes' },
+      { clave: 'quimicos', etiqueta: '¿Se manejan productos químicos?', tipo: 'opcion',
+        opciones: ['Sí', 'No'] },
+    ],
+  },
+  {
+    id: 'invernadero', nombre: 'Invernadero', plural: 'invernaderos', articulo: 'el',
+    prefijo: 'INV',
+    color: '#16A34A', vencimiento: null, periodicidadSugerida: 'mensual',
+    campos: [
+      { clave: 'cultivo', etiqueta: 'Cultivo', tipo: 'texto', ejemplo: 'Rosa' },
+      { clave: 'area', etiqueta: 'Área aproximada (m²)', tipo: 'numero', ejemplo: '4000' },
+      { clave: 'bloque', etiqueta: 'Bloque', tipo: 'texto', ejemplo: '7' },
+    ],
+  },
+  {
+    id: 'oficina', nombre: 'Oficina o zona común', plural: 'oficinas y zonas comunes',
+    articulo: 'la', prefijo: 'OFI',
+    color: '#4F46E5', vencimiento: null, periodicidadSugerida: 'mensual',
+    campos: [
+      { clave: 'que_es', etiqueta: '¿Qué es este lugar?', tipo: 'opcion',
+        opciones: ['Oficina', 'Comedor', 'Zona de descanso', 'Baños y vestidores', 'Otra'],
+        obligatorio: true },
+      { clave: 'puestos', etiqueta: 'Puestos de trabajo', tipo: 'numero', ejemplo: '6' },
+    ],
+  },
+  {
+    id: 'punto_ecologico', nombre: 'Punto ecológico', plural: 'puntos ecológicos',
+    articulo: 'el', prefijo: 'PEC',
+    color: '#059669', vencimiento: null, periodicidadSugerida: 'bimensual',
+    campos: [
+      { clave: 'recipientes', etiqueta: 'Número de recipientes', tipo: 'numero',
+        ejemplo: '4' },
+      { clave: 'tipos', etiqueta: '¿Qué residuos recibe?', tipo: 'texto',
+        ejemplo: 'Aprovechable, orgánico, no aprovechable y peligroso' },
     ],
   },
   {

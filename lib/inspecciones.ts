@@ -70,6 +70,54 @@ export interface Criterio {
   ayuda?: string
   /** Lo hereda del grupo al aplanarlos; no se escribe a mano. */
   respuesta?: TipoRespuesta
+  /** De qué bloque viene. También lo hereda al aplanarlos. */
+  grupo?: string
+}
+
+/** Dónde termina cada columna de la hoja de pie, en caracteres de Excel. */
+export interface CortesHojaDePie {
+  total: number
+  numero: number
+  aspecto: number
+  c: number
+  nc: number
+  na: number
+  planActividad: number
+  planResponsable: number
+  /**
+   * A qué escala imprime el Excel esta hoja, en porcentaje.
+   *
+   * Es lo que decide cuántos renglones caben en una página: con ella los
+   * bloques se reparten en las hojas que haga falta, cada una con su
+   * encabezado, en vez de aplastarlos todos en una sola.
+   */
+  escala?: number
+  /**
+   * Los cinco cortes del control del documento, más el borde: dónde
+   * terminan el logo, la versión, el código, el área y las dos fechas.
+   */
+  doc?: number[]
+  /**
+   * Los cuatro cortes de las filas de datos: dónde terminan el primer
+   * rótulo, su valor, el segundo rótulo y su valor. Lo que sigue es la
+   * periodicidad.
+   */
+  datos?: number[]
+  /** Las dos casillas de «Aplica» y «No aplica» del título de bloque. */
+  aplicaDesde?: number
+  aplicaCasilla?: number
+  noAplicaDesde?: number
+  noAplicaCasilla?: number
+}
+
+/** Lo mismo para la hoja de columnas: anchos, no cortes. */
+export interface CortesHojaDeColumnas {
+  rotulo: number
+  numero: number
+  aspecto: number
+  porElemento: number
+  /** Qué parte de la columna del elemento ocupa cada casilla de marca. */
+  fraccionMarca?: number
 }
 
 /** Un grupo de criterios, como las dos bandas del FR20. */
@@ -180,6 +228,22 @@ export interface Formato {
    */
   orientacion: 'elementos-en-filas' | 'elementos-en-columnas' | 'un-elemento-por-hoja'
   /**
+   * Dónde termina cada columna de la hoja de pie, en caracteres de Excel.
+   * Cada formato reparte el ancho a su manera; si no se dice, se usan los
+   * del AVC-FR21.
+   */
+  cortes_v?: CortesHojaDePie | null
+  /** Lo mismo para la hoja de columnas, la del AVC-FR42. */
+  cortes_t?: CortesHojaDeColumnas | null
+  /**
+   * Si cada bloque se puede marcar «No aplica».
+   *
+   * Los integrales de seguridad lo traen: una caseta sin productos químicos
+   * no tiene por qué responder ese bloque entero, y marcarlo es más honesto
+   * que poner N/A ocho veces.
+   */
+  aplica_por_grupo?: boolean
+  /**
    * Cuántos renglones de elementos trae impresa la hoja.
    *
    * La hoja tiene un número fijo de renglones y los que sobran van en
@@ -221,7 +285,11 @@ export function criteriosDe(f: Pick<Formato, 'grupos'>): Criterio[] {
   // Cada criterio se lleva puesto qué se responde de él, que lo dice su
   // grupo. Así quien cuenta o quien dibuja no tiene que volver a los grupos.
   return (f.grupos ?? []).flatMap(g =>
-    g.criterios.map(cr => ({ ...cr, respuesta: g.respuesta ?? 'calificacion' as TipoRespuesta })))
+    g.criterios.map(cr => ({
+      ...cr,
+      grupo: g.id,
+      respuesta: g.respuesta ?? 'calificacion' as TipoRespuesta,
+    })))
 }
 
 /** Si de este criterio se anota inventario en vez de calificarlo. */
@@ -287,6 +355,13 @@ export interface ItemInspeccion {
   notas?: Record<string, string>
   /** El plan de acción de un criterio en no cumple. */
   plan?: Record<string, RenglonPlan>
+  /**
+   * Los bloques que se marcaron «No aplica» en este elemento.
+   *
+   * Sus criterios no se responden, no cuentan y no estorban para cerrar:
+   * es la misma idea del espacio que sobra, pero de un bloque entero.
+   */
+  grupos_na?: string[]
   /** Qué se encontró. Obligatorio si hay algún NC. */
   hallazgo: string | null
   foto: string | null
@@ -309,6 +384,15 @@ export interface Cuenta {
   faltan: number
   /** C sobre (C + NC). El NA no entra. Nulo si no hay nada que contar. */
   cumplimiento: number | null
+}
+
+/** Los criterios que sí hay que responder: fuera los de bloques no aplicables. */
+export function criteriosVigentes(
+  criterios: Criterio[], gruposNA: string[] | undefined,
+): Criterio[] {
+  if (!gruposNA?.length) return criterios
+  const fuera = new Set(gruposNA)
+  return criterios.filter(cr => !cr.grupo || !fuera.has(cr.grupo))
 }
 
 export function contar(
@@ -344,7 +428,8 @@ export function contarTodo(items: ItemInspeccion[], criterios: Criterio[]): Cuen
   const conAlgo = usados(items, criterios)
   const aContar = conAlgo.length ? conAlgo : items
   for (const it of aContar) {
-    const p = contar(it.respuestas, criterios, it.inventario)
+    const p = contar(it.respuestas,
+      criteriosVigentes(criterios, it.grupos_na), it.inventario)
     total.c += p.c; total.nc += p.nc; total.na += p.na; total.faltan += p.faltan
   }
   const base = total.c + total.nc
@@ -379,8 +464,9 @@ export function avance(cuenta: Cuenta): { hechos: number; total: number } {
  * que está la regla.
  */
 export function sinUsar(it: ItemInspeccion, criterios: Criterio[]): boolean {
-  const p = contar(it.respuestas, criterios, it.inventario)
-  return p.faltan === criterios.length
+  const vigentes = criteriosVigentes(criterios, it.grupos_na)
+  const p = contar(it.respuestas, vigentes, it.inventario)
+  return p.faltan === vigentes.length
     && !String(it.hallazgo ?? '').trim()
     && !it.foto
 }
@@ -401,7 +487,8 @@ export function loQueFalta(items: ItemInspeccion[], criterios: Criterio[]): stri
 
   for (const it of conAlgo) {
     const quien = it.codigo || `elemento ${it.orden + 1}`
-    const p = contar(it.respuestas, criterios, it.inventario)
+    const p = contar(it.respuestas,
+      criteriosVigentes(criterios, it.grupos_na), it.inventario)
     if (p.faltan) faltas.push(`${quien}: faltan ${p.faltan} criterio(s) por marcar.`)
     if (p.nc && !String(it.hallazgo ?? '').trim()) {
       faltas.push(`${quien}: tiene ${p.nc} criterio(s) en NC y no dice qué se encontró.`)
@@ -739,6 +826,18 @@ export const FR116: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   ],
 }
 
+/** Los cortes del AVC-FR21, que reparte el ancho a su manera. */
+const CORTES_FR21: CortesHojaDePie = {
+  total: 170.2,
+  escala: 67,
+  numero: 4.8,
+  aspecto: 73.3,
+  c: 79.8, nc: 86.2, na: 92.6,
+  planActividad: 133.0, planResponsable: 153.2,
+  doc: [24.0, 56.9, 86.2, 115.2, 136.5, 170.2],
+  datos: [24.0, 79.8, 101.0, 129.4],
+}
+
 // ─── El formato AVC-FR21, inspección a reservorios ───────────────────────
 // Esta hoja es vertical y lleva un solo reservorio: los criterios bajan por
 // la izquierda con su casilla de C, NC y N/A y su observación al lado, cada
@@ -756,6 +855,7 @@ export const FR21: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
     + 'numeral.',
   campos_elemento: [],
   orientacion: 'un-elemento-por-hoja',
+  cortes_v: { ...CORTES_FR21 },
   // Un reservorio por hoja: la hoja entera es de uno solo.
   filas_elemento: 1,
   revision: 1,
@@ -827,6 +927,525 @@ export const FR21: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
         { id: 'ambientales-2', titulo: 'No se evidencian condiciones de contaminación del agua' },
         { id: 'ambientales-3', titulo: 'No existe proliferación excesiva de algas o vegetación' },
         { id: 'ambientales-4', titulo: 'Las condiciones del reservorio no generan riesgos adicionales' },
+      ],
+    },
+  ],
+}
+
+// ─── Lo que comparten los cuatro «integrales de seguridad» ───────────────
+// Son la misma hoja con distintos bloques: almacén, casetas, invernaderos y
+// oficinas. Lo que cambia es qué se mira; cómo se mira es idéntico.
+
+/** Lo que dice la hoja arriba, antes de empezar a marcar. */
+const INDICACIONES_INTEGRAL =
+  'Para evaluar un numeral en una inspección, primero determine si es '
+  + 'Aplicable (X) o No Aplicable (X). 1. Si Aplica, evalúe si Cumple (C), '
+  + 'No Cumple (NC) o No Aplica (NA) para ese numeral.'
+
+/** Dónde termina cada columna de estas hojas, en caracteres de Excel. */
+const CORTES_INTEGRAL: CortesHojaDePie = {
+  total: 148.3,
+  escala: 77,
+  numero: 4.8,
+  aspecto: 54.1,
+  c: 59.7, nc: 65.2, na: 70.8,
+  planActividad: 111.1, planResponsable: 131.3,
+  doc: [24.0, 54.1, 79.1, 93.3, 118.1, 148.3],
+  datos: [24.0, 54.1, 79.1, 107.5],
+  // Las dos casillas del título de bloque: «Aplica» y «No aplica».
+  aplicaDesde: 114.6, aplicaCasilla: 126.9,
+  noAplicaDesde: 131.3, noAplicaCasilla: 143.7,
+}
+
+// ─── El formato AVC-FR26: inspección integral de seguridad en almacén ───
+// Hoja de pie, un solo lugar por hoja, 8 bloques y plan de acción.
+
+export const FR26: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
+  codigo: 'AVC-FR26',
+  version: '1',
+  nombre: 'Inspección integral de seguridad en almacén',
+  tipo_recurso: 'almacen',
+  periodicidad: 'mensual',
+  indicaciones: INDICACIONES_INTEGRAL,
+  campos_elemento: [],
+  orientacion: 'un-elemento-por-hoja',
+  filas_elemento: 1,
+  revision: 1,
+  aplica_por_grupo: true,
+  cortes_v: CORTES_INTEGRAL,
+  columnas_elemento: [
+    { titulo: null, columnas: [{ clave: 'ubicacion', etiqueta: 'Lugar', ancho: 49.3 }] },
+  ],
+  pie_imagen: null,
+  pie_titulo: null,
+  fecha_responsable: '2026-02-19',
+  fecha_revision: null,
+  activo: true,
+  grupos: [
+    {
+      id: 'infraestructura-y-acceso',
+      titulo: 'A. INFRAESTRUCTURA Y ACCESO',
+      criterios: [
+        { id: 'infraestructura-y-acceso-1', titulo: 'Estructura física en buen estado (paredes, techo, columnas).' },
+        { id: 'infraestructura-y-acceso-2', titulo: 'Piso en buen estado, sin grietas ni desniveles.' },
+        { id: 'infraestructura-y-acceso-3', titulo: 'Piso antideslizante o seguro.' },
+        { id: 'infraestructura-y-acceso-4', titulo: 'Iluminación suficiente y funcional.' },
+        { id: 'infraestructura-y-acceso-5', titulo: 'Ventilación adecuada.' },
+        { id: 'infraestructura-y-acceso-6', titulo: 'Señalización visible.' },
+        { id: 'infraestructura-y-acceso-7', titulo: 'Rutas de evacuación demarcadas y despejadas.' },
+        { id: 'infraestructura-y-acceso-8', titulo: 'Puertas funcionales y libres de obstrucción.' },
+      ],
+    },
+    {
+      id: 'instalaciones-electricas',
+      titulo: 'B. INSTALACIONES ELÉCTRICAS',
+      criterios: [
+        { id: 'instalaciones-electricas-1', titulo: 'Tableros eléctricos cerrados y señalizados' },
+        { id: 'instalaciones-electricas-2', titulo: 'Cableado canalizado y protegido' },
+        { id: 'instalaciones-electricas-3', titulo: 'No hay extensiones improvisadas.' },
+        { id: 'instalaciones-electricas-4', titulo: 'No hay sobrecarga de tomas.' },
+        { id: 'instalaciones-electricas-5', titulo: 'Equipos eléctricos en buen estado.' },
+      ],
+    },
+    {
+      id: 'estanteria-y-apilado',
+      titulo: 'C. ESTANTERIA Y APILADO',
+      criterios: [
+        { id: 'estanteria-y-apilado-1', titulo: 'Estanterías en buen estado estructural.' },
+        { id: 'estanteria-y-apilado-2', titulo: 'Estanterias debidamente ancladas' },
+        { id: 'estanteria-y-apilado-3', titulo: 'No hay sobrecarga visible.' },
+        { id: 'estanteria-y-apilado-4', titulo: 'Altura de apilado segura. Maximo 1,50 mts' },
+        { id: 'estanteria-y-apilado-5', titulo: 'No almacenamiento inestable.' },
+        { id: 'estanteria-y-apilado-6', titulo: 'Material pesado ubicado en niveles inferiores.' },
+      ],
+    },
+    {
+      id: 'prevencion-y-control-de-ince',
+      titulo: 'D. PREVENCIÓN Y CONTROL DE INCENDIOS',
+      criterios: [
+        { id: 'prevencion-y-control-de-ince-1', titulo: 'Extintores disponibles y vigentes.' },
+        { id: 'prevencion-y-control-de-ince-2', titulo: 'Señalización de equipos contra incendio' },
+        { id: 'prevencion-y-control-de-ince-3', titulo: 'Acceso libre a extintores.' },
+        { id: 'prevencion-y-control-de-ince-4', titulo: 'No hay almacenamiento cerca de fuentes de calor.' },
+        { id: 'prevencion-y-control-de-ince-5', titulo: 'Prohibición de fumar visible' },
+      ],
+    },
+    {
+      id: 'almacenamiento-de-sustancias',
+      titulo: 'E. ALMACENAMIENTO DE SUSTANCIAS QUÍMICAS',
+      criterios: [
+        { id: 'almacenamiento-de-sustancias-1', titulo: 'Área señalizada.' },
+        { id: 'almacenamiento-de-sustancias-2', titulo: 'Segregación por compatibilidad.' },
+        { id: 'almacenamiento-de-sustancias-3', titulo: 'Etiquetas legibles conforme al SGA' },
+        { id: 'almacenamiento-de-sustancias-4', titulo: 'No existen recipientes sin rotular.' },
+        { id: 'almacenamiento-de-sustancias-5', titulo: 'Contención secundaria (110%).' },
+        { id: 'almacenamiento-de-sustancias-6', titulo: 'Kit de derrames disponible.' },
+        { id: 'almacenamiento-de-sustancias-7', titulo: 'Hojas de Seguridad disponibles y accesibles.' },
+        { id: 'almacenamiento-de-sustancias-8', titulo: 'La matriz de inventario de sustancias está actualizada' },
+      ],
+    },
+    {
+      id: 'almacenamiento-de-combustibl',
+      titulo: 'F. ALMACENAMIENTO DE COMBUSTIBLES',
+      criterios: [
+        { id: 'almacenamiento-de-combustibl-1', titulo: 'Área segregada de otras sustancias' },
+        { id: 'almacenamiento-de-combustibl-2', titulo: 'Recipientes adecuados.para combustible' },
+        { id: 'almacenamiento-de-combustibl-3', titulo: 'Contención secundaria suficiente' },
+        { id: 'almacenamiento-de-combustibl-4', titulo: 'Extintor adecuado.' },
+        { id: 'almacenamiento-de-combustibl-5', titulo: 'No hay fuentes de ignición cercanas.' },
+      ],
+    },
+    {
+      id: 'orden-y-aseo',
+      titulo: 'F. ORDEN Y ASEO',
+      criterios: [
+        { id: 'orden-y-aseo-1', titulo: 'No hay acumulación de residuos.' },
+        { id: 'orden-y-aseo-2', titulo: 'Pasillos despejados (mínimo 1 metro).' },
+        { id: 'orden-y-aseo-3', titulo: 'Material almacenado en lugares designados.' },
+        { id: 'orden-y-aseo-4', titulo: 'No se observan materiales fuera de estanterías.' },
+        { id: 'orden-y-aseo-5', titulo: 'Separación adecuada entre áreas.' },
+      ],
+    },
+    {
+      id: 'control-ambiental-y-prevenci',
+      titulo: 'G. CONTROL AMBIENTAL Y PREVENCIÓN DE CONTAMINACIÓN',
+      criterios: [
+        { id: 'control-ambiental-y-prevenci-1', titulo: 'No se evidencian derrames de sustancias, líquidos o materiales que puedan generar contaminación en el área' },
+        { id: 'control-ambiental-y-prevenci-2', titulo: 'El área cuenta con Kit de derrames completo (pala, balde con arena, bolsa, etiqueta, marcador)' },
+        { id: 'control-ambiental-y-prevenci-3', titulo: 'No se evidencian manchas, residuos o contaminación en el piso que puedan afectar el suelo o el ambiente' },
+        { id: 'control-ambiental-y-prevenci-4', titulo: 'Los residuos generados en el área se depositan en recipientes adecuados y debidamente identificados' },
+        { id: 'control-ambiental-y-prevenci-5', titulo: 'No se evidencian residuos contaminantes o materiales peligrosos dispuestos de forma inadecuada' },
+        { id: 'control-ambiental-y-prevenci-6', titulo: 'Las luminarias, equipos eléctricos o sistemas del área se apagan cuando no están en uso para evitar consumo innecesario de energía' },
+        { id: 'control-ambiental-y-prevenci-7', titulo: 'El área mantiene condiciones que previenen la contaminación del suelo o de las superficies durante las operaciones' },
+      ],
+    },
+  ],
+}
+
+// ─── El formato AVC-FR27: inspección integral de seguridad en casetas ───
+// Hoja de pie, un solo lugar por hoja, 6 bloques y plan de acción.
+
+export const FR27: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
+  codigo: 'AVC-FR27',
+  version: '1',
+  nombre: 'Inspección integral de seguridad en casetas',
+  tipo_recurso: 'caseta',
+  periodicidad: 'mensual',
+  indicaciones: INDICACIONES_INTEGRAL,
+  campos_elemento: [],
+  orientacion: 'un-elemento-por-hoja',
+  filas_elemento: 1,
+  revision: 1,
+  aplica_por_grupo: true,
+  cortes_v: CORTES_INTEGRAL,
+  columnas_elemento: [
+    { titulo: null, columnas: [{ clave: 'ubicacion', etiqueta: 'Lugar', ancho: 49.3 }] },
+  ],
+  pie_imagen: null,
+  pie_titulo: null,
+  fecha_responsable: '2025-12-22',
+  fecha_revision: null,
+  activo: true,
+  grupos: [
+    {
+      id: 'infraestructura-y-acceso',
+      titulo: 'A. INFRAESTRUCTURA Y ACCESO',
+      criterios: [
+        { id: 'infraestructura-y-acceso-1', titulo: 'Caseta en buen estado estructural' },
+        { id: 'infraestructura-y-acceso-2', titulo: 'Puerta funcional y cerramiento adecuado' },
+        { id: 'infraestructura-y-acceso-3', titulo: 'Acceso restringido a personal autorizado' },
+        { id: 'infraestructura-y-acceso-4', titulo: 'Piso firme, antideslizante y limpio' },
+        { id: 'infraestructura-y-acceso-5', titulo: 'Rejillas/ parrillas de cárcamos estables y ajustadas' },
+        { id: 'infraestructura-y-acceso-6', titulo: 'Iluminación adecuada' },
+      ],
+    },
+    {
+      id: 'infraestructura-y-acceso-2',
+      titulo: 'B. INFRAESTRUCTURA Y ACCESO',
+      criterios: [
+        { id: 'infraestructura-y-acceso-2-1', titulo: 'Tableros eléctricos cerrados y señalizados' },
+        { id: 'infraestructura-y-acceso-2-2', titulo: 'Cableado canalizado y protegido' },
+        { id: 'infraestructura-y-acceso-2-3', titulo: 'Puesta a tierra evidenciada' },
+        { id: 'infraestructura-y-acceso-2-4', titulo: 'Protección contra humedad' },
+        { id: 'infraestructura-y-acceso-2-5', titulo: 'Señalización de riesgo eléctrico' },
+      ],
+    },
+    {
+      id: 'sistemas-hidraulicos-y-equip',
+      titulo: 'C. SISTEMAS HIDRÁULICOS Y EQUIPOS',
+      criterios: [
+        { id: 'sistemas-hidraulicos-y-equip-1', titulo: 'Bombas y motores en buen estado' },
+        { id: 'sistemas-hidraulicos-y-equip-2', titulo: 'Protecciones mecánicas instaladas' },
+        { id: 'sistemas-hidraulicos-y-equip-3', titulo: 'Válvulas y tuberías sin fugas' },
+        { id: 'sistemas-hidraulicos-y-equip-4', titulo: 'Mantenimiento evidenciado' },
+      ],
+    },
+    {
+      id: 'manejo-de-productos-quimicos',
+      titulo: 'D. MANEJO DE PRODUCTOS QUÍMICOS',
+      criterios: [
+        { id: 'manejo-de-productos-quimicos-1', titulo: 'Área exclusiva para químicos' },
+        { id: 'manejo-de-productos-quimicos-2', titulo: 'Productos rotulados y en envases originales' },
+        { id: 'manejo-de-productos-quimicos-3', titulo: 'Separación de incompatibilidades (matriz de almacenamiento)' },
+        { id: 'manejo-de-productos-quimicos-4', titulo: 'Hojas de seguridad disponibles' },
+        { id: 'manejo-de-productos-quimicos-5', titulo: 'Área definida para preparación de mezclas' },
+        { id: 'manejo-de-productos-quimicos-6', titulo: 'El área cuenta con un kit de derrames completo (pala, caneca, arena, bolsa, etiqueta, marcador)' },
+      ],
+    },
+    {
+      id: 'gestion-de-la-seguridad',
+      titulo: 'E. GESTIÓN DE LA SEGURIDAD',
+      criterios: [
+        { id: 'gestion-de-la-seguridad-1', titulo: 'EPP completo y en buen estado' },
+        { id: 'gestion-de-la-seguridad-2', titulo: 'Extintor disponible y señalizado' },
+        { id: 'gestion-de-la-seguridad-3', titulo: 'Kit de derrames' },
+        { id: 'gestion-de-la-seguridad-4', titulo: 'Ducha/lavaojos de emergencias' },
+        { id: 'gestion-de-la-seguridad-5', titulo: 'Procedimientos visibles- fichas de seguridad disponibles y vigentes' },
+        { id: 'gestion-de-la-seguridad-6', titulo: 'Botiquin disponible y de facil acceso' },
+        { id: 'gestion-de-la-seguridad-7', titulo: 'Conocimiento del personal: sabe interpretar la etiqueta del producto y la ficha de seguridad' },
+      ],
+    },
+    {
+      id: 'control-ambiental-y-uso-efic',
+      titulo: 'G. CONTROL AMBIENTAL Y USO EFICIENTE DE RECURSOS',
+      criterios: [
+        { id: 'control-ambiental-y-uso-efic-1', titulo: 'No se evidencian fugas de agua en conexiones, válvulas, mangueras o tuberías del sistema' },
+        { id: 'control-ambiental-y-uso-efic-2', titulo: 'El uso del agua en el área se realiza sin desperdicios visibles durante las actividades' },
+        { id: 'control-ambiental-y-uso-efic-3', titulo: 'No se evidencian vertimientos de agua contaminada, mezclas químicas o residuos líquidos al suelo o drenajes' },
+        { id: 'control-ambiental-y-uso-efic-4', titulo: 'El suelo alrededor de la caseta no presenta manchas, contaminación o acumulación de sustancias que puedan generar impacto ambiental' },
+        { id: 'control-ambiental-y-uso-efic-5', titulo: 'Los equipos eléctricos, bombas o sistemas se apagan cuando no están en uso para evitar consumo innecesario de energía' },
+        { id: 'control-ambiental-y-uso-efic-6', titulo: 'No se evidencian residuos contaminados o materiales que puedan generar afectación ambiental fuera de los recipientes destinados' },
+        { id: 'control-ambiental-y-uso-efic-7', titulo: 'El área cuenta con condiciones que previenen la contaminación del suelo o del agua durante las operaciones' },
+      ],
+    },
+  ],
+}
+
+// ─── El formato AVC-FR28: inspección integral de seguridad en invernaderos ───
+// Hoja de pie, un solo lugar por hoja, 7 bloques y plan de acción.
+
+export const FR28: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
+  codigo: 'AVC-FR28',
+  version: '1',
+  nombre: 'Inspección integral de seguridad en invernaderos',
+  tipo_recurso: 'invernadero',
+  periodicidad: 'mensual',
+  indicaciones: INDICACIONES_INTEGRAL,
+  campos_elemento: [],
+  orientacion: 'un-elemento-por-hoja',
+  filas_elemento: 1,
+  revision: 1,
+  aplica_por_grupo: true,
+  cortes_v: CORTES_INTEGRAL,
+  columnas_elemento: [
+    { titulo: null, columnas: [{ clave: 'ubicacion', etiqueta: 'Lugar', ancho: 49.3 }] },
+  ],
+  pie_imagen: null,
+  pie_titulo: null,
+  fecha_responsable: '2025-12-22',
+  fecha_revision: null,
+  activo: true,
+  grupos: [
+    {
+      id: 'infraestructura-y-terreno',
+      titulo: 'A. INFRAESTRUCTURA Y TERRENO',
+      criterios: [
+        { id: 'infraestructura-y-terreno-1', titulo: 'Terreno estable y sin hundimientos' },
+        { id: 'infraestructura-y-terreno-2', titulo: 'Taludes protegidos o señalizados' },
+        { id: 'infraestructura-y-terreno-3', titulo: 'Drenajes funcionales' },
+        { id: 'infraestructura-y-terreno-4', titulo: 'Estructura estable, sin deformaciones' },
+        { id: 'infraestructura-y-terreno-5', titulo: 'Anclajes firmes y en buen estado' },
+        { id: 'infraestructura-y-terreno-6', titulo: 'Cubierta sin roturas o desprendimientos' },
+        { id: 'infraestructura-y-terreno-7', titulo: 'Elementos cortopunzantes protegidos' },
+      ],
+    },
+    {
+      id: 'condiciones-del-piso-y-trans',
+      titulo: 'B. CONDICIONES DEL PISO Y TRÁNSITO INTERNO',
+      criterios: [
+        { id: 'condiciones-del-piso-y-trans-1', titulo: 'Tela cubresuelos negra correctamente instalada' },
+        { id: 'condiciones-del-piso-y-trans-2', titulo: 'Pasillos entre camas de cultivo despejados' },
+        { id: 'condiciones-del-piso-y-trans-3', titulo: 'Ausencia de charcos o lodo' },
+        { id: 'condiciones-del-piso-y-trans-4', titulo: 'Control de riesgo de resbalones' },
+        { id: 'condiciones-del-piso-y-trans-5', titulo: 'Separación adecuada de zonas de trabajo' },
+        { id: 'condiciones-del-piso-y-trans-6', titulo: 'Ausencia de obstáculos en zonas de tránsito' },
+        { id: 'condiciones-del-piso-y-trans-7', titulo: 'Pasillos definidos y despejados' },
+      ],
+    },
+    {
+      id: 'sistema-de-riego-dentro-del-',
+      titulo: 'C. SISTEMA DE RIEGO DENTRO DEL INVERNADERO',
+      criterios: [
+        { id: 'sistema-de-riego-dentro-del--1', titulo: 'Mangueras y tuberías bien sujetas' },
+        { id: 'sistema-de-riego-dentro-del--2', titulo: 'No hay fugas de agua' },
+        { id: 'sistema-de-riego-dentro-del--3', titulo: 'Válvulas accesibles y señalizadas' },
+        { id: 'sistema-de-riego-dentro-del--4', titulo: 'Riesgo eléctrico controlado' },
+      ],
+    },
+    {
+      id: 'herramientas-equipos-y-ergon',
+      titulo: 'D. HERRAMIENTAS, EQUIPOS Y ERGONOMÍA',
+      criterios: [
+        { id: 'herramientas-equipos-y-ergon-1', titulo: 'Herramientas en buen estado' },
+        { id: 'herramientas-equipos-y-ergon-2', titulo: 'Herramientas almacenadas correctamente' },
+        { id: 'herramientas-equipos-y-ergon-3', titulo: 'Altura de trabajo adecuada' },
+        { id: 'herramientas-equipos-y-ergon-4', titulo: 'Posturas forzadas controladas' },
+      ],
+    },
+    {
+      id: 'gestion-de-la-seguridad',
+      titulo: 'E. GESTIÓN DE LA SEGURIDAD',
+      criterios: [
+        { id: 'gestion-de-la-seguridad-1', titulo: 'Uso adecuado de EPP' },
+        { id: 'gestion-de-la-seguridad-2', titulo: 'Hidratación disponible' },
+        { id: 'gestion-de-la-seguridad-3', titulo: 'Señalización de seguridad visible' },
+        { id: 'gestion-de-la-seguridad-4', titulo: 'Botiquín cercano y accesible' },
+        { id: 'gestion-de-la-seguridad-5', titulo: 'Rutas de evacuación definidas' },
+        { id: 'gestion-de-la-seguridad-6', titulo: 'Extintores en buen estado' },
+      ],
+    },
+    {
+      id: 'orden-y-aseo',
+      titulo: 'F. ORDEN Y ASEO',
+      criterios: [
+        { id: 'orden-y-aseo-1', titulo: 'Área libre de residuos visibles' },
+        { id: 'orden-y-aseo-2', titulo: 'Residuos vegetales gestionados' },
+        { id: 'orden-y-aseo-3', titulo: 'Ausencia de residuos peligrosos' },
+        { id: 'orden-y-aseo-4', titulo: 'Puntos ecológicos claramente identificados' },
+        { id: 'orden-y-aseo-5', titulo: 'Residuos segregados correctamente' },
+      ],
+    },
+    {
+      id: 'control-ambiental-y-uso-efic',
+      titulo: 'G. CONTROL AMBIENTAL Y USO EFICIENTE DE RECURSOS',
+      criterios: [
+        { id: 'control-ambiental-y-uso-efic-1', titulo: 'No se evidencian fugas de agua en mangueras, conexiones, válvulas o sistemas de riego dentro del invernadero' },
+        { id: 'control-ambiental-y-uso-efic-2', titulo: 'El sistema de riego se utiliza sin generar desperdicios visibles de agua durante la operación' },
+        { id: 'control-ambiental-y-uso-efic-3', titulo: 'El agua utilizada en el riego no genera acumulaciones o encharcamientos que puedan afectar el suelo o las condiciones del cultivo' },
+        { id: 'control-ambiental-y-uso-efic-4', titulo: 'No se evidencian vertimientos de mezclas o soluciones hacia el suelo fuera de las áreas destinadas' },
+        { id: 'control-ambiental-y-uso-efic-5', titulo: 'Las bombas, motores o equipos eléctricos asociados al riego se apagan cuando no están en uso' },
+        { id: 'control-ambiental-y-uso-efic-6', titulo: 'El área del invernadero no presenta condiciones que puedan generar contaminación del suelo o del agua' },
+      ],
+    },
+  ],
+}
+
+// ─── El formato AVC-FR29: inspección integral de seguridad en oficinas y zonas comunes ───
+// Hoja de pie, un solo lugar por hoja, 7 bloques y plan de acción.
+
+export const FR29: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
+  codigo: 'AVC-FR29',
+  version: '1',
+  nombre: 'Inspección integral de seguridad en oficinas y zonas comunes',
+  tipo_recurso: 'oficina',
+  periodicidad: 'mensual',
+  indicaciones: INDICACIONES_INTEGRAL,
+  campos_elemento: [],
+  orientacion: 'un-elemento-por-hoja',
+  filas_elemento: 1,
+  revision: 1,
+  aplica_por_grupo: true,
+  cortes_v: CORTES_INTEGRAL,
+  columnas_elemento: [
+    { titulo: null, columnas: [{ clave: 'ubicacion', etiqueta: 'Lugar', ancho: 49.3 }] },
+  ],
+  pie_imagen: null,
+  pie_titulo: null,
+  fecha_responsable: '2025-12-22',
+  fecha_revision: null,
+  activo: true,
+  grupos: [
+    {
+      id: 'condiciones-locativas-genera',
+      titulo: 'A. CONDICIONES LOCATIVAS GENERALES',
+      criterios: [
+        { id: 'condiciones-locativas-genera-1', titulo: 'Pisos en buen estado, sin desniveles' },
+        { id: 'condiciones-locativas-genera-2', titulo: 'Paredes y techos en buen estado' },
+        { id: 'condiciones-locativas-genera-3', titulo: 'Puertas y ventanas funcionales' },
+        { id: 'condiciones-locativas-genera-4', titulo: 'Iluminación adecuada' },
+        { id: 'condiciones-locativas-genera-5', titulo: 'Ventilación natural o mecánica adecuada' },
+        { id: 'condiciones-locativas-genera-6', titulo: 'Cableado eléctrico canalizado y protegido' },
+        { id: 'condiciones-locativas-genera-7', titulo: 'Señalización de riesgo eléctrico' },
+      ],
+    },
+    {
+      id: 'ergonomia-oficinas',
+      titulo: 'B. ERGONOMÍA (OFICINAS)',
+      criterios: [
+        { id: 'ergonomia-oficinas-1', titulo: 'Sillas en buen estado' },
+        { id: 'ergonomia-oficinas-2', titulo: 'Altura adecuada de mesas' },
+        { id: 'ergonomia-oficinas-3', titulo: 'Pantallas a altura correcta' },
+        { id: 'ergonomia-oficinas-4', titulo: 'Espacio suficiente para movilidad' },
+      ],
+    },
+    {
+      id: 'comedores-y-zonas-de-descans',
+      titulo: 'C. COMEDORES Y ZONAS DE DESCANSO',
+      criterios: [
+        { id: 'comedores-y-zonas-de-descans-1', titulo: 'Área limpia e higiénica' },
+        { id: 'comedores-y-zonas-de-descans-2', titulo: 'Mesas y sillas en buen estado' },
+        { id: 'comedores-y-zonas-de-descans-3', titulo: 'Disponibilidad de agua potable' },
+        { id: 'comedores-y-zonas-de-descans-4', titulo: 'Manejo adecuado de residuos' },
+      ],
+    },
+    {
+      id: 'banos-y-vestidores',
+      titulo: 'D. BAÑOS Y VESTIDORES',
+      criterios: [
+        { id: 'banos-y-vestidores-1', titulo: 'Limpieza adecuada' },
+        { id: 'banos-y-vestidores-2', titulo: 'Disponibilidad de agua' },
+        { id: 'banos-y-vestidores-3', titulo: 'Jabón y elementos de higiene' },
+        { id: 'banos-y-vestidores-4', titulo: 'Iluminación y ventilación' },
+        { id: 'banos-y-vestidores-5', titulo: 'Casilleros en buen estado' },
+      ],
+    },
+    {
+      id: 'emergencias',
+      titulo: 'E. EMERGENCIAS',
+      criterios: [
+        { id: 'emergencias-1', titulo: 'Rutas de evacuación señalizadas' },
+        { id: 'emergencias-2', titulo: 'Salidas de emergencia despejadas' },
+        { id: 'emergencias-3', titulo: 'Botiquín disponible y abastecido' },
+        { id: 'emergencias-4', titulo: 'Teléfonos de emergencia visibles' },
+        { id: 'emergencias-5', titulo: 'Extintores disponibles y en buen estado' },
+        { id: 'emergencias-6', titulo: 'Botiquin disponible y de fácil acceso' },
+      ],
+    },
+    {
+      id: 'orden-y-aseo',
+      titulo: 'F. ORDEN Y ASEO',
+      criterios: [
+        { id: 'orden-y-aseo-1', titulo: 'Área libre de residuos visibles' },
+        { id: 'orden-y-aseo-2', titulo: 'Pasillos y salidas despejadas' },
+        { id: 'orden-y-aseo-3', titulo: 'Superficies en general limpias' },
+        { id: 'orden-y-aseo-4', titulo: 'Existe un punto ecologio en el lugar' },
+        { id: 'orden-y-aseo-5', titulo: 'Residuos convencionales segregados correctamente' },
+      ],
+    },
+    {
+      id: 'control-ambiental-y-uso-efic',
+      titulo: 'G. CONTROL AMBIENTAL Y USO EFICIENTE DE RECURSOS',
+      criterios: [
+        { id: 'control-ambiental-y-uso-efic-1', titulo: 'Las luminarias del área se mantienen apagadas cuando no se requieren o cuando hay suficiente iluminación natural' },
+        { id: 'control-ambiental-y-uso-efic-2', titulo: 'Los equipos eléctricos (computadores, impresoras u otros) se apagan cuando no están en uso' },
+        { id: 'control-ambiental-y-uso-efic-3', titulo: 'No se evidencian conexiones eléctricas innecesarias que generen consumo energético adicional' },
+        { id: 'control-ambiental-y-uso-efic-4', titulo: 'No se evidencian fugas de agua en lavamanos, grifos o instalaciones sanitarias' },
+        { id: 'control-ambiental-y-uso-efic-5', titulo: 'Los grifos o válvulas permanecen cerrados cuando no están en uso' },
+        { id: 'control-ambiental-y-uso-efic-6', titulo: 'Los residuos generados en el área se depositan en recipientes adecuados y debidamente identificados' },
+        { id: 'control-ambiental-y-uso-efic-7', titulo: 'El área mantiene condiciones que previenen la generación de impactos ambientales durante su operación' },
+      ],
+    },
+  ],
+}
+
+// ─── El formato AVC-FR30, puntos ecológicos ──────────────────────────────
+// La hoja de columnas, como la de botiquines: hasta tres puntos uno al lado
+// del otro y los doce ítems bajando por la izquierda. Un solo bloque, así
+// que va en una sola cara.
+
+export const FR30: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
+  codigo: 'AVC-FR30',
+  version: '1',
+  nombre: 'Inspección a puntos ecológicos',
+  tipo_recurso: 'punto_ecologico',
+  periodicidad: 'bimensual',   // es la que viene marcada con X en el Excel
+  indicaciones: 'El formato permite verificar hasta tres puntos. Registre el '
+    + 'lugar y el responsable del área y evalúe cada ítem marcando con una X '
+    + 'para C (Cumple), NC (No cumple) o NA (No aplica).',
+  campos_elemento: [],
+  orientacion: 'elementos-en-columnas',
+  filas_elemento: 3,
+  revision: 1,
+  cortes_t: {
+    // Esta hoja no lleva banda lateral: la primera columna es el número.
+    rotulo: 0, numero: 5.0, aspecto: 40.3, porElemento: 58.0,
+    fraccionMarca: 0.11,
+  },
+  columnas_elemento: [
+    { titulo: null, columnas: [{ clave: 'ubicacion', etiqueta: 'Ubicación', ancho: 40.3 }] },
+  ],
+  pie_imagen: null,
+  pie_titulo: null,
+  fecha_responsable: '2026-03-09',
+  fecha_revision: null,
+  activo: true,
+  grupos: [
+    {
+      id: 'items',
+      titulo: 'Ítem verificar',
+      criterios: [
+        { id: 'items-1', titulo: 'El punto ecológico se encuentra ubicado en un lugar visible' },
+        { id: 'items-2', titulo: 'El acceso al punto ecológico se encuentra libre de obstáculos' },
+        { id: 'items-3', titulo: 'El punto ecológico se encuentra limpio' },
+        { id: 'items-4', titulo: 'Los recipientes cuentan con tapa cuando aplica' },
+        { id: 'items-5', titulo: 'Los recipientes no presentan fisuras o daños' },
+        { id: 'items-6', titulo: 'Los recipientes no presentan residuos en el exterior' },
+        { id: 'items-7', titulo: 'Los residuos se encuentran correctamente segregados' },
+        { id: 'items-8', titulo: 'No se evidencian residuos mezclados en los recipientes' },
+        { id: 'items-9', titulo: 'Los residuos no sobresalen de los recipientes' },
+        { id: 'items-10', titulo: 'Los recipientes están identificados según tipo de residuo' },
+        { id: 'items-11', titulo: 'El punto ecológico cuenta con señalización visible' },
+        { id: 'items-12', titulo: 'La señalización se encuentra en buen estado' },
       ],
     },
   ],
