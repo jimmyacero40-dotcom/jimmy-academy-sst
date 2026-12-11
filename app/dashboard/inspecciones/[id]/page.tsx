@@ -11,6 +11,7 @@ import { exportarInspeccion } from '@/lib/inspeccion-pdf'
 import {
   MARCAS, criteriosDe, contar, contarTodo, loQueFalta, lugarDe,
   cumplimientoFirme, avance, esInventario, sinUsar, criteriosVigentes,
+  esDoble, opcionesDe,
   type Inspeccion, type ItemInspeccion, type Marca,
 } from '@/lib/inspecciones'
 import { tipoDe } from '@/lib/recursos'
@@ -592,14 +593,23 @@ export default function DiligenciarPage() {
                               {cr.ayuda && <Ayuda texto={cr.ayuda} />}
                             </div>
                             <div className="flex gap-1 shrink-0">
-                              {MARCAS.map(op => {
+                              {(esDoble(cr)
+                                // Dos casillas: la primera es la buena.
+                                ? opcionesDe(cr).map((t, j) => ({
+                                  id: (j === 0 ? 'C' : 'NC') as Marca,
+                                  nombre: t,
+                                  color: j === 0 ? '#10B981' : '#EF4444',
+                                  ayuda: t,
+                                }))
+                                : MARCAS).map(op => {
                                 const puesta = m === op.id
                                 return (
                                   <button key={op.id}
                                     onClick={() => marcar(it, cr.id, op.id)}
                                     disabled={!editable}
                                     title={op.ayuda}
-                                    className="w-10 h-8 rounded-lg text-[11px] font-black disabled:opacity-60"
+                                    className={`${esDoble(cr) ? 'px-2 min-w-[4.5rem]' : 'w-10'} `
+                                      + 'h-8 rounded-lg text-[11px] font-black disabled:opacity-60'}
                                     style={{
                                       background: puesta ? op.color : 'var(--bg)',
                                       color: puesta ? '#fff' : 'var(--text-faint)',

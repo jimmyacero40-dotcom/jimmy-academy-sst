@@ -61,7 +61,15 @@ export const marcaDe = (m: string | null | undefined) =>
  * casillas de C/NC/NA pierde la cantidad y la fecha, que es lo que sirve
  * para reponer a tiempo.
  */
-export type TipoRespuesta = 'calificacion' | 'inventario'
+/**
+ * Cómo se responde un criterio.
+ *
+ * - `calificacion`: una casilla con C, NC o NA, que es lo corriente.
+ * - `inventario`: cantidad, fecha de vencimiento y si está bueno o malo.
+ * - `doble`: dos casillas y una X en la que toque —«cumple / no cumple»,
+ *   «bueno / malo», «apta / no apta»—, como el formato de tijeras de podar.
+ */
+export type TipoRespuesta = 'calificacion' | 'inventario' | 'doble'
 
 export interface Criterio {
   id: string
@@ -72,6 +80,11 @@ export interface Criterio {
   respuesta?: TipoRespuesta
   /** De qué bloque viene. También lo hereda al aplanarlos. */
   grupo?: string
+  /**
+   * Las dos casillas de un criterio que se responde con X. La primera es la
+   * buena. Si no se dicen, se usan las del grupo.
+   */
+  opciones?: [string, string]
 }
 
 /** Dónde termina cada columna de la hoja de pie, en caracteres de Excel. */
@@ -182,6 +195,8 @@ export interface GrupoCriterios {
   criterios: Criterio[]
   /** Qué se responde en este grupo. Si no se dice, se califica. */
   respuesta?: TipoRespuesta
+  /** Las dos casillas por defecto de los criterios de dos opciones. */
+  opciones?: [string, string]
 }
 
 /**
@@ -346,11 +361,17 @@ export function criteriosDe(f: Pick<Formato, 'grupos'>): Criterio[] {
       ...cr,
       grupo: g.id,
       respuesta: g.respuesta ?? 'calificacion' as TipoRespuesta,
+      opciones: cr.opciones ?? g.opciones,
     })))
 }
 
 /** Si de este criterio se anota inventario en vez de calificarlo. */
 export const esInventario = (cr: Criterio) => cr.respuesta === 'inventario'
+/** Si el criterio se responde con una X en una de dos casillas. */
+export const esDoble = (cr: Criterio) => cr.respuesta === 'doble'
+/** Las dos casillas de ese criterio; la primera es la buena. */
+export const opcionesDe = (cr: Criterio): [string, string] =>
+  cr.opciones ?? ['CUMPLE', 'NO CUMPLE']
 
 // ─── Una inspección diligenciada ─────────────────────────────────────────
 
@@ -470,7 +491,8 @@ export function contar(
     const m = respuestas?.[cr.id]
     if (m === 'C') c++
     else if (m === 'NC') nc++
-    else if (m === 'NA') na++
+    // Un criterio de dos casillas no tiene «no aplica»: o cumple o no.
+    else if (m === 'NA') { if (esDoble(cr)) faltan++; else na++ }
     else faltan++
   }
   const base = c + nc
@@ -1513,6 +1535,90 @@ export const FR29: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   ],
 }
 
+
+
+// ─── El formato AVC-FR22, inspección a tijeras de podar ──────────────────
+
+/**
+ * Una tijera por renglón y diez por hoja. Lo propio de este formato es que
+ * no se califica con C, NC o NA: cada ítem tiene dos casillas y se pone una
+ * X en la que corresponda, y las dos últimas columnas resumen el estado y
+ * si la herramienta queda apta para usar.
+ */
+export const FR22: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
+  codigo: 'AVC-FR22',
+  version: '1',
+  nombre: 'Inspección de tijeras de podar',
+  tipo_recurso: 'tijera_podar',
+  periodicidad: 'mensual',   // es la que viene marcada con X en el Excel
+  indicaciones: 'Registre toda la información en el formato sin dejar campos '
+    + 'en blanco. Evalúe cada ítem y marque con una X solo una opción: Cumple '
+    + 'o No cumple, según el estado real de la tijera. Si algún ítem no cumple, '
+    + 'no debe usar la herramienta y debe reportarla de inmediato.',
+  campos_elemento: [],
+  pie_imagen: null,
+  pie_titulo: null,
+  fecha_responsable: '2026-04-14',
+  fecha_revision: null,
+  orientacion: 'elementos-en-filas',
+  filas_elemento: 10,
+  revision: 1,
+  cortes_f: {
+    total: 323.6,
+    // N°, código de la tijera y nombre del usuario responsable.
+    ident: [0, 8.4, 39.8, 66.9],
+    criterios: [66.9, 88.9, 110.9, 132.9, 154.9, 176.9, 198.9, 220.9, 242.9, 264.9],
+    observaciones: 323.6,
+    girar: false,
+    encabezado: {
+      logo: 39.8,
+      doc: [77.9, 132.9, 176.9, 253.9, 323.6],
+      campos: ['fecha', 'lugar', 'hora'],
+      datos: [[0, 39.8, 77.9], [77.9, 88.9, 165.9], [165.9, 209.9, 264.9]],
+      periodicidad: [264.9, 285.0, 297.9, 304.3, 317.2, 323.6],
+    },
+    filas: {
+      titulo: 70.05, rotuloDoc: 31.05, valorDoc: 31.05, respiro: 4.5,
+      datos1: 28.2, datos2: 31.8,
+      indicaciones: 28.2, bandas: 34.95, criterios: 54.45,
+      elemento: 46.2, respiro2: 4,
+      observaciones: 120, blanco: 15, antesFirma: 0, firma: 58,
+    },
+  },
+  columnas_elemento: [
+    {
+      titulo: null,
+      columnas: [
+        { clave: 'codigo', etiqueta: 'Código de la tijera', ancho: 31.4 },
+        { clave: 'responsable', etiqueta: 'Nombre del usuario responsable', ancho: 27.1 },
+      ],
+    },
+  ],
+  grupos: [
+    {
+      id: 'estado',
+      titulo: 'Estado de la tijera',
+      respuesta: 'doble',
+      opciones: ['CUMPLE', 'NO CUMPLE'],
+      criterios: [
+        { id: 'estado-1', titulo: 'Cuchillas limpias y afiladas' },
+        { id: 'estado-2', titulo: 'Sistema de seguro' },
+        { id: 'estado-3', titulo: 'Sin oxido' },
+        { id: 'estado-4', titulo: 'Alineadas' },
+        { id: 'estado-5', titulo: 'Aperturay cierre' },
+        { id: 'estado-6', titulo: 'Estado de mangos' },
+        { id: 'estado-7', titulo: 'Lubricación' },
+        // Las dos últimas resumen, y por eso llevan otras casillas.
+        { id: 'estado-8', titulo: 'Estado general', opciones: ['BUENO', 'MALO'] },
+        {
+          id: 'estado-9', titulo: 'Resultado',
+          opciones: ['APTA PARA USO', 'NO APTA PARA USO'],
+        },
+      ],
+    },
+  ],
+  activo: true,
+}
 
 // ─── El formato AVC-FR24, inspección a duchas y lavaojos de emergencia ───
 

@@ -14,6 +14,8 @@ export type TipoRecurso =
   | 'alarma' | 'kit_derrame' | 'senalizacion' | 'dea' | 'reservorio'
   // Los lugares que se inspeccionan enteros, no equipo por equipo.
   | 'almacen' | 'caseta' | 'invernadero' | 'oficina' | 'punto_ecologico'
+  // Las herramientas de mano que se inspeccionan una por una.
+  | 'tijera_podar'
 
 /** Un campo propio de un tipo de recurso. */
 export interface CampoPropio {
@@ -178,6 +180,16 @@ export const TIPOS: DefinicionTipo[] = [
         ejemplo: '4' },
       { clave: 'tipos', etiqueta: '¿Qué residuos recibe?', tipo: 'texto',
         ejemplo: 'Aprovechable, orgánico, no aprovechable y peligroso' },
+    ],
+  },
+  {
+    id: 'tijera_podar', nombre: 'Tijera de podar', plural: 'tijeras de podar',
+    articulo: 'la', prefijo: 'TIJ',
+    color: '#65A30D', vencimiento: null, periodicidadSugerida: 'mensual',
+    campos: [
+      { clave: 'responsable', etiqueta: 'Nombre del usuario responsable', tipo: 'texto',
+        ejemplo: 'Jose Cartagena' },
+      { clave: 'marca', etiqueta: 'Marca', tipo: 'texto', ejemplo: 'Felco' },
     ],
   },
   {

@@ -21,6 +21,7 @@
 
 import {
   criteriosDe, contar, contarTodo, lugarDe, sinUsar, criteriosVigentes,
+  esDoble, opcionesDe,
   PERIODICIDADES_FORMATO,
   type Formato, type Inspeccion, type ItemInspeccion, type ColumnaElemento,
 } from '@/lib/inspecciones'
@@ -665,18 +666,35 @@ export async function exportarInspeccion(
     let indice = 0
     for (const g of grupos) {
       const nCr = g.criterios.length
-      rotulo(xCriterio(indice), y + hInd,
-        xCriterio(indice + nCr) - xCriterio(indice), hBan,
-        g.titulo.toUpperCase(),
-        { size: 6, grueso: { left: true, right: indice + nCr === criterios.length } })
-      g.criterios.forEach((cr, k) => {
+      if (g.respuesta !== 'doble') {
+        rotulo(xCriterio(indice), y + hInd,
+          xCriterio(indice + nCr) - xCriterio(indice), hBan,
+          g.titulo.toUpperCase(),
+          { size: 6, grueso: { left: true, right: indice + nCr === criterios.length } })
+      }
+      g.criterios.forEach((crudo, k) => {
         const i = indice + k
+        const cr = criterios[i] ?? crudo
         const bordes = { bottom: true, left: k === 0,
           right: i === criterios.length - 1 }
         // Girado solo donde el Excel lo gira: en el de extintores la columna
         // es angosta y no cabe de otro modo; en los de camillas y kit de
         // derrames el nombre va derecho, en varias líneas.
-        if (CF && CF.girar === false) {
+        if (esDoble(cr)) {
+          // El nombre arriba, abarcando las dos casillas, y debajo cómo se
+          // responde: una X en la que corresponda.
+          const w = anchoCrit(i), x0 = xCriterio(i)
+          const hNom = hCrit * 0.42
+          celda(x0, y + hInd, w, hBan + hNom, cr.titulo,
+            { bold: true, size: 5.2, fondo: C.crema,
+              grueso: { left: k === 0, right: bordes.right } })
+          opcionesDe(cr).forEach((op, j) => {
+            celda(x0 + j * (w / 2), y + hInd + hBan + hNom, w / 2, hCrit - hNom, op,
+              { bold: true, size: 4.4, fondo: C.crema,
+                grueso: { bottom: true, left: k === 0 && j === 0,
+                  right: bordes.right && j === 1 } })
+          })
+        } else if (CF && CF.girar === false) {
           celda(xCriterio(i), y + hInd + hBan, anchoCrit(i), hCrit, cr.titulo,
             { bold: true, size: 5.4, fondo: C.crema, grueso: bordes })
         } else {
@@ -1371,6 +1389,18 @@ export async function exportarInspeccion(
       })
       criterios.forEach((cr, i) => {
         const m = it?.respuestas?.[cr.id]
+        if (esDoble(cr)) {
+          const w = anchoCrit(i), x0 = xCriterio(i)
+          ;[0, 1].forEach(j => {
+            const marcada = (j === 0 && m === 'C') || (j === 1 && m === 'NC')
+            celda(x0 + j * (w / 2), y, w / 2, hFila, marcada ? 'X' : '', {
+              bold: true, size: 7, color: C.negro,
+              grueso: { bottom: ultimo, left: i === 0 && j === 0,
+                right: i === criterios.length - 1 && j === 1 && xObsFila == null },
+            })
+          })
+          return
+        }
         celda(xCriterio(i), y, anchoCrit(i), hFila, m ?? '', {
           bold: true, size: 7,
           color: C.negro,
