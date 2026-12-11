@@ -111,6 +111,33 @@ export interface CortesHojaDePie {
 }
 
 /** Lo mismo para la hoja de columnas: anchos, no cortes. */
+/**
+ * Cómo reparte su hoja un formato de los que llevan un elemento por
+ * renglón. Todo sale del Excel, medido en caracteres desde el borde
+ * izquierdo; nada se calcula a ojo.
+ */
+export interface CortesHojaDeFilas {
+  /** El ancho del área de impresión. */
+  total: number
+  /** Los bordes de las columnas que identifican el elemento. */
+  ident: number[]
+  /** Los bordes de las columnas de criterio: uno más que criterios hay. */
+  criterios: number[]
+  /** Hasta dónde llega la columna de observaciones, si el formato la trae. */
+  observaciones?: number
+  /**
+   * Si el nombre del criterio va girado. En el de extintores sí, porque la
+   * columna es angosta; en los de camillas y kit de derrames va derecho,
+   * como está en el Excel.
+   */
+  girar?: boolean
+  /** Los altos del Excel, en puntos. Lo que no se diga, va como el de extintores. */
+  filas?: Partial<Record<
+    'titulo' | 'rotuloDoc' | 'valorDoc' | 'respiro' | 'datos1' | 'datos2'
+    | 'indicaciones' | 'bandas' | 'criterios' | 'elemento' | 'respiro2'
+    | 'observaciones' | 'blanco' | 'antesFirma' | 'firma', number>>
+}
+
 export interface CortesHojaDeColumnas {
   rotulo: number
   numero: number
@@ -235,6 +262,8 @@ export interface Formato {
   cortes_v?: CortesHojaDePie | null
   /** Lo mismo para la hoja de columnas, la del AVC-FR42. */
   cortes_t?: CortesHojaDeColumnas | null
+  /** Los cortes de la hoja de un elemento por renglón. */
+  cortes_f?: CortesHojaDeFilas | null
   /**
    * Si cada bloque se puede marcar «No aplica».
    *
@@ -602,6 +631,29 @@ export const FR20: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   ],
 }
 
+/**
+ * La hoja que comparten el de camillas y el de kit de derrames: mismas
+ * columnas, mismos anchos, criterios derechos y una columna de
+ * observaciones a la derecha. Leída del Excel, no medida a ojo.
+ */
+const CORTES_CAMILLA_KIT: Omit<CortesHojaDeFilas, 'criterios'> = {
+  total: 205.5,
+  ident: [0, 5.4, 30.9],
+  observaciones: 205.5,
+  girar: false,
+  filas: {
+    titulo: 40.05, rotuloDoc: 22.95, valorDoc: 22.95, respiro: 4.5,
+    datos1: 31.5, datos2: 31.5,
+    indicaciones: 17.55, bandas: 18, criterios: 70.2,
+    elemento: 42, respiro2: 7.2,
+    observaciones: 121.8, blanco: 15, antesFirma: 0, firma: 58.2,
+  },
+}
+
+/** Los diez criterios del kit de derrames, con el ancho que tienen. */
+const CRITERIOS_KIT = [30.9, 41.8, 52.6, 63.5, 74.4, 87.3, 100.2, 111.6,
+  123.8, 137.8, 150.7]
+
 // ─── El formato AVC-FR34, de camillas ────────────────────────────────────
 // Tiene la misma forma que el FR20: una camilla por renglón y los criterios
 // en columnas. Lo que cambia es que la identificación es una sola columna
@@ -619,8 +671,10 @@ export const FR34: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'elementos-en-filas',
   filas_elemento: 10,
-  // Revisión 2: la hoja dice cuántos renglones trae.
-  revision: 2,
+  // Revisión 3: los cortes y los altos salen del Excel, los criterios van
+  // derechos y vuelve la columna de observaciones que se había perdido.
+  revision: 3,
+  cortes_f: { ...CORTES_CAMILLA_KIT, criterios: CRITERIOS_KIT },
   // Una sola columna de identificación: la hoja pregunta dónde está la
   // camilla y nada más. Los anchos son los del Excel, en caracteres.
   columnas_elemento: [
@@ -788,7 +842,12 @@ export const FR116: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'elementos-en-filas',
   filas_elemento: 10,
-  revision: 1,
+  revision: 2,
+  cortes_f: {
+    ...CORTES_CAMILLA_KIT,
+    criterios: CRITERIOS_KIT,
+    filas: { ...CORTES_CAMILLA_KIT.filas, indicaciones: 24.75 },
+  },
   // La hoja pregunta dónde está el kit y nada más. El ancho es el del Excel
   // —las columnas B y C juntas—, en caracteres.
   columnas_elemento: [

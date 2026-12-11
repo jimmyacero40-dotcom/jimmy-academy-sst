@@ -59,7 +59,7 @@ const FINO = 0.17, GRUESO = 0.5
  * Son los del archivo, no inventados. Se escalan todos por igual para que la
  * hoja entera entre en la página sin que se desarme la proporción.
  */
-const FILAS = {
+const FILAS_POR_DEFECTO = {
   titulo: 61, rotuloDoc: 38, valorDoc: 29,
   respiro: 11,
   datos1: 44, datos2: 44,
@@ -221,6 +221,10 @@ export async function exportarInspeccion(
   const formato = formatoCrudo
   const criterios = criteriosDe({ grupos: formato.grupos ?? [] })
   // Cada formato reparte el ancho de su hoja a su manera.
+  // Cada formato reparte su hoja como la reparte su Excel. Lo que no diga,
+  // va como el de extintores, que fue el primero.
+  const CF = formato.cortes_f ?? null
+  const FILAS = { ...FILAS_POR_DEFECTO, ...(CF?.filas ?? {}) }
   const COLS_V = { ...COLS_V_POR_DEFECTO, ...(formato.cortes_v ?? {}) }
   const COLS_T = { ...COLS_T_POR_DEFECTO, ...(formato.cortes_t ?? {}) }
   const items = inspeccion.items ?? []
@@ -300,12 +304,15 @@ export async function exportarInspeccion(
 
   const caraDeLosBloques: number[][] = []
   if (vertical) {
-    const cabenMm = H - M * 2 - ptV(altoEncabezadoV)
+    // El encabezado lo lleva solo la primera hoja, así que a partir de la
+    // segunda cabe más: es como se imprime el Excel, que tampoco lo repite.
+    const cabenMm = (primera: boolean) =>
+      H - M * 2 - (primera ? ptV(altoEncabezadoV) : 0)
     let cara: number[] = []
     let usado = 0
     grupos.forEach((g, i) => {
       const alto = ptV(altoDeBloque(g))
-      if (cara.length && usado + alto > cabenMm) {
+      if (cara.length && usado + alto > cabenMm(!caraDeLosBloques.length)) {
         caraDeLosBloques.push(cara); cara = []; usado = 0
       }
       cara.push(i); usado += alto
@@ -316,7 +323,9 @@ export async function exportarInspeccion(
 
   const totalChars = vertical ? COLS_V.total : transpuesta
     ? COLS_T.rotulo + COLS_T.numero + COLS_T.aspecto + POR_HOJA * COLS_T.porElemento
-    : colsIdent.reduce((s, c) => s + anchoCol(c), 0) + criterios.length * ANCHO_CRITERIO
+    : (formato.cortes_f?.total
+      ?? colsIdent.reduce((s, c) => s + anchoCol(c), 0)
+        + criterios.length * ANCHO_CRITERIO)
   const totalPt = vertical ? ptVertical : transpuesta
     ? FILAS_T.titulo + FILAS_T.rotuloDoc + FILAS_T.valorDoc + FILAS_T.respiro
       + FILAS_T.datos1 + FILAS_T.datos2 + FILAS_T.indicaciones
@@ -336,12 +345,32 @@ export async function exportarInspeccion(
   const pt = (puntos: number) => puntos * ((H - M * 2) / totalPt)
 
   // Los bordes de columna, acumulados, en milímetros.
-  const bordeX: number[] = [M]
-  for (const c of colsIdent) bordeX.push(bordeX[bordeX.length - 1] + ex(anchoCol(c)))
+  const bordeX: number[] = CF
+    ? CF.ident.map(v => M + ex(v))
+    : [M]
+  if (!CF) for (const c of colsIdent) bordeX.push(bordeX[bordeX.length - 1] + ex(anchoCol(c)))
   const xIdentFin = bordeX[bordeX.length - 1]
+  /**
+   * La primera columna de estas hojas es el número del renglón, que no es
+   * un dato del elemento sino la numeración de la hoja. Por eso las
+   * columnas que sí describen el elemento empiezan una después.
+   */
+  const desdeIdent = CF ? 1 : 0
   const anchoCriterio = ex(ANCHO_CRITERIO)
-  const DER = transpuesta ? W - M : xIdentFin + criterios.length * anchoCriterio
-  const xCriterio = (i: number) => xIdentFin + i * anchoCriterio
+  /** El borde izquierdo de la columna de criterio número i. */
+  const xCriterio = (i: number) => CF
+    ? M + ex(CF.criterios[Math.min(i, CF.criterios.length - 1)])
+    : xIdentFin + i * anchoCriterio
+  /** Lo que mide esa columna: en el Excel no todas miden lo mismo. */
+  const anchoCrit = (i: number) => CF
+    ? xCriterio(i + 1) - xCriterio(i)
+    : anchoCriterio
+  /** Donde arranca la columna de observaciones, si el formato la trae. */
+  const xObsFila = CF?.observaciones != null
+    ? M + ex(CF.criterios[CF.criterios.length - 1]) : null
+  const DER = transpuesta ? W - M
+    : CF ? M + ex(CF.total)
+    : xIdentFin + criterios.length * anchoCriterio
 
   // ── Los cortes de la hoja transpuesta ──
   const xRotuloT = M + ex(COLS_T.rotulo ?? 0)
@@ -473,7 +502,8 @@ export async function exportarInspeccion(
 
     // En la hoja transpuesta el logo abarca las tres primeras columnas,
     // como en su Excel; en las otras, la primera de identificación.
-    const xLogoFin = transpuesta ? xNumeroT + ex(15.8) : bordeX[1]
+    const xLogoFin = transpuesta ? xNumeroT + ex(15.8)
+      : CF ? xIdentFin : bordeX[1]
     const wLogo = xLogoFin - M
     celda(M, y, wLogo, hLogo, fotoLogo ? '' : empresa,
       { bold: true, size: 7, grueso: { top: true, left: true, bottom: true } })
@@ -561,7 +591,14 @@ export async function exportarInspeccion(
     const hCrit = pt(FILAS.criterios)
     const altoEnc = hInd + hBan + hCrit
 
-    let n = 0
+    // La casilla del número, que abarca las tres filas de la cabecera.
+    if (CF) {
+      celda(bordeX[0], y, bordeX[1] - bordeX[0], altoEnc, 'No',
+        { bold: true, size: 6.5, fondo: C.crema,
+          grueso: { top: true, left: true, bottom: true } })
+    }
+
+    let n = desdeIdent
     for (const banda of bandas) {
       const x0 = bordeX[n], x1 = bordeX[n + banda.columnas.length]
       if (banda.titulo) {
@@ -586,21 +623,40 @@ export async function exportarInspeccion(
 
     // Las indicaciones van arriba a la derecha, sobre las columnas de los
     // criterios: en la hoja no son una franja aparte.
-    celda(xIdentFin, y, DER - xIdentFin, hInd,
+    const finIndic = xObsFila ?? DER
+    celda(xIdentFin, y, finIndic - xIdentFin, hInd,
       formato.indicaciones ? 'Indicaciones: ' + formato.indicaciones : '',
-      { size: 6, grueso: { top: true, left: true, right: true } })
+      { size: 6, grueso: { top: true, left: true, right: xObsFila == null } })
+
+    // La columna de observaciones, que en el Excel abarca las tres filas de
+    // la cabecera: indicaciones, banda y nombres de criterio.
+    if (xObsFila != null) {
+      celda(xObsFila, y, DER - xObsFila, altoEnc, 'OBSERVACIONES',
+        { bold: true, size: 6.5, fondo: C.crema,
+          grueso: { top: true, left: true, right: true, bottom: true } })
+    }
 
     let indice = 0
     for (const g of grupos) {
       const nCr = g.criterios.length
-      rotulo(xCriterio(indice), y + hInd, anchoCriterio * nCr, hBan,
+      rotulo(xCriterio(indice), y + hInd,
+        xCriterio(indice + nCr) - xCriterio(indice), hBan,
         g.titulo.toUpperCase(),
         { size: 6, grueso: { left: true, right: indice + nCr === criterios.length } })
       g.criterios.forEach((cr, k) => {
-        celdaGirada(xCriterio(indice + k), y + hInd + hBan, anchoCriterio, hCrit,
-          cr.titulo,
-          { grueso: { bottom: true, left: k === 0,
-                      right: indice + k === criterios.length - 1 } })
+        const i = indice + k
+        const bordes = { bottom: true, left: k === 0,
+          right: i === criterios.length - 1 }
+        // Girado solo donde el Excel lo gira: en el de extintores la columna
+        // es angosta y no cabe de otro modo; en los de camillas y kit de
+        // derrames el nombre va derecho, en varias líneas.
+        if (CF && CF.girar === false) {
+          celda(xCriterio(i), y + hInd + hBan, anchoCrit(i), hCrit, cr.titulo,
+            { bold: true, size: 5.4, fondo: C.crema, grueso: bordes })
+        } else {
+          celdaGirada(xCriterio(i), y + hInd + hBan, anchoCriterio, hCrit,
+            cr.titulo, { grueso: bordes })
+        }
       })
       indice += nCr
     }
@@ -1224,7 +1280,10 @@ export async function exportarInspeccion(
 
   for (let hoja = 0; hoja < hojas; hoja++) {
     if (hoja > 0) doc.addPage()
-    let y = vertical ? encabezadoVertical() : encabezado()
+    // Solo la primera hoja lleva el membrete, el control del documento y los
+    // datos de la inspección. Al imprimir, las que siguen son la continuación
+    // de la misma hoja: repetirlo robaba espacio y no es como está el Excel.
+    let y = hoja === 0 ? (vertical ? encabezadoVertical() : encabezado()) : M
 
     const tanda = Math.floor(hoja / caras)
     const cara = hoja % caras
@@ -1264,7 +1323,12 @@ export async function exportarInspeccion(
     for (let f = 0; f < POR_HOJA; f++) {
       const it = deLaHoja[f]
       const ultimo = f === POR_HOJA - 1
-      colsIdent.forEach((col, k) => {
+      if (CF) {
+        celda(bordeX[0], y, bordeX[1] - bordeX[0], hFila, String(f + 1),
+          { bold: true, size: 6.5, grueso: { left: true, bottom: ultimo } })
+      }
+      colsIdent.forEach((col, k0) => {
+        const k = k0 + desdeIdent
         celda(bordeX[k], y, bordeX[k + 1] - bordeX[k], hFila,
           it ? valorDe(it, col.clave) : '', {
             size: col.clave === 'codigo' ? 7 : 6.2,
@@ -1275,12 +1339,20 @@ export async function exportarInspeccion(
       })
       criterios.forEach((cr, i) => {
         const m = it?.respuestas?.[cr.id]
-        celda(xCriterio(i), y, anchoCriterio, hFila, m ?? '', {
+        celda(xCriterio(i), y, anchoCrit(i), hFila, m ?? '', {
           bold: true, size: 7,
           color: C.negro,
-          grueso: { bottom: ultimo, left: i === 0, right: i === criterios.length - 1 },
+          grueso: { bottom: ultimo, left: i === 0,
+            right: i === criterios.length - 1 && xObsFila == null },
         })
       })
+      if (xObsFila != null) {
+        celda(xObsFila, y, DER - xObsFila, hFila,
+          String(it?.hallazgo ?? '').trim(), {
+            size: 5.6, alinear: 'left', color: C.negro,
+            grueso: { bottom: ultimo, left: true, right: true },
+          })
+      }
       y += hFila
     }
 
