@@ -3,7 +3,7 @@ import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
 import {
   consecutivoSiguiente, criteriosDe, loQueFalta, MARCAS, esInventario,
-  type Marca,
+  type Marca, type Criterio,
 } from '@/lib/inspecciones'
 
 export const dynamic = 'force-dynamic'
@@ -69,7 +69,7 @@ async function armar(companyId: string, id: string) {
     supabase.from('inspeccion_formatos').select('*')
       .eq('id', (ins as any).formato_id).maybeSingle(),
     supabase.from('inspeccion_items')
-      .select('id, recurso_id, orden, respuestas, inventario, hallazgo, foto')
+      .select('id, recurso_id, orden, respuestas, inventario, notas, plan, hallazgo, foto')
       .eq('inspeccion_id', id).order('orden'),
   ])
 
@@ -364,6 +364,16 @@ export async function PATCH(req: Request) {
       if (it?.respuestas !== undefined) {
         cambios.respuestas = respuestasLimpias(it.respuestas, idsDeCriterios)
       }
+      if (it?.notas !== undefined) {
+        // Solo lo que es de un criterio del formato, y como texto.
+        const limpio: Record<string, string> = {}
+        for (const [k, v] of Object.entries(it.notas ?? {})) {
+          if (!idsDeCriterios.has(k)) continue
+          const t = String(v ?? '').trim()
+          if (t) limpio[k] = t.slice(0, 500)
+        }
+        cambios.notas = limpio
+      }
       if (it?.inventario !== undefined) {
         cambios.inventario = inventarioLimpio(it.inventario, idsDeInventario)
       }
@@ -388,6 +398,12 @@ export async function PATCH(req: Request) {
     }
     await supabase.from('inspecciones')
       .update({ estado: 'cerrada', cerrada_at: new Date().toISOString() }).eq('id', id)
+    // Lo que salió mal se va a la Matriz de Mejoras, que es donde se le
+    // hace seguimiento. Si falla, la inspección queda cerrada igual: no se
+    // pierde el trabajo de campo por un tropiezo de la matriz.
+    try {
+      await pasarALaMatriz(companyId ?? '', completa, criterios, user)
+    } catch { /* se reintenta al volver a cerrar */ }
   } else if (b?.cerrar === false) {
     await supabase.from('inspecciones')
       .update({ estado: 'borrador', cerrada_at: null }).eq('id', id)
@@ -395,6 +411,87 @@ export async function PATCH(req: Request) {
 
   const completa = await armar(companyId ?? '', id)
   return NextResponse.json({ inspeccion: completa })
+}
+
+
+/**
+ * Pasa a la Matriz de Mejoras lo que la inspección encontró mal.
+ *
+ * Cada criterio en no cumple se vuelve un registro, con el criterio y lo
+ * que el inspector escribió al lado. El número que le toca queda guardado
+ * en el plan de acción del elemento, que es la columna «N° REGISTRO MATRIZ
+ * MEJORAS» de la hoja.
+ *
+ * No duplica: un criterio que ya tiene registro se deja como está, así que
+ * volver a cerrar una inspección reabierta no llena la matriz de copias.
+ */
+async function pasarALaMatriz(
+  companyId: string, inspeccion: any, criterios: Criterio[], quien: any,
+): Promise<void> {
+  const items = inspeccion?.items ?? []
+  const porId = new Map(criterios.map(c => [c.id, c]))
+
+  // El consecutivo siguiente, leído una sola vez y luego contado en memoria.
+  const { data: numeros } = await supabase.from('matriz_registros')
+    .select('numero').eq('company_id', companyId)
+  let n = Math.max(0, ...(numeros ?? [])
+    .map((x: any) => Number(String(x.numero).replace(/\D/g, '')) || 0))
+
+  const ahora = new Date().toISOString()
+  const fecha = String(inspeccion.fecha ?? ahora).slice(0, 10)
+
+  for (const it of items) {
+    const plan: Record<string, any> = { ...(it.plan ?? {}) }
+    let cambio = false
+
+    for (const [critId, marca] of Object.entries(it.respuestas ?? {})) {
+      if (marca !== 'NC') continue
+      if (plan[critId]?.registro) continue      // ya tiene el suyo
+      const cr = porId.get(critId)
+      if (!cr) continue
+
+      n += 1
+      const numero = `R-${String(n).padStart(2, '0')}`
+      const nota = String(it.notas?.[critId] ?? '').trim()
+      const donde = [it.codigo, it.ubicacion].filter(Boolean).join(' - ')
+
+      const { error } = await supabase.from('matriz_registros').insert({
+        company_id: companyId,
+        numero,
+        origen_dato: 'plataforma',
+        fecha,
+        mes: fecha.slice(0, 7),
+        zona: donde || null,
+        tarea: inspeccion.formato?.nombre ?? 'Inspección',
+        // La descripción dice qué fue lo que no cumplió, no el requisito en
+        // positivo: es la misma regla de los hallazgos de contratistas.
+        descripcion: `No cumple: ${cr.titulo}.` + (nota ? ` ${nota}` : ''),
+        origen: `${inspeccion.formato?.codigo ?? 'Inspección'} ${inspeccion.consecutivo ?? ''}`.trim(),
+        tipo_accion: 'CORRECTIVA',
+        prioridad: 'MEDIA',
+        estado: 'ABIERTA',
+        fecha_solicitud: fecha,
+        responsable: inspeccion.responsable_lugar || null,
+        creado_por: quien?.id ?? null,
+        creado_por_nombre: quien?.name ?? null,
+        editado_at: ahora,
+        movido_at: ahora,
+      })
+      if (error) continue
+
+      plan[critId] = {
+        ...(plan[critId] ?? {}),
+        actividad: plan[critId]?.actividad ?? cr.titulo,
+        responsable: plan[critId]?.responsable ?? (inspeccion.responsable_lugar || null),
+        registro: numero,
+      }
+      cambio = true
+    }
+
+    if (cambio) {
+      await supabase.from('inspeccion_items').update({ plan }).eq('id', it.id)
+    }
+  }
 }
 
 /** Borra una inspección. Sus elementos se van con ella. */
