@@ -248,6 +248,12 @@ export const TIPOS: DefinicionTipo[] = [
       { clave: 'fotoluminiscente', etiqueta: '¿Fotoluminiscente?', tipo: 'opcion',
         opciones: ['Sí', 'No'],
         ayuda: 'Se ve en oscuridad. En rutas de evacuación es lo que se exige.' },
+      // Los dos datos que pide la hoja de inspección del formato AVC-FR23.
+      { clave: 'tipo_senal', etiqueta: 'Tipo de señal', tipo: 'opcion',
+        ayuda: 'El que va marcado con X en el formato de inspección.',
+        opciones: ['Prohibición', 'Obligación', 'Advertencia', 'Informativa'] },
+      { clave: 'cantidad', etiqueta: 'Cantidad', tipo: 'numero',
+        ayuda: 'Cuántas señales iguales hay en ese punto.', ejemplo: '2' },
     ],
   },
   {

@@ -22,6 +22,7 @@
 import {
   criteriosDe, contar, contarTodo, lugarDe, sinUsar, criteriosVigentes,
   esDoble, opcionesDe,
+  type CortesEncabezado,
   PERIODICIDADES_FORMATO,
   type Formato, type Inspeccion, type ItemInspeccion, type ColumnaElemento,
 } from '@/lib/inspecciones'
@@ -211,13 +212,16 @@ export async function exportarInspeccion(
   const formatoCrudo = (inspeccion.formato ?? {}) as Formato
   // El formato de reservorios lleva un solo elemento por hoja y va de pie.
   const vertical = formatoCrudo.orientacion === 'un-elemento-por-hoja'
+  // Una hoja de un elemento por renglón suele ir acostada, pero la de
+  // señalización va de pie: es angosta y larga.
+  const dePie = vertical || formatoCrudo.cortes_f?.dePie === true
   const doc = new jsPDF({
-    orientation: vertical ? 'portrait' : 'landscape',
+    orientation: dePie ? 'portrait' : 'landscape',
     unit: 'mm', format: 'letter',
   })
   // De aquí en adelante W y H son los de ESTA hoja, no los de la casa.
-  const W = vertical ? W_VERT : 279.4
-  const H = vertical ? H_VERT : 215.9
+  const W = dePie ? W_VERT : 279.4
+  const H = dePie ? H_VERT : 215.9
 
   const formato = formatoCrudo
   const criterios = criteriosDe({ grupos: formato.grupos ?? [] })
@@ -232,8 +236,9 @@ export async function exportarInspeccion(
     campos: ['fecha', 'lugar', 'hora'] as ('fecha' | 'hora' | 'lugar')[],
     datos: [[0, 63.1, 103.6], [103.6, 127.4, 172.2], [172.2, 203.5, 253.3]],
     periodicidad: [253.3, 269.9, 286.5, 294.8, 311.4, 319.7],
-  }
-  const ENC = formato.cortes_f?.encabezado
+    filasDeDatos: 2,
+  } as CortesEncabezado
+  const ENC: CortesEncabezado = formato.cortes_f?.encabezado
     ?? formato.cortes_t?.encabezado
     ?? ENC_POR_DEFECTO
   const COLS_V = { ...COLS_V_POR_DEFECTO, ...(formato.cortes_v ?? {}) }
@@ -546,8 +551,10 @@ export async function exportarInspeccion(
     y += hLogo + pt(FILAS.respiro)
 
     // ── Fecha, lugar, hora, responsables y periodicidad ───────────────
+    const cuantasDatos = ENC.filasDeDatos ?? 2
     const h1 = pt(FILAS.datos1), h2 = pt(FILAS.datos2)
     const yFila2 = y + h1
+    const yFila3 = yFila2 + h2
     const xPer = M + ex(ENC.periodicidad[0])
     const par = (
       c0: number, c1: number, c2: number, y0: number, h: number,
@@ -573,17 +580,33 @@ export async function exportarInspeccion(
       lugar: ['CARGO', inspeccion.responsable_cargo ?? ''],
       hora: ['RESPONSABLE DEL LUGAR', inspeccion.responsable_lugar ?? ''],
     }
-    ENC.campos.forEach((campo, i) => {
-      const [c0, c1, c2] = ENC.datos[i]
-      const [rotA, valA] = DE_ARRIBA[campo]
-      const [rotB, valB] = DE_ABAJO[campo]
-      par(c0, c1, c2, y, h1, rotA, valA, i === 0)
-      par(c0, c1, c2, yFila2, h2, rotB, valB, i === 0)
-    })
+    if (cuantasDatos >= 3) {
+      // Tres filas: fecha y hora arriba, responsable y cargo en medio, y el
+      // lugar con su responsable abajo, que es como está en esa hoja.
+      const [a0, a1, a2] = ENC.datos[0]
+      const [b0, b1, b2] = ENC.datos[1]
+      par(a0, a1, a2, y, h1, 'FECHA DE LA INSPECCIÓN', ddmmaaaa(inspeccion.fecha), true)
+      par(b0, b1, b2, y, h1, 'HORA', inspeccion.hora ?? '')
+      par(a0, a1, a2, yFila2, h2, 'RESPONSABLE DE LA INSPECCIÓN',
+        inspeccion.responsable_nombre ?? '', true)
+      par(b0, b1, b2, yFila2, h2, 'CARGO', inspeccion.responsable_cargo ?? '')
+      par(a0, a1, a2, yFila3, h2, 'LUGAR', lugarDe(inspeccion), true)
+      par(b0, b1, b2, yFila3, h2, 'RESPONSABLE DEL LUGAR',
+        inspeccion.responsable_lugar ?? '')
+    } else {
+      ENC.campos.forEach((campo, i) => {
+        const [c0, c1, c2] = ENC.datos[i]
+        const [rotA, valA] = DE_ARRIBA[campo]
+        const [rotB, valB] = DE_ABAJO[campo]
+        par(c0, c1, c2, y, h1, rotA, valA, i === 0)
+        par(c0, c1, c2, yFila2, h2, rotB, valB, i === 0)
+      })
+    }
 
     // La periodicidad: el rótulo a lo alto de las dos filas y las cuatro
     // opciones con su casilla, la X en rojo donde va.
-    rotulo(xPer, y, M + ex(ENC.periodicidad[1]) - xPer, h1 + h2,
+    const hDatos = h1 + h2 * (cuantasDatos - 1)
+    rotulo(xPer, y, M + ex(ENC.periodicidad[1]) - xPer, hDatos,
       'PERIODICIDAD DE INSPECCIÓN',
       { size: 4.3, grueso: { left: true, top: true, bottom: true } })
     PERIODICIDADES_FORMATO.forEach((o, i) => {
@@ -592,16 +615,20 @@ export async function exportarInspeccion(
       const c0 = col === 0 ? P[1] : P[3]
       const c1 = col === 0 ? P[2] : P[4]
       const c2 = col === 0 ? P[3] : P[5]
-      const yy = fila === 0 ? y : yFila2
-      const h = fila === 0 ? h1 : h2
-      const bordes = { top: fila === 0, bottom: fila === 1 }
+      // Con tres filas de datos las opciones caen en las dos de abajo.
+      const yy = fila === 0 ? (cuantasDatos >= 3 ? yFila2 : y) : yFila3
+      const h = fila === 0 && cuantasDatos < 3 ? h1 : h2
+      const bordes = {
+        top: fila === 0 && cuantasDatos < 3,
+        bottom: fila === 1,
+      }
       const p0 = M + ex(c0), p1 = M + ex(c1), p2 = M + ex(c2)
       rotulo(p0, yy, p1 - p0, h, o.nombre.toUpperCase(),
         { size: 5, grueso: bordes })
       celda(p1, yy, p2 - p1, h, inspeccion.periodicidad === o.id ? 'X' : '',
         { bold: true, size: 9, color: C.negro, grueso: { ...bordes, right: col === 1 } })
     })
-    y += h1 + h2
+    y += hDatos
 
     // La hoja transpuesta arma su propia cabecera de tabla: la de aquí es de
     // criterios en columnas, y dibujarla encima tapaba el cuerpo.
@@ -616,9 +643,15 @@ export async function exportarInspeccion(
     // ── El encabezado de la tabla ─────────────────────────────────────
     const hInd = pt(FILAS.indicaciones), hBan = pt(FILAS.bandas)
     const hCrit = pt(FILAS.criterios)
-    const altoEnc = hInd + hBan + hCrit
+    const enFila = CF?.indicacionesEnFila === true
+    const altoEnc = (enFila ? 0 : hInd) + hBan + hCrit
 
-    // La casilla del número, que abarca las tres filas de la cabecera.
+    // Con las indicaciones en su propia fila, la tabla arranca debajo; la
+    // fila de indicaciones se dibuja más abajo, a esta altura.
+    const yIndic = y
+    if (enFila) y += hInd
+
+    // La casilla del número, que abarca las filas de la cabecera.
     if (CF) {
       celda(bordeX[0], y, bordeX[1] - bordeX[0], altoEnc, 'No',
         { bold: true, size: 6.5, fondo: C.crema,
@@ -628,11 +661,28 @@ export async function exportarInspeccion(
     let n = desdeIdent
     for (const banda of bandas) {
       const x0 = bordeX[n], x1 = bordeX[n + banda.columnas.length]
+      // Una columna de varias casillas: el título arriba y las opciones
+      // debajo, como el tipo de señal.
+      const deCasillas = banda.columnas.find(col => col.casillas?.length)
+      if (deCasillas && banda.columnas.length === 1) {
+        const ops = deCasillas.casillas ?? []
+        const hTitBanda = altoEnc - hCrit
+        celda(x0, y, x1 - x0, hTitBanda, deCasillas.etiqueta.toUpperCase(),
+          { bold: true, size: 6.5, fondo: C.crema, grueso: { top: true, left: true } })
+        const w = (x1 - x0) / ops.length
+        ops.forEach((op, k) => {
+          celda(x0 + k * w, y + hTitBanda, w, hCrit, op,
+            { bold: true, size: 5, fondo: C.crema,
+              grueso: { bottom: true, right: k === ops.length - 1 } })
+        })
+        n += banda.columnas.length
+        continue
+      }
       if (banda.titulo) {
-        celda(x0, y, x1 - x0, hInd + hBan, banda.titulo,
+        celda(x0, y, x1 - x0, altoEnc - hCrit, banda.titulo,
           { bold: true, size: 6.5, fondo: C.crema, grueso: { top: true, left: true } })
         banda.columnas.forEach((col, k) => {
-          celda(bordeX[n + k], y + hInd + hBan, bordeX[n + k + 1] - bordeX[n + k], hCrit,
+          celda(bordeX[n + k], y + altoEnc - hCrit, bordeX[n + k + 1] - bordeX[n + k], hCrit,
             col.etiqueta.toUpperCase(),
             { bold: true, size: 5.7, fondo: C.crema,
               grueso: { bottom: true, right: k === banda.columnas.length - 1 } })
@@ -650,10 +700,12 @@ export async function exportarInspeccion(
 
     // Las indicaciones van arriba a la derecha, sobre las columnas de los
     // criterios: en la hoja no son una franja aparte.
-    const finIndic = xObsFila ?? DER
-    celda(xIdentFin, y, finIndic - xIdentFin, hInd,
+    const finIndic = enFila ? DER : (xObsFila ?? DER)
+    const x0Indic = enFila ? M : xIdentFin
+    celda(x0Indic, yIndic, finIndic - x0Indic, hInd,
       formato.indicaciones ? 'Indicaciones: ' + formato.indicaciones : '',
-      { size: 6, grueso: { top: true, left: true, right: xObsFila == null } })
+      { size: enFila ? 5.6 : 6, alinear: enFila ? 'left' : 'center',
+        grueso: { top: true, left: true, right: enFila || xObsFila == null } })
 
     // La columna de observaciones, que en el Excel abarca las tres filas de
     // la cabecera: indicaciones, banda y nombres de criterio.
@@ -666,8 +718,8 @@ export async function exportarInspeccion(
     let indice = 0
     for (const g of grupos) {
       const nCr = g.criterios.length
-      if (g.respuesta !== 'doble') {
-        rotulo(xCriterio(indice), y + hInd,
+      if (g.respuesta !== 'doble' && !g.criterios.some(x => (x as { enCasillas?: boolean }).enCasillas)) {
+        rotulo(xCriterio(indice), (enFila ? y : y + hInd),
           xCriterio(indice + nCr) - xCriterio(indice), hBan,
           g.titulo.toUpperCase(),
           { size: 6, grueso: { left: true, right: indice + nCr === criterios.length } })
@@ -675,30 +727,45 @@ export async function exportarInspeccion(
       g.criterios.forEach((crudo, k) => {
         const i = indice + k
         const cr = criterios[i] ?? crudo
+        // Dónde arranca la cabecera de columna: debajo de las indicaciones,
+        // salvo cuando estas van en su propia fila y la tabla ya empezó.
+        const yT = enFila ? y : y + hInd
         const bordes = { bottom: true, left: k === 0,
           right: i === criterios.length - 1 }
         // Girado solo donde el Excel lo gira: en el de extintores la columna
         // es angosta y no cabe de otro modo; en los de camillas y kit de
         // derrames el nombre va derecho, en varias líneas.
-        if (esDoble(cr)) {
+        if (cr.enCasillas) {
+          // Una casilla para C, otra para NC y otra para NA.
+          const w = anchoCrit(i), x0 = xCriterio(i)
+          celda(x0, yT, w, hBan, cr.titulo.toUpperCase(),
+            { bold: true, size: 6, fondo: C.crema,
+              grueso: { top: true, left: k === 0, right: bordes.right } })
+          ;['C', 'NC', 'NA'].forEach((op, j) => {
+            celda(x0 + j * (w / 3), yT + hBan, w / 3, hCrit, op,
+              { bold: true, size: 5.4, fondo: C.crema,
+                grueso: { bottom: true, left: k === 0 && j === 0,
+                  right: bordes.right && j === 2 } })
+          })
+        } else if (esDoble(cr)) {
           // El nombre arriba, abarcando las dos casillas, y debajo cómo se
           // responde: una X en la que corresponda.
           const w = anchoCrit(i), x0 = xCriterio(i)
           const hNom = hCrit * 0.42
-          celda(x0, y + hInd, w, hBan + hNom, cr.titulo,
+          celda(x0, yT, w, hBan + hNom, cr.titulo,
             { bold: true, size: 5.2, fondo: C.crema,
               grueso: { left: k === 0, right: bordes.right } })
           opcionesDe(cr).forEach((op, j) => {
-            celda(x0 + j * (w / 2), y + hInd + hBan + hNom, w / 2, hCrit - hNom, op,
+            celda(x0 + j * (w / 2), yT + hBan + hNom, w / 2, hCrit - hNom, op,
               { bold: true, size: 4.4, fondo: C.crema,
                 grueso: { bottom: true, left: k === 0 && j === 0,
                   right: bordes.right && j === 1 } })
           })
         } else if (CF && CF.girar === false) {
-          celda(xCriterio(i), y + hInd + hBan, anchoCrit(i), hCrit, cr.titulo,
+          celda(xCriterio(i), yT + hBan, anchoCrit(i), hCrit, cr.titulo,
             { bold: true, size: 5.4, fondo: C.crema, grueso: bordes })
         } else {
-          celdaGirada(xCriterio(i), y + hInd + hBan, anchoCriterio, hCrit,
+          celdaGirada(xCriterio(i), yT + hBan, anchoCriterio, hCrit,
             cr.titulo, { grueso: bordes })
         }
       })
@@ -1379,6 +1446,18 @@ export async function exportarInspeccion(
       }
       colsIdent.forEach((col, k0) => {
         const k = k0 + desdeIdent
+        if (col.casillas?.length) {
+          const puesta = String(valorDe(it ?? ({} as ItemInspeccion), col.clave) ?? '')
+          const w = (bordeX[k + 1] - bordeX[k]) / col.casillas.length
+          col.casillas.forEach((op, j) => {
+            celda(bordeX[k] + j * w, y, w, hFila,
+              it && puesta === op ? 'X' : '', {
+                bold: true, size: 7, color: C.negro,
+                grueso: { left: k === 0 && j === 0, bottom: ultimo },
+              })
+          })
+          return
+        }
         celda(bordeX[k], y, bordeX[k + 1] - bordeX[k], hFila,
           it ? valorDe(it, col.clave) : '', {
             size: col.clave === 'codigo' ? 7 : 6.2,
@@ -1389,6 +1468,17 @@ export async function exportarInspeccion(
       })
       criterios.forEach((cr, i) => {
         const m = it?.respuestas?.[cr.id]
+        if (cr.enCasillas) {
+          const w = anchoCrit(i), x0 = xCriterio(i)
+          ;['C', 'NC', 'NA'].forEach((op, j) => {
+            celda(x0 + j * (w / 3), y, w / 3, hFila, m === op ? 'X' : '', {
+              bold: true, size: 7, color: C.negro,
+              grueso: { bottom: ultimo, left: i === 0 && j === 0,
+                right: i === criterios.length - 1 && j === 2 && xObsFila == null },
+            })
+          })
+          return
+        }
         if (esDoble(cr)) {
           const w = anchoCrit(i), x0 = xCriterio(i)
           ;[0, 1].forEach(j => {

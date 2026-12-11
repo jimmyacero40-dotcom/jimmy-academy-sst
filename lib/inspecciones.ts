@@ -85,6 +85,11 @@ export interface Criterio {
    * buena. Si no se dicen, se usan las del grupo.
    */
   opciones?: [string, string]
+  /**
+   * Si el criterio se califica en casillas separadas —una para C, otra para
+   * NC y otra para NA— en vez de en una sola donde se escribe la marca.
+   */
+  enCasillas?: boolean
 }
 
 /** Dónde termina cada columna de la hoja de pie, en caracteres de Excel. */
@@ -146,6 +151,11 @@ export interface CortesEncabezado {
    * cortes de las dos columnas de opción con su casilla.
    */
   periodicidad: number[]
+  /**
+   * Cuántas filas de datos lleva: dos casi siempre, tres en el de
+   * señalización, que separa el lugar en su propia fila.
+   */
+  filasDeDatos?: number
 }
 
 /**
@@ -170,6 +180,16 @@ export interface CortesHojaDeFilas {
   girar?: boolean
   /** Los cortes del encabezado, si no son los del de extintores. */
   encabezado?: CortesEncabezado
+  /**
+   * Si las indicaciones van en una fila entera, de borde a borde, en vez de
+   * encima de las columnas de criterio.
+   */
+  indicacionesEnFila?: boolean
+  /**
+   * Si la hoja va de pie en vez de acostada. Casi todas van acostadas,
+   * pero la de señalización no: es angosta y larga.
+   */
+  dePie?: boolean
   /** Los altos del Excel, en puntos. Lo que no se diga, va como el de extintores. */
   filas?: Partial<Record<
     'titulo' | 'rotuloDoc' | 'valorDoc' | 'respiro' | 'datos1' | 'datos2'
@@ -247,6 +267,14 @@ export interface ColumnaElemento {
    * en la página, así que estos valores se copian del formato y ya.
    */
   ancho?: number
+  /**
+   * Si en vez de escribirse se marca una de varias casillas, como el tipo
+   * de señal del formato de señalización: prohibición, obligación,
+   * advertencia o informativa.
+   */
+  casillas?: string[]
+  /** Si el dato es un número, como la cantidad de señales iguales. */
+  numero?: boolean
 }
 
 /**
@@ -1614,6 +1642,90 @@ export const FR22: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
           id: 'estado-9', titulo: 'Resultado',
           opciones: ['APTA PARA USO', 'NO APTA PARA USO'],
         },
+      ],
+    },
+  ],
+  activo: true,
+}
+
+
+// ─── El formato AVC-FR23, inspección de señalización ─────────────────────
+
+/**
+ * Una señal por renglón y dieciocho por hoja. Es el único que va de pie:
+ * la hoja es angosta y larga. Por cada señal se marca de qué tipo es
+ * —prohibición, obligación, advertencia o informativa—, dónde está,
+ * cuántas hay iguales, y si cumple.
+ */
+export const FR23: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
+  codigo: 'AVC-FR23',
+  version: '1',
+  nombre: 'Inspección a señalización',
+  tipo_recurso: 'senalizacion',
+  periodicidad: 'semestral',   // es la que viene marcada con X en el Excel
+  indicaciones: 'Marque con una X según corresponda, tanto para la columna '
+    + 'tipo de señal (prohibición, obligación, advertencia, informativa) como '
+    + 'para la columna estado, donde C es Cumple, NC es No Cumple y NA es No Aplica.',
+  campos_elemento: [],
+  pie_imagen: null,
+  pie_titulo: null,
+  fecha_responsable: '2025-12-08',
+  fecha_revision: null,
+  orientacion: 'elementos-en-filas',
+  filas_elemento: 18,
+  revision: 1,
+  cortes_f: {
+    total: 150.0,
+    dePie: true,
+    // N°, el tipo de señal con sus cuatro casillas, la ubicación y cuántas.
+    ident: [0, 3.8, 48.7, 81.2, 92.0],
+    // El estado, que es el único criterio: C, NC o NA.
+    criterios: [92.0, 117.5],
+    observaciones: 150.0,
+    girar: false,
+    indicacionesEnFila: true,
+    encabezado: {
+      logo: 16.2,
+      doc: [37.8, 70.3, 92.0, 117.5, 150.0],
+      campos: ['fecha', 'hora', 'lugar'],
+      // Esta hoja parte los datos en tres filas, no en dos.
+      filasDeDatos: 3,
+      datos: [[0, 27.0, 59.5], [59.5, 81.2, 108.7], [0, 27.0, 59.5]],
+      periodicidad: [108.7, 117.5, 128.3, 139.1, 150.0, 150.0],
+    },
+    filas: {
+      titulo: 40, rotuloDoc: 23, valorDoc: 23, respiro: 6,
+      datos1: 28, datos2: 28,
+      // Las indicaciones llevan debajo las tablas de señales de muestra.
+      indicaciones: 49.25, bandas: 15, criterios: 15,
+      elemento: 44.5, respiro2: 3,
+      observaciones: 80, blanco: 10, antesFirma: 0, firma: 50,
+    },
+  },
+  columnas_elemento: [
+    {
+      titulo: null,
+      columnas: [
+        {
+          clave: 'tipo_senal', etiqueta: 'Tipo de señal', ancho: 44.9,
+          casillas: ['Prohibición', 'Obligación', 'Advertencia', 'Informativa'],
+        },
+      ],
+    },
+    {
+      titulo: null,
+      columnas: [
+        { clave: 'ubicacion', etiqueta: 'Ubicación', ancho: 32.5 },
+        { clave: 'cantidad', etiqueta: 'Cantidad', ancho: 10.8, numero: true },
+      ],
+    },
+  ],
+  grupos: [
+    {
+      id: 'estado',
+      titulo: 'Estado',
+      criterios: [
+        { id: 'estado-1', titulo: 'Estado', enCasillas: true },
       ],
     },
   ],
