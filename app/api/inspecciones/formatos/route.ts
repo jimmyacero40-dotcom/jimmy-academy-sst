@@ -97,18 +97,29 @@ export async function GET() {
     // es del dibujo, no contenido que él edite.
     if (atrasado) {
       parches.orientacion = base.orientacion
-    // Cómo reparte la hoja: es parte del dibujo, no de lo que él edita.
-    parches.cortes_v = base.cortes_v ?? null
-    parches.cortes_t = base.cortes_t ?? null
-    parches.cortes_f = base.cortes_f ?? null
-    parches.aplica_por_grupo = base.aplica_por_grupo ?? false
+      // Cómo reparte la hoja: es parte del dibujo, no de lo que él edita.
+      parches.cortes_v = base.cortes_v ?? null
+      parches.cortes_t = base.cortes_t ?? null
+      parches.cortes_f = base.cortes_f ?? null
+      parches.aplica_por_grupo = base.aplica_por_grupo ?? false
       parches.filas_elemento = base.filas_elemento
       parches.revision = base.revision
       // Cómo se responde cada grupo es parte de la forma de la hoja, no del
       // contenido: se pone al día sin tocar los criterios que él escribió.
       const porId = new Map((base.grupos ?? []).map(g => [g.id, g.respuesta]))
-      parches.grupos = ((f as any).grupos ?? []).map((g: any) =>
+      const guardados = ((f as any).grupos ?? []).map((g: any) =>
         porId.has(g.id) ? { ...g, respuesta: porId.get(g.id) } : g)
+
+      // Un bloque del formato original que falte se añade donde va. Es para
+      // corregir una lectura incompleta del Excel: lo que él escribió no se
+      // toca, y un bloque que él haya quitado a propósito no vuelve, porque
+      // esto solo corre cuando sube el número de revisión.
+      const tiene = new Set(guardados.map((g: any) => String(g.id)))
+      parches.grupos = (base.grupos ?? []).reduce((lista: any[], g, i) => {
+        if (tiene.has(g.id)) return lista
+        lista.splice(Math.min(i, lista.length), 0, g)
+        return lista
+      }, [...guardados])
     }
     if (atrasado || !(f as any).pie_imagen) {
       if (base.pie_imagen) {

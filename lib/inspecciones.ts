@@ -1199,7 +1199,7 @@ export const FR27: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'un-elemento-por-hoja',
   filas_elemento: 1,
-  revision: 1,
+  revision: 2,
   aplica_por_grupo: true,
   cortes_v: CORTES_INTEGRAL,
   columnas_elemento: [
@@ -1267,6 +1267,17 @@ export const FR27: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
         { id: 'gestion-de-la-seguridad-5', titulo: 'Procedimientos visibles- fichas de seguridad disponibles y vigentes' },
         { id: 'gestion-de-la-seguridad-6', titulo: 'Botiquin disponible y de facil acceso' },
         { id: 'gestion-de-la-seguridad-7', titulo: 'Conocimiento del personal: sabe interpretar la etiqueta del producto y la ficha de seguridad' },
+      ],
+    },
+    {
+      id: 'orden-y-aseo',
+      titulo: 'F. ORDEN Y ASEO',
+      criterios: [
+        { id: 'orden-y-aseo-1', titulo: 'Área libre de residuos visibles' },
+        { id: 'orden-y-aseo-2', titulo: 'Envases vacios de quimicos gestionados adecuadamente' },
+        { id: 'orden-y-aseo-3', titulo: 'No hay evidencia de derrames químicos' },
+        { id: 'orden-y-aseo-4', titulo: 'Existe un punto ecologico en el lugar o cercano al lugar' },
+        { id: 'orden-y-aseo-5', titulo: 'Residuos convencionales segregados correctamente' },
       ],
     },
     {
