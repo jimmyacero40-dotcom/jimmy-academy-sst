@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
 import {
-  FR20, FR21, FR22, FR23, FR24, FR26, FR27, FR28, FR29, FR30, FR34, FR42, FR116,
+  FR20, FR21, FR22, FR23, FR24, FR26, FR27, FR28, FR29, FR30, FR31, FR34, FR42, FR116,
 } from '@/lib/inspecciones'
 
 export const dynamic = 'force-dynamic'
@@ -13,7 +13,8 @@ const ROLES = ['superadmin', 'admin', 'analista_sst']
 const ROLES_EDICION = ['superadmin', 'admin']
 
 /** Los formatos sembrados de fábrica. Se crean la primera vez que se entra. */
-const DE_FABRICA = [FR20, FR21, FR22, FR23, FR24, FR26, FR27, FR28, FR29, FR30, FR34, FR42, FR116]
+const DE_FABRICA = [FR20, FR21, FR22, FR23, FR24, FR26, FR27, FR28, FR29, FR30, FR31,
+  FR34, FR42, FR116]
 
 /**
  * Los formatos de inspección de la empresa.
@@ -101,6 +102,7 @@ export async function GET() {
       parches.cortes_v = base.cortes_v ?? null
       parches.cortes_t = base.cortes_t ?? null
       parches.cortes_f = base.cortes_f ?? null
+    parches.cortes_h = base.cortes_h ?? null
       parches.aplica_por_grupo = base.aplica_por_grupo ?? false
       parches.filas_elemento = base.filas_elemento
       parches.revision = base.revision

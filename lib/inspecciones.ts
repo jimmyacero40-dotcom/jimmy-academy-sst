@@ -163,6 +163,64 @@ export interface CortesEncabezado {
  * renglón. Todo sale del Excel, medido en caracteres desde el borde
  * izquierdo; nada se calcula a ojo.
  */
+
+/**
+ * Hay formatos que no son una tabla de criterios sino un formulario: una
+ * hoja con secciones donde se escribe a mano lo que se encontró. El de
+ * inspecciones no planeadas es el primero. Cada sección dice qué lleva y
+ * en qué sitio de la hoja, leído del Excel.
+ */
+export type FilaFormulario =
+  /** Varias casillas de las que se marca una, con su rótulo al lado. */
+  | {
+      clase: 'casillas'
+      clave: string
+      /** Cada opción: dónde empieza el rótulo, dónde su casilla y dónde acaba. */
+      opciones: { texto: string; x0: number; x1: number; x2: number }[]
+    }
+  /** Rótulo y espacio para escribir, uno o dos en el mismo renglón. */
+  | {
+      clase: 'campos'
+      campos: { clave: string; etiqueta: string; x0: number; x1: number; x2: number }[]
+    }
+  /** Una franja de un solo título, como «DESCRIPCIÓN». */
+  | { clase: 'franja'; texto: string; x0: number; x1: number }
+  /** La cabecera de una tabla y debajo sus renglones en blanco. */
+  | {
+      clase: 'tabla'
+      clave: string
+      numerada?: boolean
+      columnas: { clave: string; etiqueta: string; x0: number; x1: number }[]
+      renglones: number
+      altoRenglon: number
+    }
+
+export interface SeccionFormulario {
+  id: string
+  /** El rótulo de la sección: «1. TIPO DE INSPECCIÓN». */
+  titulo: string
+  /** Si va a lo alto, en una columna angosta a la izquierda. */
+  girado?: boolean
+  /** Hasta dónde llega la columna del rótulo girado, o la del título. */
+  anchoRotulo: number
+  filas: FilaFormulario[]
+  /** El alto de cada fila, en puntos del Excel. */
+  altos: number[]
+  /** El respiro que va debajo de la sección, en puntos. */
+  respiro?: number
+  /** En qué hoja va, contando desde cero. */
+  hoja?: number
+}
+
+export interface CortesFormulario {
+  total: number
+  escala: number
+  encabezado: CortesEncabezado
+  /** Los altos del encabezado: título, rótulos, valores y el respiro. */
+  filas: { titulo: number; rotuloDoc: number; valorDoc: number; respiro: number }
+  secciones: SeccionFormulario[]
+}
+
 export interface CortesHojaDeFilas {
   /** El ancho del área de impresión. */
   total: number
@@ -294,7 +352,8 @@ export interface Formato {
   version: string
   nombre: string
   /** De qué tipo son los elementos que inspecciona. */
-  tipo_recurso: string
+  /** Qué se inspecciona. En blanco cuando no sale del inventario. */
+  tipo_recurso: string | null
   periodicidad: string
   /** El texto de «Indicaciones» que va sobre las columnas. */
   indicaciones: string | null
@@ -325,6 +384,8 @@ export interface Formato {
    * modelo de datos no cambia, cambia la hoja.
    */
   orientacion: 'elementos-en-filas' | 'elementos-en-columnas' | 'un-elemento-por-hoja'
+    // El formato que no es tabla de criterios sino un formulario de secciones.
+    | 'formulario'
   /**
    * Dónde termina cada columna de la hoja de pie, en caracteres de Excel.
    * Cada formato reparte el ancho a su manera; si no se dice, se usan los
@@ -335,6 +396,8 @@ export interface Formato {
   cortes_t?: CortesHojaDeColumnas | null
   /** Los cortes de la hoja de un elemento por renglón. */
   cortes_f?: CortesHojaDeFilas | null
+  /** Los cortes de una hoja de formulario, la que no es tabla de criterios. */
+  cortes_h?: CortesFormulario | null
   /**
    * Si cada bloque se puede marcar «No aplica».
    *
@@ -739,6 +802,140 @@ const CORTES_CAMILLA_KIT: Omit<CortesHojaDeFilas, 'criterios'> = {
 /** Los diez criterios del kit de derrames, con el ancho que tienen. */
 const CRITERIOS_KIT = [30.9, 41.8, 52.6, 63.5, 74.4, 87.3, 100.2, 111.6,
   123.8, 137.8, 150.7]
+
+
+// ─── El formato AVC-FR31, inspecciones no planeadas ──────────────────────
+
+/**
+ * Este no es una tabla de criterios sino un formulario: la inspección que
+ * no estaba programada y se hace por una queja, un evento o al azar. Se
+ * escribe qué se encontró, qué se hizo en el momento y qué queda por hacer.
+ * En el Excel no cabe en una hoja, así que el hallazgo va en la primera y
+ * el plan con la firma en la segunda, que es donde el propio Excel corta.
+ */
+export const FR31: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
+  codigo: 'AVC-FR31',
+  version: '1',
+  nombre: 'Inspecciones no planeadas SG-SST',
+  tipo_recurso: null,
+  periodicidad: 'cuando_se_necesite',
+  indicaciones: 'Marque con una X el tipo de inspección y la acción tomada '
+    + 'en campo, describa lo encontrado y deje el plan de acción con su '
+    + 'número de registro en la matriz de mejoras.',
+  campos_elemento: [],
+  columnas_elemento: [],
+  grupos: [],
+  pie_imagen: null,
+  pie_titulo: null,
+  fecha_responsable: '2025-12-23',
+  fecha_revision: null,
+  orientacion: 'formulario',
+  filas_elemento: 1,
+  revision: 1,
+  cortes_h: {
+    total: 126.0,
+    escala: 73,
+    filas: { titulo: 48, rotuloDoc: 24, valorDoc: 24, respiro: 6.5 },
+    encabezado: {
+      logo: 23.5,
+      doc: [37.2, 57.7, 71.3, 98.6, 126.0],
+      campos: ['fecha', 'hora', 'lugar'],
+      datos: [[0, 23.5, 64.5], [64.5, 85.0, 126.0], [0, 23.5, 64.5]],
+      periodicidad: [0, 0, 0, 0, 0, 0],
+    },
+    secciones: [
+      {
+        id: 'tipo', titulo: '1. TIPO DE INSPECCIÓN', anchoRotulo: 23.5,
+        altos: [26], respiro: 6, hoja: 0,
+        filas: [{ clase: 'casillas', clave: 'tipo', opciones: [{"texto":"NO PLANEADA","x0":23.5,"x1":37.2,"x2":44},{"texto":"REACTIVA","x0":44,"x1":57.7,"x2":64.5},{"texto":"POR QUEJA","x0":64.5,"x1":78.2,"x2":85},{"texto":"POR EVENTO","x0":85,"x1":98.6,"x2":105.5},{"texto":"ALEATORIA","x0":105.5,"x1":119.1,"x2":126}] }],
+      },
+      {
+        id: 'basica', titulo: '2. INFORMACIÓN BÁSICA', girado: true,
+        anchoRotulo: 3.0, altos: [26, 26, 35.5, 46.25], respiro: 5.5, hoja: 0,
+        filas: [
+          { clase: 'campos', campos: [
+            { clave: 'fecha', etiqueta: 'Fecha', x0: 3.0, x1: 23.5, x2: 64.5 },
+            { clave: 'hora', etiqueta: 'Hora', x0: 64.5, x1: 85.0, x2: 126.0 },
+          ] },
+          { clase: 'campos', campos: [
+            { clave: 'area', etiqueta: 'Área/Proceso', x0: 3.0, x1: 23.5, x2: 64.5 },
+            { clave: 'lugar', etiqueta: 'Lugar exacto', x0: 64.5, x1: 85.0, x2: 126.0 },
+          ] },
+          { clase: 'campos', campos: [
+            { clave: 'motivo', etiqueta: 'Motivo de la inspección',
+              x0: 3.0, x1: 23.5, x2: 126.0 },
+          ] },
+          { clase: 'campos', campos: [
+            { clave: 'inspectores', etiqueta: 'Inspectores y cargo',
+              x0: 3.0, x1: 23.5, x2: 126.0 },
+          ] },
+        ],
+      },
+      {
+        id: 'hallazgos', titulo: '3. DESCRIPCIÓN HALLAZGOS', girado: true,
+        anchoRotulo: 3.0, altos: [15.5, 19.75], respiro: 6.5, hoja: 0,
+        filas: [
+          { clase: 'franja', texto: 'Descripción', x0: 3.0, x1: 126.0 },
+          { clase: 'tabla', clave: 'hallazgos', numerada: true,
+            columnas: [{ clave: 'detalle',
+              etiqueta: 'Detalles del hallazgo o los hallazgos',
+              x0: 9.8, x1: 126.0 }],
+            renglones: 5, altoRenglon: 60 },
+        ],
+      },
+      {
+        id: 'accion', titulo: '4. ACCIÓN INMEDIATA EN CAMPO', anchoRotulo: 23.5,
+        altos: [26.5], respiro: 4.75, hoja: 0,
+        filas: [{ clase: 'casillas', clave: 'accion', opciones: [
+          { texto: 'CORRECCIÓN INMEDIATA', x0: 23.5, x1: 37.2, x2: 44.0 },
+          { texto: 'RETROALIMENTACIÓN AL TRABAJADOR', x0: 44.0, x1: 57.7, x2: 64.5 },
+          { texto: 'ASEGURAMIENTO DEL ÁREA', x0: 64.5, x1: 78.2, x2: 85.0 },
+          { texto: 'SUSPENSIÓN DE LA ACTIVIDAD', x0: 85.0, x1: 98.6, x2: 105.5 },
+          { texto: 'NO REQUERIDA', x0: 105.5, x1: 119.1, x2: 126.0 },
+        ] }],
+      },
+      {
+        id: 'plan', titulo: '5. PLAN DE ACCIÓN', girado: true,
+        anchoRotulo: 3.0, altos: [14.5, 25.25], respiro: 6.5, hoja: 1,
+        filas: [
+          { clase: 'franja', texto: 'Plan de acción', x0: 3.0, x1: 126.0 },
+          { clase: 'tabla', clave: 'plan', numerada: true,
+            columnas: [
+              { clave: 'actividad', etiqueta: 'Actividad', x0: 9.8, x1: 78.2 },
+              { clave: 'responsable', etiqueta: 'Responsable', x0: 78.2, x1: 105.5 },
+              { clave: 'registro',
+                etiqueta: 'N° registro en matriz de mejoras', x0: 105.5, x1: 126.0 },
+            ],
+            renglones: 5, altoRenglon: 59.5 },
+        ],
+      },
+      {
+        id: 'firma', titulo: '6. FIRMA', girado: true,
+        anchoRotulo: 3.0, altos: [28.25, 29.5, 28.75], hoja: 1,
+        filas: [
+          // Los tres rótulos de la firma van en el mismo renglón.
+          { clase: 'campos', campos: [
+            { clave: '', etiqueta: 'Nombre del inspector/ auditor',
+              x0: 3.0, x1: 57.7, x2: 57.7 },
+            { clave: '', etiqueta: 'Cargo', x0: 57.7, x1: 91.8, x2: 91.8 },
+            { clave: '', etiqueta: 'Firma', x0: 91.8, x1: 126.0, x2: 126.0 },
+          ] },
+          { clase: 'campos', campos: [
+            { clave: 'firma_nombre', etiqueta: '', x0: 3.0, x1: 3.0, x2: 57.7 },
+            { clave: 'firma_cargo', etiqueta: '', x0: 57.7, x1: 57.7, x2: 91.8 },
+            { clave: 'firma_firma', etiqueta: '', x0: 91.8, x1: 91.8, x2: 126.0 },
+          ] },
+          { clase: 'campos', campos: [
+            { clave: 'firma_vacio1', etiqueta: '', x0: 3.0, x1: 3.0, x2: 57.7 },
+            { clave: 'firma_vacio2', etiqueta: '', x0: 57.7, x1: 57.7, x2: 91.8 },
+            { clave: 'firma_vacio3', etiqueta: '', x0: 91.8, x1: 91.8, x2: 126.0 },
+          ] },
+        ],
+      },
+    ],
+  },
+  activo: true,
+}
 
 // ─── El formato AVC-FR34, de camillas ────────────────────────────────────
 // Tiene la misma forma que el FR20: una camilla por renglón y los criterios

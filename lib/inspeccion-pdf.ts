@@ -214,7 +214,10 @@ export async function exportarInspeccion(
   const vertical = formatoCrudo.orientacion === 'un-elemento-por-hoja'
   // Una hoja de un elemento por renglón suele ir acostada, pero la de
   // señalización va de pie: es angosta y larga.
-  const dePie = vertical || formatoCrudo.cortes_f?.dePie === true
+  // Hay formatos que no son una tabla de criterios sino un formulario con
+  // secciones, como el de inspecciones no planeadas.
+  const CH = formatoCrudo.cortes_h ?? null
+  const dePie = vertical || CH != null || formatoCrudo.cortes_f?.dePie === true
   const doc = new jsPDF({
     orientation: dePie ? 'portrait' : 'landscape',
     unit: 'mm', format: 'letter',
@@ -1386,7 +1389,177 @@ export async function exportarInspeccion(
       W - M, y + 7, { align: 'right' })
   }
 
+
+  // ── La hoja de formulario ───────────────────────────────────────────
+  /**
+   * El formato que no es tabla sino formulario. Cada sección lleva su
+   * rótulo —a lo ancho o a lo alto, según la hoja— y dentro las casillas,
+   * los campos de escribir o las tablas que diga el Excel.
+   */
+  const hojaDeFormulario = () => {
+    if (!CH) return
+    // El Excel de estos formatos ajusta al ancho de la hoja y deja correr
+    // el alto, así que el ancho manda y el alto va en la misma proporción.
+    // Una columna de Excel mide siete píxeles por carácter, o 5,25 puntos.
+    const exh = (n: number) => n * ((W - M * 2) / CH.total)
+    const ph = (n: number) => exh(n / 5.25)
+    const DERH = M + exh(CH.total)
+    const it = items[0]
+    const dicho = (clave: string) =>
+      String((it?.notas ?? {})[clave] ?? (it?.respuestas ?? {})[clave] ?? '')
+    const anotado = (clave: string): Record<string, string>[] => {
+      const v = (it?.inventario ?? {})[clave]
+      return Array.isArray(v) ? v as Record<string, string>[] : []
+    }
+
+    const porHoja = new Map<number, typeof CH.secciones>()
+    for (const sec of CH.secciones) {
+      const h = sec.hoja ?? 0
+      porHoja.set(h, [...(porHoja.get(h) ?? []), sec])
+    }
+    const cuantas = Math.max(...[...porHoja.keys()]) + 1
+
+    for (let h = 0; h < cuantas; h++) {
+      if (h > 0) doc.addPage()
+      // Como en las demás, el membrete va solo en la primera.
+      let y = h === 0 ? encabezadoDeFormulario() : M
+
+      for (const sec of porHoja.get(h) ?? []) {
+        // El alto de la sección: sus filas más los renglones de las tablas
+        // que lleve, que van debajo de su cabecera.
+        const alto = sec.altos.reduce((a, b) => a + ph(b), 0)
+          + sec.filas.reduce((a, f) => a + (f.clase === 'tabla'
+            ? f.renglones * ph(f.altoRenglon) : 0), 0)
+        const xRot = M + exh(sec.anchoRotulo)
+        if (sec.girado) {
+          celdaGirada(M, y, xRot - M, alto, sec.titulo,
+            { bold: true, size: 5.6, fondo: C.verde, color: C.blanco,
+              grueso: { top: true, left: true, bottom: true } })
+        }
+
+        let yF = y
+        sec.filas.forEach((fila, i) => {
+          const hF = ph(sec.altos[i])
+          // Sin rótulo girado, el título va en la primera fila, a la izquierda.
+          if (!sec.girado && i === 0) {
+            celda(M, yF, xRot - M, hF, sec.titulo,
+              { bold: true, size: 5.6, fondo: C.verde, color: C.blanco,
+                grueso: { top: true, left: true, bottom: true } })
+          }
+          if (fila.clase === 'casillas') {
+            const puesto = dicho(fila.clave)
+            fila.opciones.forEach(op => {
+              celda(M + exh(op.x0), yF, exh(op.x1 - op.x0), hF, op.texto,
+                { bold: true, size: 4.6, fondo: C.crema,
+                  grueso: { top: true, bottom: true } })
+              celda(M + exh(op.x1), yF, exh(op.x2 - op.x1), hF,
+                puesto === op.texto ? 'X' : '',
+                { bold: true, size: 8, color: C.negro,
+                  grueso: { top: true, bottom: true } })
+            })
+          } else if (fila.clase === 'campos') {
+            fila.campos.forEach(cp => {
+              rotulo(M + exh(cp.x0), yF, exh(cp.x1 - cp.x0), hF,
+                cp.etiqueta.toUpperCase(), { size: 4.8 })
+              celda(M + exh(cp.x1), yF, exh(cp.x2 - cp.x1), hF, dicho(cp.clave),
+                { size: 6, color: C.negro, alinear: 'left' })
+            })
+          } else if (fila.clase === 'franja') {
+            rotulo(M + exh(fila.x0), yF, exh(fila.x1 - fila.x0), hF,
+              fila.texto.toUpperCase(), { size: 5.6 })
+          } else {
+            // La cabecera de la tabla y debajo sus renglones.
+            const anotaciones = anotado(fila.clave)
+            if (fila.numerada) {
+              rotulo(M + exh(sec.anchoRotulo), yF,
+                exh(fila.columnas[0].x0 - sec.anchoRotulo), hF, 'N°', { size: 5 })
+            }
+            fila.columnas.forEach(col => {
+              rotulo(M + exh(col.x0), yF, exh(col.x1 - col.x0), hF,
+                col.etiqueta.toUpperCase(), { size: 5 })
+            })
+            for (let r = 0; r < fila.renglones; r++) {
+              const yR = yF + hF + r * ph(fila.altoRenglon)
+              const hR = ph(fila.altoRenglon)
+              const dato = anotaciones[r]
+              if (fila.numerada) {
+                celda(M + exh(sec.anchoRotulo), yR,
+                  exh(fila.columnas[0].x0 - sec.anchoRotulo), hR, String(r + 1),
+                  { bold: true, size: 6, color: C.negro })
+              }
+              fila.columnas.forEach(col => {
+                celda(M + exh(col.x0), yR, exh(col.x1 - col.x0), hR,
+                  String(dato?.[col.clave] ?? ''),
+                  { size: 6, color: C.negro, alinear: 'left' })
+              })
+              // Lo que no se usó queda tachado, como en el papel.
+              if (!dato && inspeccion.estado === 'cerrada') {
+                doc.setDrawColor(70, 70, 70); doc.setLineWidth(0.5)
+                const xi = M + exh(fila.columnas[0].x0)
+                doc.line(xi, yR + hR, DERH, yR)
+              }
+            }
+          }
+          yF += hF
+          if (fila.clase === 'tabla') yF += fila.renglones * ph(fila.altoRenglon)
+        })
+        y += alto + ph(sec.respiro ?? 0)
+      }
+
+      if (cuantas > 1) {
+        doc.setFontSize(6); doc.setFont('helvetica', 'normal')
+        doc.setTextColor(...C.gris)
+        doc.text(`Hoja ${h + 1} de ${cuantas}`, DERH, M - 1.2, { align: 'right' })
+      }
+      if (h === cuantas - 1 && inspeccion.estado !== 'cerrada') {
+        doc.setFontSize(6); doc.setFont('helvetica', 'bold')
+        doc.setTextColor(...C.ambar)
+        doc.text('En borrador, todavía no está cerrada', DERH, y + 4, { align: 'right' })
+      }
+    }
+  }
+
+  /** El membrete y el control del documento de una hoja de formulario. */
+  const encabezadoDeFormulario = (): number => {
+    if (!CH) return M
+    // El Excel de estos formatos ajusta al ancho de la hoja y deja correr
+    // el alto, así que el ancho manda y el alto va en la misma proporción.
+    // Una columna de Excel mide siete píxeles por carácter, o 5,25 puntos.
+    const exh = (n: number) => n * ((W - M * 2) / CH.total)
+    const ph = (n: number) => exh(n / 5.25)
+    const DERH = M + exh(CH.total)
+    let y = M
+    const hTit = ph(CH.filas.titulo), hRot = ph(CH.filas.rotuloDoc)
+    const hVal = ph(CH.filas.valorDoc)
+    const xLogoFin = M + exh(CH.encabezado.logo)
+    celda(M, y, xLogoFin - M, hTit + hRot + hVal, fotoLogo ? '' : empresa,
+      { bold: true, size: 7, grueso: { top: true, left: true, bottom: true } })
+    imagen(fotoLogo, medLogo, M + 2, y + 2, xLogoFin - M - 4, hTit + hRot + hVal - 4)
+    celda(xLogoFin, y, DERH - xLogoFin, hTit, formato.nombre.toUpperCase(),
+      { bold: true, size: 9, grueso: { top: true, right: true } })
+
+    const cortes = [xLogoFin, ...CH.encabezado.doc.map(v => M + exh(v))]
+    const ROT = ['Versión', 'Código', 'Área', 'Fecha Elaboración', 'Fecha de Revisión']
+    const VAL = [formato.version, formato.codigo, 'SST',
+      ddmmaaaa(formato.fecha_responsable), ddmmaaaa(formato.fecha_revision)]
+    ROT.forEach((r, i) => {
+      celda(cortes[i], y + hTit, cortes[i + 1] - cortes[i], hRot, r,
+        { bold: true, size: 5.6, fondo: C.crema, grueso: { right: i === 4 } })
+      celda(cortes[i], y + hTit + hRot, cortes[i + 1] - cortes[i], hVal, VAL[i],
+        { size: 5.6, color: C.negro, grueso: { bottom: true, right: i === 4 } })
+    })
+    return y + hTit + hRot + hVal + ph(CH.filas.respiro)
+  }
+
   // ── Las hojas ───────────────────────────────────────────────────────
+  // El formulario dibuja sus propias hojas y se guarda igual que los demás.
+  if (CH) {
+    hojaDeFormulario()
+    const comoSeLlama = `${formato.codigo ?? 'Inspección'} ${inspeccion.consecutivo ?? ''}.pdf`
+    doc.save(comoSeLlama.replace(/[\\/:*?"<>|]/g, '-'))
+    return
+  }
+
   const tandas = Math.max(1, Math.ceil(items.length / POR_HOJA))
   // La hoja transpuesta lleva cada bloque en su propia cara, así que de cada
   // tanda de elementos salen tantas caras como bloques tenga el formato.
