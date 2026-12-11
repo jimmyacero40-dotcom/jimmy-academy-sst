@@ -156,6 +156,12 @@ export interface CortesEncabezado {
    * señalización, que separa el lugar en su propia fila.
    */
   filasDeDatos?: number
+  /**
+   * Qué rótulo lleva cada columna de la fila de abajo, en el orden en que
+   * van. Casi siempre es el responsable, su cargo y el responsable del
+   * lugar; en los de duchas y puntos ecológicos el tercero es el área.
+   */
+  abajo?: ('responsable' | 'cargo' | 'responsable_lugar' | 'area')[]
 }
 
 /**
@@ -251,7 +257,7 @@ export interface CortesHojaDeFilas {
   /** Los altos del Excel, en puntos. Lo que no se diga, va como el de extintores. */
   filas?: Partial<Record<
     'titulo' | 'rotuloDoc' | 'valorDoc' | 'respiro' | 'datos1' | 'datos2'
-    | 'indicaciones' | 'bandas' | 'criterios' | 'elemento' | 'respiro2'
+    | 'indicaciones' | 'bandas' | 'criterios' | 'casillas' | 'elemento' | 'respiro2'
     | 'observaciones' | 'blanco' | 'antesFirma' | 'firma', number>>
 }
 
@@ -398,6 +404,12 @@ export interface Formato {
   cortes_f?: CortesHojaDeFilas | null
   /** Los cortes de una hoja de formulario, la que no es tabla de criterios. */
   cortes_h?: CortesFormulario | null
+  /**
+   * Si las columnas de criterio van en blanco en el Excel y quien
+   * inspecciona escribe de qué son. Es el caso del de EPP: las diez
+   * columnas se llenan con los elementos que se entregaron ese día.
+   */
+  criterios_nombrables?: boolean
   /**
    * Si cada bloque se puede marcar «No aplica».
    *
@@ -1308,6 +1320,124 @@ const CORTES_INTEGRAL: CortesHojaDePie = {
   noAplicaDesde: 131.3, noAplicaCasilla: 143.7,
 }
 
+
+// ─── El formato AVC-FR25, inspección a elementos de protección personal ──
+
+/**
+ * Este va por trabajador, no por equipo: catorce renglones con su cédula,
+ * su nombre y su labor. Las diez columnas de EPP están en blanco en el
+ * Excel a propósito —se escriben los elementos que se revisaron ese día— y
+ * cada una se marca con B de bueno o M de malo.
+ */
+export const FR25: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
+  codigo: 'AVC-FR25',
+  version: '1',
+  nombre: 'Inspección a elementos de protección personal',
+  tipo_recurso: null,
+  periodicidad: 'mensual',
+  indicaciones: 'Marque con una X el criterio correspondiente. Utilice B '
+    + '(Bueno) cuando el EPP se encuentre en óptimas condiciones y apto para '
+    + 'su uso. Utilice M (Malo) cuando el EPP presente deterioro, '
+    + 'vencimiento, daños visibles o no sea seguro para su utilización. En '
+    + 'caso de marcar M, registre la observación y gestione la reposición '
+    + 'inmediata.',
+  campos_elemento: [],
+  pie_imagen: null,
+  pie_titulo: null,
+  fecha_responsable: '2025-10-13',
+  fecha_revision: null,
+  orientacion: 'elementos-en-filas',
+  filas_elemento: 14,
+  revision: 1,
+  criterios_nombrables: true,
+  cortes_f: {
+    total: 280.8,
+    ident: [0, 3.7, 30.5, 70.0, 92.8],
+    criterios: [92.8,108.5,124.2,139.8,155.5,171.1,186.8,202.5,218.1,233.8,249.5],
+    observaciones: 280.8,
+    girar: false,    indicacionesEnFila: true,
+    encabezado: {
+      logo: 30.5,
+      doc: [70.0, 108.5, 155.5, 210.3, 280.8],
+      campos: ['fecha', 'hora', 'lugar'],
+      datos: [[0, 30.5, 92.8], [92.8, 108.5, 147.7], [147.7, 171.1, 210.3]],
+      periodicidad: [210.3, 233.8, 249.5, 257.3, 273.0, 280.8],
+    },
+    filas: {
+      titulo: 61, rotuloDoc: 34, valorDoc: 34, respiro: 12.5,
+      datos1: 30.5, datos2: 33.5,
+      // Las indicaciones van en dos filas unidas, y la banda de arriba es
+      // alta porque ahí se escribe de qué es cada columna.
+      // La banda del grupo, el espacio para escribir de qué es cada
+      // columna, y debajo las dos casillas de bueno y malo.
+      indicaciones: 40, bandas: 23, criterios: 90.5, casillas: 17,
+      elemento: 54, respiro2: 5.5,
+      observaciones: 58, blanco: 66, antesFirma: 0, firma: 30,
+    },
+  },
+  columnas_elemento: [
+    {
+      titulo: null,
+      columnas: [
+        { clave: 'cedula', etiqueta: 'Cédula', ancho: 26.8 },
+        { clave: 'nombre', etiqueta: 'Apellidos y nombres', ancho: 39.5 },
+        { clave: 'labor', etiqueta: 'Labor', ancho: 22.8 },
+      ],
+    },
+  ],
+  grupos: [
+    {
+      id: 'epp',
+      titulo: 'DESCRIPCIÓN DEL ELEMENTO DE PROTECCIÓN PERSONAL',
+      respuesta: 'doble',
+      opciones: ['B', 'M'],
+      criterios: [
+              {
+                      "id": "epp-1",
+                      "titulo": ""
+              },
+              {
+                      "id": "epp-2",
+                      "titulo": ""
+              },
+              {
+                      "id": "epp-3",
+                      "titulo": ""
+              },
+              {
+                      "id": "epp-4",
+                      "titulo": ""
+              },
+              {
+                      "id": "epp-5",
+                      "titulo": ""
+              },
+              {
+                      "id": "epp-6",
+                      "titulo": ""
+              },
+              {
+                      "id": "epp-7",
+                      "titulo": ""
+              },
+              {
+                      "id": "epp-8",
+                      "titulo": ""
+              },
+              {
+                      "id": "epp-9",
+                      "titulo": ""
+              },
+              {
+                      "id": "epp-10",
+                      "titulo": ""
+              }
+      ],
+    },
+  ],
+  activo: true,
+}
+
 // ─── El formato AVC-FR26: inspección integral de seguridad en almacén ───
 // Hoja de pie, un solo lugar por hoja, 8 bloques y plan de acción.
 
@@ -1944,6 +2074,7 @@ export const FR24: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
       campos: ['fecha', 'lugar', 'hora'],
       datos: [[0, 45.3, 84.0], [84.0, 96.9, 129.1], [129.1, 142.0, 174.2]],
       periodicidad: [174.2, 187.0, 199.9, 206.4, 219.3, 225.7],
+      abajo: ['responsable', 'cargo', 'area'],
     },
     // Esta hoja no lleva banda lateral: la primera columna es el número.
     rotulo: 0, numero: 5.0, aspecto: 45.3, porElemento: 58.0,
@@ -2026,6 +2157,7 @@ export const FR30: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
       campos: ['fecha', 'lugar', 'hora'],
       datos: [[0, 45.3, 84.0], [84.0, 96.9, 129.1], [129.1, 142.0, 174.2]],
       periodicidad: [174.2, 187.0, 199.9, 206.4, 219.3, 225.7],
+      abajo: ['responsable', 'cargo', 'area'],
     },
     // Esta hoja no lleva banda lateral: la primera columna es el número.
     rotulo: 0, numero: 5.0, aspecto: 45.3, porElemento: 58.0,

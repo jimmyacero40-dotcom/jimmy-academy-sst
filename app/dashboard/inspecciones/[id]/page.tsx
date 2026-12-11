@@ -104,6 +104,12 @@ export default function DiligenciarPage() {
       .catch(() => { /* sin membrete el PDF sale igual, con el nombre */ })
   }, [])
 
+  /** El nombre de un criterio: el escrito arriba, si la hoja los deja en blanco. */
+  const nombreDe = useCallback((cr: { id: string; titulo: string }) =>
+    ins?.formato?.criterios_nombrables
+      ? String(((ins?.items ?? [])[0]?.notas ?? {})['titulo.' + cr.id] ?? '') || '—'
+      : cr.titulo, [ins])
+
   const criterios = useMemo(
     () => criteriosDe({ grupos: ins?.formato?.grupos ?? [] }), [ins])
   const cerrada = ins?.estado === 'cerrada'
@@ -411,9 +417,144 @@ export default function DiligenciarPage() {
         </p>
       )}
 
+
+      {/* ── Las columnas que se nombran al diligenciar ──────────────── */}
+      {ins.formato?.criterios_nombrables && items[0] && (
+        <div className="glass-card rounded-2xl p-3 mb-3">
+          <p className="text-[11px] font-bold mb-2" style={{ color: 'var(--text-faint)' }}>
+            Escriba de qué es cada columna: son los elementos que revisó.
+          </p>
+          <div className="grid gap-2"
+            style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(8.5rem, 1fr))' }}>
+            {criterios.map((cr, i) => (
+              <label key={cr.id} className="block">
+                <span className="text-[10px] font-mono"
+                  style={{ color: 'var(--text-faint)' }}>{i + 1}</span>
+                <input disabled={!editable}
+                  defaultValue={String((items[0].notas ?? {})['titulo.' + cr.id] ?? '')}
+                  onBlur={e => {
+                    const it = items[0]
+                    const notas = { ...(it.notas ?? {}), ['titulo.' + cr.id]: e.target.value }
+                    setIns(prev => prev && ({ ...prev, items: (prev.items ?? []).map(x =>
+                      x.id === it.id ? { ...x, notas } : x) }))
+                    guardarItem(it.id, { notas })
+                  }}
+                  className="mt-0.5 w-full rounded-lg px-2 py-1.5 text-xs disabled:opacity-60"
+                  style={{ background: 'var(--surface-2)',
+                    border: '1px solid var(--border)', color: 'var(--text)' }} />
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ── El formato que es formulario, no tabla de criterios ─────── */}
+      {ins.formato?.cortes_h && items[0] && (
+        <div className="space-y-3">
+          {ins.formato.cortes_h.secciones.map(sec => {
+            const it = items[0]
+            // Todo lo que se escribe en el formulario vive en las notas del
+            // único renglón: los campos por su clave y las celdas de las
+            // tablas como «plan.2.responsable».
+            const puesto = (clave: string) => String((it.notas ?? {})[clave] ?? '')
+            const escribir = (clave: string, texto: string) => {
+              const notas = { ...(it.notas ?? {}), [clave]: texto }
+              setIns(prev => prev && ({ ...prev, items: (prev.items ?? []).map(x =>
+                x.id === it.id ? { ...x, notas } : x) }))
+              guardarItem(it.id, { notas })
+            }
+            const marcar = (clave: string, opcion: string) =>
+              escribir(clave, puesto(clave) === opcion ? '' : opcion)
+            const enCelda = (clave: string, fila: number, col: string) =>
+              `${clave}.${fila}.${col}`
+
+            return (
+              <div key={sec.id} className="glass-card rounded-2xl overflow-hidden">
+                <div className="px-4 py-2.5"
+                  style={{ background: 'rgba(16,185,129,0.1)',
+                    borderBottom: '1px solid var(--border)' }}>
+                  <p className="text-xs font-black tracking-wide"
+                    style={{ color: '#34D399' }}>{sec.titulo}</p>
+                </div>
+                <div className="p-3 space-y-3">
+                  {sec.filas.map((fila, i) => {
+                    if (fila.clase === 'casillas') {
+                      return (
+                        <div key={i} className="flex flex-wrap gap-2">
+                          {fila.opciones.map(op => (
+                            <button key={op.texto} disabled={!editable}
+                              onClick={() => marcar(fila.clave, op.texto)}
+                              className="px-3 py-2 rounded-lg text-[11px] font-bold disabled:opacity-60"
+                              style={puesto(fila.clave) === op.texto
+                                ? { background: 'rgba(16,185,129,0.25)', color: '#34D399',
+                                    border: '1px solid #10B981' }
+                                : { background: 'var(--surface-2)', color: 'var(--text-faint)',
+                                    border: '1px solid var(--border)' }}>
+                              {op.texto}
+                            </button>
+                          ))}
+                        </div>
+                      )
+                    }
+                    if (fila.clase === 'campos') {
+                      const conNombre = fila.campos.filter(cp => cp.clave)
+                      if (!conNombre.length) return null
+                      return (
+                        <div key={i} className="grid gap-3"
+                          style={{ gridTemplateColumns:
+                            `repeat(${Math.min(conNombre.length, 2)}, minmax(0, 1fr))` }}>
+                          {conNombre.map(cp => (
+                            <label key={cp.clave} className="block">
+                              <span className="text-[10px] font-bold uppercase tracking-wide"
+                                style={{ color: 'var(--text-faint)' }}>
+                                {cp.etiqueta || 'Dato'}
+                              </span>
+                              <input defaultValue={puesto(cp.clave)} disabled={!editable}
+                                onBlur={e => escribir(cp.clave, e.target.value)}
+                                className="mt-1 w-full rounded-lg px-3 py-2 text-sm disabled:opacity-60"
+                                style={{ background: 'var(--surface-2)',
+                                  border: '1px solid var(--border)', color: 'var(--text)' }} />
+                            </label>
+                          ))}
+                        </div>
+                      )
+                    }
+                    if (fila.clase === 'franja') return null
+                    return (
+                      <div key={i} className="space-y-2">
+                        {Array.from({ length: fila.renglones }, (_, r) => (
+                          <div key={r} className="flex gap-2 items-start">
+                            <span className="mt-2 text-[11px] font-mono w-5 text-right"
+                              style={{ color: 'var(--text-faint)' }}>{r + 1}</span>
+                            <div className="flex-1 grid gap-2"
+                              style={{ gridTemplateColumns:
+                                `repeat(${fila.columnas.length}, minmax(0, 1fr))` }}>
+                              {fila.columnas.map(col => (
+                                <input key={col.clave} disabled={!editable}
+                                  placeholder={col.etiqueta}
+                                  defaultValue={puesto(enCelda(fila.clave, r, col.clave))}
+                                  onBlur={e =>
+                                    escribir(enCelda(fila.clave, r, col.clave), e.target.value)}
+                                  className="w-full rounded-lg px-3 py-2 text-sm disabled:opacity-60"
+                                  style={{ background: 'var(--surface-2)',
+                                    border: '1px solid var(--border)', color: 'var(--text)' }} />
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+
       {/* ── Una tarjeta por elemento ────────────────────────────────── */}
       <div className="space-y-3">
-        {items.map(it => {
+        {(ins.formato?.cortes_h ? [] : items).map(it => {
           const p = contar(it.respuestas,
             criteriosVigentes(criterios, it.grupos_na), it.inventario)
           const pFirme = cumplimientoFirme(p)
@@ -536,7 +677,7 @@ export default function DiligenciarPage() {
                               style={{ background: vencido ? 'rgba(239,68,68,0.07)' : 'transparent' }}>
                               <div className="flex items-center gap-1.5 min-w-0 flex-1 basis-full sm:basis-auto">
                                 <span className="text-xs truncate" style={{ color: 'var(--text)' }}>
-                                  {cr.titulo}
+                                  {nombreDe(cr)}
                                 </span>
                                 {vencido && (
                                   <span className="text-[9px] font-black px-1 rounded shrink-0"
@@ -588,12 +729,14 @@ export default function DiligenciarPage() {
                            <div className="flex items-center gap-2">
                             <div className="flex items-center gap-1.5 min-w-0 flex-1">
                               <span className="text-xs truncate" style={{ color: 'var(--text)' }}>
-                                {cr.titulo}
+                                {nombreDe(cr)}
                               </span>
                               {cr.ayuda && <Ayuda texto={cr.ayuda} />}
                             </div>
                             <div className="flex gap-1 shrink-0">
-                              {(esDoble(cr)
+                              {/* Con columnas nombrables, el título es el que se
+                          escribió arriba. */}
+                      {(esDoble(cr)
                                 // Dos casillas: la primera es la buena.
                                 ? opcionesDe(cr).map((t, j) => ({
                                   id: (j === 0 ? 'C' : 'NC') as Marca,

@@ -232,6 +232,15 @@ export async function exportarInspeccion(
   // Cada formato reparte su hoja como la reparte su Excel. Lo que no diga,
   // va como el de extintores, que fue el primero.
   const CF = formato.cortes_f ?? null
+  /**
+   * Hay formatos cuyas columnas van en blanco en el Excel y se nombran al
+   * diligenciar, como las diez de EPP. El nombre se guarda en las notas del
+   * primer renglón, con la clave «titulo.» más el id del criterio.
+   */
+  const nombreDe = (cr: { id: string; titulo: string }) =>
+    formato.criterios_nombrables
+      ? String((items[0]?.notas ?? {})['titulo.' + cr.id] ?? '')
+      : cr.titulo
   const FILAS = { ...FILAS_POR_DEFECTO, ...(CF?.filas ?? {}) }
   const ENC_POR_DEFECTO = {
     logo: 22.8,
@@ -451,9 +460,27 @@ export async function exportarInspeccion(
       }
     }
     if (!s) return
-    const tam = o.size ?? 6.5
-    doc.setFontSize(tam)
     doc.setFont('helvetica', o.bold ? 'bold' : 'normal')
+    // Ninguna palabra se parte a la mitad: si la más larga no cabe en la
+    // casilla, el texto se achica hasta que quepa. Un rótulo partido como
+    // «Ver sió n» no está en el formato y no debe salir.
+    const tam = (() => {
+      const pedido = o.size ?? 6.5
+      const limpio = soloLoQueDibuja(s)
+      if (w <= 3) return pedido
+      // Se prueba el tamaño pedido y, si al repartir el texto en líneas
+      // alguna palabra se queda cortada, se baja hasta que no pase.
+      const cabeEntero = (t: number) => {
+        doc.setFontSize(t)
+        const lineas = doc.splitTextToSize(limpio, w - 2) as string[]
+        return lineas.join(' ').replace(/\s+/g, ' ').trim()
+          === limpio.replace(/\s+/g, ' ').trim()
+      }
+      let t = pedido
+      for (let i = 0; i < 12 && !cabeEntero(t); i++) t = Math.max(3, t * 0.88)
+      return t
+    })()
+    doc.setFontSize(tam)
     doc.setTextColor(...(o.color ?? C.oscuro))
     const lineas = doc.splitTextToSize(soloLoQueDibuja(s), w - 2)
     const alto = lineas.length * tam * 0.36
@@ -578,11 +605,15 @@ export async function exportarInspeccion(
       lugar: ['LUGAR', lugarDe(inspeccion)],
       hora: ['HORA INSPECCIÓN', inspeccion.hora ?? ''],
     }
-    const DE_ABAJO = {
-      fecha: ['RESPONSABLE DE LA INSPECCIÓN', inspeccion.responsable_nombre ?? ''],
-      lugar: ['CARGO', inspeccion.responsable_cargo ?? ''],
-      hora: ['RESPONSABLE DEL LUGAR', inspeccion.responsable_lugar ?? ''],
+    // La fila de abajo no sigue el orden de la de arriba: va siempre en su
+    // propio orden, el que tenga la hoja.
+    const DE_ABAJO: Record<string, [string, string]> = {
+      responsable: ['RESPONSABLE DE LA INSPECCIÓN', inspeccion.responsable_nombre ?? ''],
+      cargo: ['CARGO', inspeccion.responsable_cargo ?? ''],
+      responsable_lugar: ['RESPONSABLE DEL LUGAR', inspeccion.responsable_lugar ?? ''],
+      area: ['ÁREA', inspeccion.finca_nombre ?? ''],
     }
+    const ABAJO = ENC.abajo ?? ['responsable', 'cargo', 'responsable_lugar']
     if (cuantasDatos >= 3) {
       // Tres filas: fecha y hora arriba, responsable y cargo en medio, y el
       // lugar con su responsable abajo, que es como está en esa hoja.
@@ -600,9 +631,9 @@ export async function exportarInspeccion(
       ENC.campos.forEach((campo, i) => {
         const [c0, c1, c2] = ENC.datos[i]
         const [rotA, valA] = DE_ARRIBA[campo]
-        const [rotB, valB] = DE_ABAJO[campo]
         par(c0, c1, c2, y, h1, rotA, valA, i === 0)
-        par(c0, c1, c2, yFila2, h2, rotB, valB, i === 0)
+        const deAbajo = DE_ABAJO[ABAJO[i] ?? '']
+        if (deAbajo) par(c0, c1, c2, yFila2, h2, deAbajo[0], deAbajo[1], i === 0)
       })
     }
 
@@ -721,7 +752,8 @@ export async function exportarInspeccion(
     let indice = 0
     for (const g of grupos) {
       const nCr = g.criterios.length
-      if (g.respuesta !== 'doble' && !g.criterios.some(x => (x as { enCasillas?: boolean }).enCasillas)) {
+      if ((g.respuesta !== 'doble' || formato.criterios_nombrables)
+        && !g.criterios.some(x => (x as { enCasillas?: boolean }).enCasillas)) {
         rotulo(xCriterio(indice), (enFila ? y : y + hInd),
           xCriterio(indice + nCr) - xCriterio(indice), hBan,
           g.titulo.toUpperCase(),
@@ -754,22 +786,27 @@ export async function exportarInspeccion(
           // El nombre arriba, abarcando las dos casillas, y debajo cómo se
           // responde: una X en la que corresponda.
           const w = anchoCrit(i), x0 = xCriterio(i)
-          const hNom = hCrit * 0.42
-          celda(x0, yT, w, hBan + hNom, cr.titulo,
+          // Con columnas nombrables el nombre va en su propia fila, debajo
+          // de la banda del grupo, y las casillas en la suya.
+          const hCas = FILAS.casillas != null ? pt(FILAS.casillas) : hCrit * 0.58
+          const hNom = formato.criterios_nombrables ? hCrit - hCas : hCrit * 0.42
+          celda(x0, formato.criterios_nombrables ? yT + hBan : yT,
+            w, formato.criterios_nombrables ? hNom : hBan + hNom, nombreDe(cr),
             { bold: true, size: 5.2, fondo: C.crema,
               grueso: { left: k === 0, right: bordes.right } })
           opcionesDe(cr).forEach((op, j) => {
-            celda(x0 + j * (w / 2), yT + hBan + hNom, w / 2, hCrit - hNom, op,
+            celda(x0 + j * (w / 2), yT + hBan + hNom,
+              w / 2, formato.criterios_nombrables ? hCas : hCrit - hNom, op,
               { bold: true, size: 4.4, fondo: C.crema,
                 grueso: { bottom: true, left: k === 0 && j === 0,
                   right: bordes.right && j === 1 } })
           })
         } else if (CF && CF.girar === false) {
-          celda(xCriterio(i), yT + hBan, anchoCrit(i), hCrit, cr.titulo,
+          celda(xCriterio(i), yT + hBan, anchoCrit(i), hCrit, nombreDe(cr),
             { bold: true, size: 5.4, fondo: C.crema, grueso: bordes })
         } else {
           celdaGirada(xCriterio(i), yT + hBan, anchoCriterio, hCrit,
-            cr.titulo, { grueso: bordes })
+            nombreDe(cr), { grueso: bordes })
         }
       })
       indice += nCr
@@ -1405,12 +1442,13 @@ export async function exportarInspeccion(
     const ph = (n: number) => exh(n / 5.25)
     const DERH = M + exh(CH.total)
     const it = items[0]
-    const dicho = (clave: string) =>
-      String((it?.notas ?? {})[clave] ?? (it?.respuestas ?? {})[clave] ?? '')
-    const anotado = (clave: string): Record<string, string>[] => {
-      const v = (it?.inventario ?? {})[clave]
-      return Array.isArray(v) ? v as Record<string, string>[] : []
-    }
+    // Lo diligenciado del formulario vive en las notas del único renglón:
+    // los campos por su clave y las celdas como «plan.2.responsable».
+    const dicho = (clave: string) => String((it?.notas ?? {})[clave] ?? '')
+    const enCelda = (clave: string, fila: number, col: string) =>
+      dicho(`${clave}.${fila}.${col}`)
+    const hayEnLaFila = (clave: string, fila: number, cols: { clave: string }[]) =>
+      cols.some(c => enCelda(clave, fila, c.clave) !== '')
 
     const porHoja = new Map<number, typeof CH.secciones>()
     for (const sec of CH.secciones) {
@@ -1469,7 +1507,6 @@ export async function exportarInspeccion(
               fila.texto.toUpperCase(), { size: 5.6 })
           } else {
             // La cabecera de la tabla y debajo sus renglones.
-            const anotaciones = anotado(fila.clave)
             if (fila.numerada) {
               rotulo(M + exh(sec.anchoRotulo), yF,
                 exh(fila.columnas[0].x0 - sec.anchoRotulo), hF, 'N°', { size: 5 })
@@ -1481,7 +1518,7 @@ export async function exportarInspeccion(
             for (let r = 0; r < fila.renglones; r++) {
               const yR = yF + hF + r * ph(fila.altoRenglon)
               const hR = ph(fila.altoRenglon)
-              const dato = anotaciones[r]
+              const escrito = hayEnLaFila(fila.clave, r, fila.columnas)
               if (fila.numerada) {
                 celda(M + exh(sec.anchoRotulo), yR,
                   exh(fila.columnas[0].x0 - sec.anchoRotulo), hR, String(r + 1),
@@ -1489,11 +1526,11 @@ export async function exportarInspeccion(
               }
               fila.columnas.forEach(col => {
                 celda(M + exh(col.x0), yR, exh(col.x1 - col.x0), hR,
-                  String(dato?.[col.clave] ?? ''),
+                  enCelda(fila.clave, r, col.clave),
                   { size: 6, color: C.negro, alinear: 'left' })
               })
               // Lo que no se usó queda tachado, como en el papel.
-              if (!dato && inspeccion.estado === 'cerrada') {
+              if (!escrito && inspeccion.estado === 'cerrada') {
                 doc.setDrawColor(70, 70, 70); doc.setLineWidth(0.5)
                 const xi = M + exh(fila.columnas[0].x0)
                 doc.line(xi, yR + hR, DERH, yR)
