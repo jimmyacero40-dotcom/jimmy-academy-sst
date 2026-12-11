@@ -339,7 +339,9 @@ export async function exportarInspeccion(
   const totalPt = vertical ? ptVertical : transpuesta
     ? FILAS_T.titulo + FILAS_T.rotuloDoc + FILAS_T.valorDoc + FILAS_T.respiro
       + FILAS_T.datos1 + FILAS_T.datos2 + FILAS_T.indicaciones
-      + FILAS_T.elementoTitulo + FILAS_T.lugarRotulo + FILAS_T.lugarValor
+      + FILAS_T.elementoTitulo
+      + Math.max(1, (formato.columnas_elemento ?? []).flatMap(b => b.columnas ?? []).length)
+        * (FILAS_T.lugarRotulo + FILAS_T.lugarValor)
       + FILAS_T.calificacion + FILAS_T.marcas
       + ptCriteriosT + FILAS_T.observaciones + FILAS_T.firma
     : FILAS.titulo + FILAS.rotuloDoc + FILAS.valorDoc + FILAS.respiro
@@ -839,10 +841,13 @@ export async function exportarInspeccion(
   ): number => {
     const g = grupos[cara]
     const deInventario = g?.respuesta === 'inventario'
+    const datosElem = colsIdent.length ? colsIdent
+      : [{ clave: 'ubicacion', etiqueta: 'LUGAR DE UBICACIÓN' } as ColumnaElemento]
     const hTit = pt(FILAS_T.elementoTitulo), hRot = pt(FILAS_T.lugarRotulo)
     const hVal = pt(FILAS_T.lugarValor), hCal = pt(FILAS_T.calificacion)
     const hMar = pt(FILAS_T.marcas)
-    const altoCabecera = hTit + hRot + hVal + (deInventario ? 0 : hCal + hMar)
+    const altoCabecera = hTit + datosElem.length * (hRot + hVal)
+      + (deInventario ? 0 : hCal + hMar)
     const wObs = anchoElemT - anchoMarcaT * 3
     const comoLlamarlos = (formato.tipo_recurso ?? 'elemento').toUpperCase()
 
@@ -861,13 +866,16 @@ export async function exportarInspeccion(
       const ultimo = n === POR_HOJA - 1
       rotulo(x, y, w, hTit, `${comoLlamarlos} N°${n + 1}`,
         { size: 6.5, grueso: { top: true, left: true, right: ultimo } })
-      rotulo(x, y + hTit, w, hRot, 'LUGAR DE UBICACIÓN',
-        { size: 5.5, grueso: { left: true, right: ultimo } })
-      celda(x, y + hTit + hRot, w, hVal, it ? valorDe(it, 'ubicacion') : '',
-        { size: 6, grueso: { left: true, right: ultimo } })
+      datosElem.forEach((col, d) => {
+        const yD = y + hTit + d * (hRot + hVal)
+        rotulo(x, yD, w, hRot, col.etiqueta.toUpperCase(),
+          { size: 5.5, grueso: { left: true, right: ultimo } })
+        celda(x, yD + hRot, w, hVal, it ? valorDe(it, col.clave) : '',
+          { size: 6, grueso: { left: true, right: ultimo } })
+      })
 
       if (!deInventario) {
-        const yCal = y + hTit + hRot + hVal
+        const yCal = y + hTit + datosElem.length * (hRot + hVal)
         celda(x, yCal, anchoMarcaT * 3, hCal, 'CALIFICACIÓN',
           { bold: true, size: 5.5, fondo: C.crema, grueso: { left: true } })
         celda(xObsT(n), yCal, wObs, hCal, 'OBSERVACIONES',

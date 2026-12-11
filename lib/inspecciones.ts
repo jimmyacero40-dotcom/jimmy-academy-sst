@@ -1513,6 +1513,79 @@ export const FR29: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   ],
 }
 
+
+// ─── El formato AVC-FR24, inspección a duchas y lavaojos de emergencia ───
+
+/**
+ * La misma hoja del de puntos ecológicos: tres equipos en columnas y los
+ * ítems en filas. Lo propio de este es que por cada equipo se apunta
+ * también quién responde del área, no solo dónde está.
+ */
+export const FR24: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
+  cortes_t: {
+    encabezado: {
+      logo: 45.3,
+      doc: [58.2, 90.4, 116.2, 167.7, 225.7],
+      campos: ['fecha', 'lugar', 'hora'],
+      datos: [[0, 45.3, 84.0], [84.0, 96.9, 129.1], [129.1, 142.0, 174.2]],
+      periodicidad: [174.2, 187.0, 199.9, 206.4, 219.3, 225.7],
+    },
+    // Esta hoja no lleva banda lateral: la primera columna es el número.
+    rotulo: 0, numero: 5.0, aspecto: 45.3, porElemento: 58.0,
+    fraccionMarca: 0.11,
+  },
+  codigo: 'AVC-FR24',
+  version: '1',
+  nombre: 'Inspección de duchas y lava ojos de emergencia',
+  tipo_recurso: 'ducha',
+  periodicidad: 'trimestral',   // es la que viene marcada con X en el Excel
+  indicaciones: 'El formato permite verificar hasta tres equipos. Registre '
+    + 'el lugar y el responsable del área y evalúe cada ítem marcando con una '
+    + 'X para C (Cumple), NC (No cumple) o NA (No aplica).',
+  campos_elemento: [],
+  pie_imagen: null,
+  pie_titulo: null,
+  // La fecha que trae el Excel del formato.
+  fecha_responsable: '2026-03-08',
+  fecha_revision: null,
+  orientacion: 'elementos-en-columnas',
+  // Tres equipos por hoja: si hay más, se abre otra, como dice el formato.
+  filas_elemento: 3,
+  revision: 1,
+  columnas_elemento: [
+    {
+      titulo: null,
+      columnas: [
+        { clave: 'ubicacion', etiqueta: 'Ubicación', ancho: 20 },
+        { clave: 'responsable', etiqueta: 'Responsable', ancho: 20 },
+      ],
+    },
+  ],
+  grupos: [
+    {
+      id: 'items',
+      titulo: 'Ítem verificar',
+      criterios: [
+        { id: 'items-1', titulo: 'El acceso al equipo se encuentra libre de obstáculos' },
+        { id: 'items-2', titulo: 'El recorrido hacia el equipo es seguro y sin riesgos' },
+        { id: 'items-3', titulo: 'El equipo se encuentra ubicado cerca del área de riesgo' },
+        { id: 'items-4', titulo: 'Existe señalización que identifica la ducha o lavaojos' },
+        { id: 'items-5', titulo: 'La señalización es visible y se encuentra en buen estado' },
+        { id: 'items-6', titulo: 'El equipo se encuentra firmemente instalado' },
+        { id: 'items-7', titulo: 'El equipo no presenta corrosión, fugas o daños estructurales' },
+        { id: 'items-8', titulo: 'Las boquillas del lavaojos se encuentran limpias y sin obstrucciones' },
+        { id: 'items-9', titulo: 'El sistema de activación funciona correctamente' },
+        { id: 'items-10', titulo: 'El agua fluye de manera uniforme en el lavaojos' },
+        { id: 'items-11', titulo: 'El sistema permanece activado sin necesidad de sostener el mecanismo' },
+        { id: 'items-12', titulo: 'El equipo y área alrededor del equipo se encuentra limpia y ordenada' },
+        { id: 'items-13', titulo: 'El drenaje permite evacuar el agua adecuadamente' },
+        { id: 'items-14', titulo: 'El equipo se encuentra disponible para uso inmediato' },
+      ],
+    },
+  ],
+  activo: true,
+}
+
 // ─── El formato AVC-FR30, puntos ecológicos ──────────────────────────────
 // La hoja de columnas, como la de botiquines: hasta tres puntos uno al lado
 // del otro y los doce ítems bajando por la izquierda. Un solo bloque, así
@@ -1530,7 +1603,7 @@ export const FR30: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'elementos-en-columnas',
   filas_elemento: 3,
-  revision: 2,
+  revision: 3,
   cortes_t: {
     encabezado: {
       logo: 45.3,
@@ -1540,7 +1613,7 @@ export const FR30: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
       periodicidad: [174.2, 187.0, 199.9, 206.4, 219.3, 225.7],
     },
     // Esta hoja no lleva banda lateral: la primera columna es el número.
-    rotulo: 0, numero: 5.0, aspecto: 45.3, porElemento: 62.9,
+    rotulo: 0, numero: 5.0, aspecto: 45.3, porElemento: 58.0,
     fraccionMarca: 0.11,
   },
   columnas_elemento: [
