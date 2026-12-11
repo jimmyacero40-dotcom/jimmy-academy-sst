@@ -548,7 +548,8 @@ export default function DiligenciarPage() {
                         }
 
                         return (
-                          <div key={cr.id} className="flex items-center gap-2 py-0.5">
+                          <div key={cr.id} className="py-0.5">
+                           <div className="flex items-center gap-2">
                             <div className="flex items-center gap-1.5 min-w-0 flex-1">
                               <span className="text-xs truncate" style={{ color: 'var(--text)' }}>
                                 {cr.titulo}
@@ -574,6 +575,19 @@ export default function DiligenciarPage() {
                                 )
                               })}
                             </div>
+                           </div>
+                           {(m === 'NC' || String(it.notas?.[cr.id] ?? '').trim()) && (
+                             <input
+                               defaultValue={it.notas?.[cr.id] ?? ''}
+                               disabled={!editable}
+                               onBlur={e => guardarItem(it.id, {
+                                 notas: { ...(it.notas ?? {}), [cr.id]: e.target.value },
+                               })}
+                               placeholder="Qué fue lo que no cumplió (va a la Matriz de Mejoras)"
+                               className="w-full h-7 rounded-lg px-2 text-[11px] mt-1"
+                               style={{ ...estiloCampo,
+                                 border: '1px solid rgba(239,68,68,0.3)' }} />
+                           )}
                           </div>
                         )
                       })}

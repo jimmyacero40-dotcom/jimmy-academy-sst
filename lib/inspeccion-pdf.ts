@@ -822,7 +822,10 @@ export async function exportarInspeccion(
               grueso: { left: k === 0, bottom: ultimaFila },
             })
           })
-          celda(xObsT(n), y, wObs, h, '', {
+          // La observación que se escribió al lado de este criterio.
+          celda(xObsT(n), y, wObs, h,
+            String(deLaHoja[n]?.notas?.[cr.id] ?? ''), {
+            size: 5, alinear: 'left',
             grueso: { right: ultimo, bottom: ultimaFila },
           })
         }
