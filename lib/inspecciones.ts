@@ -81,6 +81,21 @@ export interface GrupoCriterios {
   respuesta?: TipoRespuesta
 }
 
+/**
+ * Un renglón del plan de acción.
+ *
+ * Nace de un criterio en no cumple: qué se va a hacer, quién responde y con
+ * qué registro de la Matriz de Mejoras quedó enlazado. El número del
+ * registro no se escribe a mano: lo pone la plataforma al cerrar.
+ */
+export interface RenglonPlan {
+  actividad?: string | null
+  responsable?: string | null
+  /** El consecutivo del registro de la Matriz, por ejemplo R-188. */
+  registro?: string | null
+  registro_id?: string | null
+}
+
 /** Lo que se anota de un insumo: cuántos, hasta cuándo y cómo está. */
 export interface RenglonInventario {
   cantidad?: number | null
@@ -163,7 +178,7 @@ export interface Formato {
    * columna, tres por hoja. Es la misma inspección dibujada al revés: el
    * modelo de datos no cambia, cambia la hoja.
    */
-  orientacion: 'elementos-en-filas' | 'elementos-en-columnas'
+  orientacion: 'elementos-en-filas' | 'elementos-en-columnas' | 'un-elemento-por-hoja'
   /**
    * Cuántos renglones de elementos trae impresa la hoja.
    *
@@ -268,6 +283,10 @@ export interface ItemInspeccion {
   respuestas: Record<string, Marca>
   /** Lo anotado de cada insumo, cuando el formato lo pide. */
   inventario?: Record<string, RenglonInventario>
+  /** Lo que se escribió al lado de un criterio, en su casilla. */
+  notas?: Record<string, string>
+  /** El plan de acción de un criterio en no cumple. */
+  plan?: Record<string, RenglonPlan>
   /** Qué se encontró. Obligatorio si hay algún NC. */
   hallazgo: string | null
   foto: string | null
@@ -715,6 +734,99 @@ export const FR116: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
         { id: 'gafa', titulo: 'Gafa de seguridad' },
         { id: 'respirador', titulo: 'Respirador' },
         { id: 'guantes', titulo: 'Guantes' },
+      ],
+    },
+  ],
+}
+
+// ─── El formato AVC-FR21, inspección a reservorios ───────────────────────
+// Esta hoja es vertical y lleva un solo reservorio: los criterios bajan por
+// la izquierda con su casilla de C, NC y N/A y su observación al lado, cada
+// grupo con su total, y al final el plan de acción.
+
+export const FR21: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
+  codigo: 'AVC-FR21',
+  version: '1',
+  nombre: 'Inspección a reservorios',
+  tipo_recurso: 'reservorio',
+  periodicidad: 'trimestral',   // es la que viene marcada con X en el Excel
+  indicaciones: 'Para evaluar un numeral en una inspección, primero '
+    + 'determine si es Aplicable (X) o No Aplicable (X). 1. Si Aplica, '
+    + 'evalúe si Cumple (C), No Cumple (NC) o No Aplica (NA) para ese '
+    + 'numeral.',
+  campos_elemento: [],
+  orientacion: 'un-elemento-por-hoja',
+  // Un reservorio por hoja: la hoja entera es de uno solo.
+  filas_elemento: 1,
+  revision: 1,
+  columnas_elemento: [
+    {
+      titulo: null,
+      columnas: [
+        { clave: 'ubicacion', etiqueta: 'Lugar', ancho: 68.5 },
+      ],
+    },
+  ],
+  pie_imagen: null,
+  pie_titulo: null,
+  fecha_responsable: '2025-03-08',
+  fecha_revision: null,
+  activo: true,
+  // Los cinco bloques del Excel, con sus criterios en el mismo orden.
+  grupos: [
+    {
+      id: 'locativas',
+      titulo: 'A. Condiciones locativas',
+      criterios: [
+        { id: 'locativas-1', titulo: 'El área del reservorio se encuentra libre de obstáculos que puedan generar riesgo de caída' },
+        { id: 'locativas-2', titulo: 'Los bordes del reservorio se encuentran estables y sin erosión' },
+        { id: 'locativas-3', titulo: 'Los accesos al reservorio son seguros y transitables' },
+        { id: 'locativas-4', titulo: 'Existen superficies antideslizantes o condiciones seguras en zonas de tránsito' },
+        { id: 'locativas-5', titulo: 'El área se mantiene en condiciones adecuadas de orden y aseo' },
+      ],
+    },
+    {
+      id: 'rescate',
+      titulo: 'B. Equipos de rescate acuático',
+      criterios: [
+        { id: 'rescate-1', titulo: 'Existe aro salvavidas disponible' },
+        { id: 'rescate-2', titulo: 'El aro salvavidas cuenta con cuerda flotante' },
+        { id: 'rescate-3', titulo: 'El aro salvavidas se encuentra en buen estado' },
+        { id: 'rescate-4', titulo: 'Existe pértiga o gancho de rescate' },
+        { id: 'rescate-5', titulo: 'La pértiga se encuentra accesible y en buen estado' },
+        { id: 'rescate-6', titulo: 'Existe chaleco salvavidas disponible' },
+        { id: 'rescate-7', titulo: 'Los equipos de rescate se encuentran accesibles y señalizados' },
+      ],
+    },
+    {
+      id: 'senalizacion',
+      titulo: 'C. Señalización y control de acceso',
+      criterios: [
+        { id: 'senalizacion-1', titulo: 'Existe señalización de peligro – riesgo de caída al agua' },
+        { id: 'senalizacion-2', titulo: 'Existe señalización de prohibido nadar' },
+        { id: 'senalizacion-3', titulo: 'La señalización es visible y legible' },
+        { id: 'senalizacion-4', titulo: 'El reservorio cuenta con control de acceso o delimitación' },
+        { id: 'senalizacion-5', titulo: 'La señalización se encuentra en buen estado' },
+      ],
+    },
+    {
+      id: 'emergencias',
+      titulo: 'D. Recursos para atención de emergencias',
+      criterios: [
+        { id: 'emergencias-1', titulo: 'Existe acceso para atención de emergencias (botiquín, camillas)' },
+        { id: 'emergencias-2', titulo: 'El área permite evacuación segura en caso de emergencia' },
+        { id: 'emergencias-3', titulo: 'Existe disponibilidad de comunicación para reporte de emergencias' },
+        { id: 'emergencias-4', titulo: 'El personal conoce el procedimiento de atención de emergencias' },
+      ],
+    },
+    {
+      id: 'ambientales',
+      titulo: 'E. Condiciones ambientales del reservorio',
+      criterios: [
+        { id: 'ambientales-1', titulo: 'El reservorio se encuentra libre de residuos sólidos' },
+        { id: 'ambientales-2', titulo: 'No se evidencian condiciones de contaminación del agua' },
+        { id: 'ambientales-3', titulo: 'No existe proliferación excesiva de algas o vegetación' },
+        { id: 'ambientales-4', titulo: 'Las condiciones del reservorio no generan riesgos adicionales' },
       ],
     },
   ],

@@ -44,7 +44,10 @@ const C = {
 }
 
 // Carta horizontal y un margen chico: la hoja de cálculo es ancha.
+/** Carta acostada, que es como van casi todos los formatos de la casa. */
 const W = 279.4, H = 215.9, M = 5.5
+/** Carta de pie, para los formatos que llevan un solo elemento por hoja. */
+const W_VERT = 215.9, H_VERT = 279.4
 
 /** El grueso de los bordes, como en la hoja: unos van finos y otros gruesos. */
 const FINO = 0.17, GRUESO = 0.5
@@ -76,6 +79,34 @@ const FILAS = {
  * cabecera de la tabla para abajo: cada botiquín tiene su propia cabecera
  * con el lugar donde está, y los criterios bajan por la izquierda.
  */
+/**
+ * Los altos de la hoja de pie, en puntos de Excel, del AVC-FR21.
+ *
+ * Esta hoja no es una matriz: lleva un solo elemento y los criterios bajan
+ * uno por uno, agrupados en bloques, cada bloque con su total. Debajo va el
+ * plan de acción, que es lo que sale de los criterios en no cumple.
+ */
+const FILAS_V = {
+  titulo: 45, rotuloDoc: 19, valorDoc: 19, respiro: 9,
+  datos: 35,            // tres filas iguales: fecha, responsable y lugar
+  indicaciones: 48,
+  grupoTitulo: 25, cabecera: 25, criterio: 30, total: 24,
+  totalGeneral: 29,
+  planTitulo: 24, planCabecera: 27, planFila: 50,
+  antesFirma: 14, firma: 28,
+}
+
+/** Los cortes de la hoja de pie, en caracteres de Excel. Ancho total 170,2. */
+const COLS_V = {
+  total: 170.2,
+  numero: 4.8,          // columna A
+  aspecto: 73.3,        // hasta F
+  c: 79.8, nc: 86.2, na: 92.6,
+  observaciones: 170.2, // de J a AC
+  // El plan de acción: N°, actividad, responsable y el registro de la Matriz.
+  planActividad: 133.0, planResponsable: 153.2, planRegistro: 170.2,
+}
+
 const FILAS_T = {
   titulo: 54, rotuloDoc: 23, valorDoc: 23, respiro: 9,
   datos1: 34, datos2: 37, indicaciones: 30,
@@ -165,9 +196,19 @@ export async function exportarInspeccion(
   logo?: string | null,
 ) {
   const { default: jsPDF } = await import('jspdf')
-  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'letter' })
 
-  const formato = (inspeccion.formato ?? {}) as Formato
+  const formatoCrudo = (inspeccion.formato ?? {}) as Formato
+  // El formato de reservorios lleva un solo elemento por hoja y va de pie.
+  const vertical = formatoCrudo.orientacion === 'un-elemento-por-hoja'
+  const doc = new jsPDF({
+    orientation: vertical ? 'portrait' : 'landscape',
+    unit: 'mm', format: 'letter',
+  })
+  // De aquí en adelante W y H son los de ESTA hoja, no los de la casa.
+  const W = vertical ? W_VERT : 279.4
+  const H = vertical ? H_VERT : 215.9
+
+  const formato = formatoCrudo
   const criterios = criteriosDe({ grupos: formato.grupos ?? [] })
   const items = inspeccion.items ?? []
   const grupos = (formato.grupos ?? []).filter(g => g.criterios.length)
@@ -205,10 +246,28 @@ export async function exportarInspeccion(
     + (i > 0 ? FILAS_T.grupoCabecera : 0)
   const ptCriteriosT = Math.max(1, ...grupos.map((_, i) => ptDeLaCara(i)))
 
-  const totalChars = transpuesta
+  // El plan de acción trae siete renglones impresos, como el Excel; si los
+  // no cumple son más, la hoja crece para que quepan todos.
+  const PLAN_IMPRESOS = 7
+  const noCumple = vertical
+    ? criterios.filter(cr => (items[0]?.respuestas?.[cr.id]) === 'NC')
+    : []
+  const filasPlan = Math.max(PLAN_IMPRESOS, noCumple.length)
+
+  const ptVertical =
+    FILAS_V.titulo + FILAS_V.rotuloDoc + FILAS_V.valorDoc + FILAS_V.respiro
+    + FILAS_V.datos * 3 + FILAS_V.indicaciones
+    + grupos.reduce((acc, g) => acc
+        + FILAS_V.grupoTitulo + FILAS_V.cabecera
+        + g.criterios.length * FILAS_V.criterio + FILAS_V.total, 0)
+    + FILAS_V.totalGeneral
+    + FILAS_V.planTitulo + FILAS_V.planCabecera + filasPlan * FILAS_V.planFila
+    + FILAS_V.antesFirma + FILAS_V.firma
+
+  const totalChars = vertical ? COLS_V.total : transpuesta
     ? COLS_T.rotulo + COLS_T.numero + COLS_T.aspecto + POR_HOJA * COLS_T.porElemento
     : colsIdent.reduce((s, c) => s + anchoCol(c), 0) + criterios.length * ANCHO_CRITERIO
-  const totalPt = transpuesta
+  const totalPt = vertical ? ptVertical : transpuesta
     ? FILAS_T.titulo + FILAS_T.rotuloDoc + FILAS_T.valorDoc + FILAS_T.respiro
       + FILAS_T.datos1 + FILAS_T.datos2 + FILAS_T.indicaciones
       + FILAS_T.elementoTitulo + FILAS_T.lugarRotulo + FILAS_T.lugarValor
@@ -785,6 +844,280 @@ export async function exportarInspeccion(
     return y
   }
 
+
+  /**
+   * El cuerpo de la hoja de pie: un solo elemento, los bloques uno debajo
+   * del otro con su total, el total general y el plan de acción.
+   *
+   * Los cortes son los del Excel y van por proporción del ancho de la hoja,
+   * no en caracteres absolutos, para que el último caiga justo en el borde.
+   */
+  const cuerpoVertical = (yDesde: number, it: ItemInspeccion | undefined): number => {
+    let y = yDesde
+    const vx = (chars: number) => M + (W - M * 2) * (chars / COLS_V.total)
+    // Dónde TERMINA cada columna, que es como vienen los cortes del Excel.
+    const xNum = vx(COLS_V.numero)
+    const xAsp = vx(COLS_V.aspecto)
+    const finC = vx(COLS_V.c), finNC = vx(COLS_V.nc), finNA = vx(COLS_V.na)
+    const DERV = W - M
+
+    const hTit = pt(FILAS_V.grupoTitulo), hCab = pt(FILAS_V.cabecera)
+    const hCrit = pt(FILAS_V.criterio), hTot = pt(FILAS_V.total)
+
+    /** Las tres casillas de marca de un renglón, y su observación al lado. */
+    const tresCasillas = (
+      yy: number, h: number, marcada: string | undefined,
+      texto: string, abajo: boolean,
+    ) => {
+      ;([['C', xAsp, finC], ['NC', finC, finNC], ['NA', finNA ? finNC : finNC, finNA]] as const)
+        .forEach(([marca, x0, x1]) => {
+          celda(x0, yy, x1 - x0, h, marcada === marca ? 'X' : '',
+            { bold: true, size: 8, color: C.negro, grueso: { bottom: abajo } })
+        })
+      celda(finNA, yy, DERV - finNA, h, texto,
+        { size: 5.6, alinear: 'left', grueso: { right: true, bottom: abajo } })
+    }
+
+    for (const g of grupos) {
+      // El nombre del bloque, en su banda verde de lado a lado.
+      rotulo(M, y, DERV - M, hTit, g.titulo.toUpperCase(),
+        { size: 7, grueso: { left: true, right: true, top: true } })
+      y += hTit
+
+      // La cabecera de columnas se repite en cada bloque, como en el Excel.
+      celda(M, y, xNum - M, hCab, 'N°',
+        { bold: true, size: 6.5, fondo: C.crema, grueso: { left: true } })
+      celda(xNum, y, xAsp - xNum, hCab, 'ASPECTO A EVALUAR',
+        { bold: true, size: 7, fondo: C.crema })
+      celda(xAsp, y, finC - xAsp, hCab, 'C', { bold: true, size: 6.5, fondo: C.crema })
+      celda(finC, y, finNC - finC, hCab, 'NC', { bold: true, size: 6.5, fondo: C.crema })
+      celda(finNC, y, finNA - finNC, hCab, 'N/A', { bold: true, size: 6.5, fondo: C.crema })
+      celda(finNA, y, DERV - finNA, hCab, 'OBSERVACIONES',
+        { bold: true, size: 6.5, fondo: C.crema, grueso: { right: true } })
+      y += hCab
+
+      g.criterios.forEach((cr, i) => {
+        const ultimo = i === g.criterios.length - 1
+        celda(M, y, xNum - M, hCrit, String(i + 1),
+          { size: 6, grueso: { left: true, bottom: ultimo } })
+        celda(xNum, y, xAsp - xNum, hCrit, cr.titulo,
+          { size: 6, alinear: 'left', grueso: { bottom: ultimo } })
+        const m = it?.respuestas?.[cr.id]
+        celda(xAsp, y, finC - xAsp, hCrit, m === 'C' ? 'X' : '',
+          { bold: true, size: 8, color: C.negro, grueso: { bottom: ultimo } })
+        celda(finC, y, finNC - finC, hCrit, m === 'NC' ? 'X' : '',
+          { bold: true, size: 8, color: C.negro, grueso: { bottom: ultimo } })
+        celda(finNC, y, finNA - finNC, hCrit, m === 'NA' ? 'X' : '',
+          { bold: true, size: 8, color: C.negro, grueso: { bottom: ultimo } })
+        celda(finNA, y, DERV - finNA, hCrit, String(it?.notas?.[cr.id] ?? ''),
+          { size: 5.4, alinear: 'left', grueso: { right: true, bottom: ultimo } })
+        y += hCrit
+      })
+
+      // El total del bloque: lo que el Excel suma al final de cada uno.
+      const p = contar(it?.respuestas, g.criterios, it?.inventario)
+      rotulo(M, y, xAsp - M, hTot,
+        'TOTAL ' + g.titulo.replace(/^[A-Z]\.\s*/, '').toUpperCase(),
+        { size: 5.6, grueso: { left: true, bottom: true } })
+      celda(xAsp, y, finC - xAsp, hTot, String(p.c),
+        { bold: true, size: 7, grueso: { bottom: true } })
+      celda(finC, y, finNC - finC, hTot, String(p.nc),
+        { bold: true, size: 7, grueso: { bottom: true } })
+      celda(finNC, y, finNA - finNC, hTot, String(p.na),
+        { bold: true, size: 7, grueso: { bottom: true } })
+      celda(finNA, y, DERV - finNA, hTot, '',
+        { grueso: { right: true, bottom: true } })
+      y += hTot
+    }
+
+    // ── El total general ──────────────────────────────────────────────
+    const tot = contar(it?.respuestas, criterios, it?.inventario)
+    const hTG = pt(FILAS_V.totalGeneral)
+    rotulo(M, y, xAsp - M, hTG, 'TOTAL GENERAL',
+      { size: 7, grueso: { left: true, top: true, bottom: true } })
+    ;[tot.c, tot.nc, tot.na].forEach((n, k) => {
+      const x0 = [xAsp, finC, finNC][k], x1 = [finC, finNC, finNA][k]
+      celda(x0, y, x1 - x0, hTG, String(n),
+        { bold: true, size: 8.5, grueso: { top: true, bottom: true } })
+    })
+    celda(finNA, y, DERV - finNA, hTG,
+      tot.faltan ? `Faltan ${tot.faltan} por marcar`
+        : `Cumplimiento: ${tot.cumplimiento ?? 0}%`,
+      { bold: true, size: 6.5, grueso: { right: true, top: true, bottom: true } })
+    y += hTG
+
+    // ── El plan de acción ─────────────────────────────────────────────
+    // Sale de los criterios en no cumple: uno por cada cosa que arreglar,
+    // con el registro de la Matriz de Mejoras que le quedó enlazado.
+    const xAct = vx(COLS_V.planActividad), xResp = vx(COLS_V.planResponsable)
+    const hPT = pt(FILAS_V.planTitulo), hPC = pt(FILAS_V.planCabecera)
+    const hPF = pt(FILAS_V.planFila)
+
+    rotulo(M, y, DERV - M, hPT, 'PLAN DE ACCIÓN',
+      { size: 7.5, grueso: { left: true, right: true, top: true } })
+    y += hPT
+
+    celda(M, y, xNum - M, hPC, 'N°',
+      { bold: true, size: 6.5, fondo: C.crema, grueso: { left: true } })
+    celda(xNum, y, xAct - xNum, hPC, 'ACTIVIDAD',
+      { bold: true, size: 7, fondo: C.crema })
+    celda(xAct, y, xResp - xAct, hPC, 'RESPONSABLE',
+      { bold: true, size: 7, fondo: C.crema })
+    celda(xResp, y, DERV - xResp, hPC, 'N° REGISTRO MATRIZ MEJORAS',
+      { bold: true, size: 5.6, fondo: C.crema, grueso: { right: true } })
+    y += hPC
+
+    for (let f = 0; f < filasPlan; f++) {
+      const cr = noCumple[f]
+      const pl = cr ? it?.plan?.[cr.id] : undefined
+      const ultimo = f === filasPlan - 1
+      celda(M, y, xNum - M, hPF, cr ? String(f + 1) : '',
+        { size: 6, grueso: { left: true, bottom: ultimo } })
+      celda(xNum, y, xAct - xNum, hPF,
+        cr ? (pl?.actividad || cr.titulo) : '',
+        { size: 5.8, alinear: 'left', grueso: { bottom: ultimo } })
+      celda(xAct, y, xResp - xAct, hPF, pl?.responsable ?? '',
+        { size: 5.8, grueso: { bottom: ultimo } })
+      celda(xResp, y, DERV - xResp, hPF, pl?.registro ?? '',
+        { bold: true, size: 6.5, grueso: { right: true, bottom: ultimo } })
+      y += hPF
+    }
+
+    return y
+  }
+
+
+  /**
+   * El encabezado de la hoja de pie, con los cortes del AVC-FR21.
+   *
+   * Es el mismo esqueleto de siempre —logo, título, control del documento y
+   * los datos de la inspección— pero esta hoja reparte el ancho de otra
+   * manera y trae tres filas de datos en vez de dos.
+   */
+  const encabezadoVertical = (): number => {
+    const vx = (chars: number) => M + (W - M * 2) * (chars / COLS_V.total)
+    const DERV = W - M
+    const xLogo = vx(24.0)
+    let y = M
+
+    // El título, con el logo a su izquierda.
+    const hTitulo = pt(FILAS_V.titulo)
+    const hDoc = pt(FILAS_V.rotuloDoc) + pt(FILAS_V.valorDoc)
+    celda(M, y, xLogo - M, hTitulo + hDoc, '',
+      { grueso: { left: true, top: true, bottom: true, right: true } })
+    if (fotoLogo) imagen(fotoLogo, medLogo, M + 2, y + 2, xLogo - M - 4, hTitulo + hDoc - 4)
+    celda(xLogo, y, DERV - xLogo, hTitulo, (formato.nombre ?? '').toUpperCase(),
+      { bold: true, size: 11, grueso: { top: true, right: true, bottom: true } })
+    y += hTitulo
+
+    // El control del documento: los cinco datos de la fila 2 y 3 del Excel.
+    const cortes = [24.0, 56.9, 86.2, 115.2, 136.5, 170.2]
+    const rotulos = ['Versión', 'Código', 'Área', 'Fecha elaboración', 'Fecha de Revisión']
+    const valores = [
+      formato.version ?? '1', formato.codigo ?? '', 'SST',
+      ddmmaaaa(formato.fecha_responsable), ddmmaaaa(formato.fecha_revision),
+    ]
+    const hRot = pt(FILAS_V.rotuloDoc), hVal = pt(FILAS_V.valorDoc)
+    rotulos.forEach((t, k) => {
+      const x0 = vx(cortes[k]), x1 = vx(cortes[k + 1])
+      celda(x0, y, x1 - x0, hRot, t,
+        { bold: true, size: 6.5, grueso: { top: true, right: k === rotulos.length - 1 } })
+      celda(x0, y + hRot, x1 - x0, hVal, valores[k],
+        { size: 6.5, grueso: { bottom: true, right: k === rotulos.length - 1 } })
+    })
+    y += hRot + hVal + pt(FILAS_V.respiro)
+
+    // Los datos de la inspección: tres filas, con la periodicidad a la
+    // derecha abarcándolas, como en la hoja.
+    const hDatos = pt(FILAS_V.datos)
+    const cA = vx(24.0), cB = vx(79.8), cC = vx(101.0), cD = vx(129.4)
+    const filas: [string, string, string, string][] = [
+      ['FECHA DE LA INSPECCIÓN', ddmmaaaa(inspeccion.fecha),
+        'HORA', inspeccion.hora ?? ''],
+      ['RESPONSABLE DE LA INSPECCIÓN', inspeccion.responsable_nombre ?? '',
+        'CARGO', inspeccion.responsable_cargo ?? ''],
+      ['LUGAR', lugarDe(inspeccion),
+        'RESPONSABLE DEL LUGAR', inspeccion.responsable_lugar ?? ''],
+    ]
+    filas.forEach(([r1, v1, r2, v2], k) => {
+      const yy = y + k * hDatos
+      const abajo = k === filas.length - 1
+      rotulo(M, yy, cA - M, hDatos, r1,
+        { size: 5.4, grueso: { left: true, top: k === 0, bottom: abajo } })
+      celda(cA, yy, cB - cA, hDatos, v1,
+        { size: 6.5, grueso: { top: k === 0, bottom: abajo } })
+      rotulo(cB, yy, cC - cB, hDatos, r2,
+        { size: 5.4, grueso: { top: k === 0, bottom: abajo } })
+      celda(cC, yy, cD - cC, hDatos, v2,
+        { size: 6.5, grueso: { top: k === 0, bottom: abajo } })
+    })
+
+    // La periodicidad: el rótulo arriba y las cuatro opciones debajo.
+    rotulo(cD, y, DERV - cD, hDatos, 'PERIODICIDAD DE LA INSPECCIÓN',
+      { size: 5, grueso: { top: true, right: true } })
+    const anchoPer = (DERV - cD) / 2
+    PERIODICIDADES_FORMATO.forEach((o, i) => {
+      const fila = i % 2, col = Math.floor(i / 2)
+      const x0 = cD + col * anchoPer
+      const yy = y + hDatos + fila * hDatos
+      const abajo = fila === 1
+      rotulo(x0, yy, anchoPer * 0.66, hDatos, o.nombre.toUpperCase(),
+        { size: 5, grueso: { bottom: abajo } })
+      celda(x0 + anchoPer * 0.66, yy, anchoPer * 0.34, hDatos,
+        inspeccion.periodicidad === o.id ? 'X' : '',
+        { bold: true, size: 9, color: C.negro,
+          grueso: { bottom: abajo, right: col === 1 } })
+    })
+    y += hDatos * 3
+
+    // Las indicaciones, de lado a lado.
+    const hInd = pt(FILAS_V.indicaciones)
+    celda(M, y, DERV - M, hInd, 'Indicaciones: ' + (formato.indicaciones ?? ''),
+      { size: 5.4, alinear: 'left',
+        grueso: { left: true, right: true, top: true, bottom: true } })
+    return y + hInd
+  }
+
+
+  /**
+   * La firma de la hoja de pie.
+   *
+   * Esta hoja no lleva casilla de observaciones adicionales: el plan de
+   * acción hace ese papel, así que debajo solo va la raya de la firma.
+   */
+  const firmaVertical = (yDesde: number) => {
+    const vx = (chars: number) => M + (W - M * 2) * (chars / COLS_V.total)
+    const x0 = vx(42.6), x1 = vx(127.6)
+    const y = Math.min(yDesde + pt(FILAS_V.antesFirma), H - M - 7)
+
+    if (fotoFirma) {
+      const alto = Math.min(13, pt(FILAS_V.antesFirma) * 0.9)
+      imagen(fotoFirma, medFirma, x0, y - alto - 0.8, x1 - x0, alto)
+    }
+    doc.setDrawColor(...C.negro); doc.setLineWidth(0.5)
+    doc.line(x0, y, x1, y)
+    doc.setFontSize(8.5); doc.setFont('helvetica', 'bold')
+    doc.setTextColor(...C.negro)
+    doc.text('FIRMA DEL RESPONSABLE DE LA INSPECCIÓN', (x0 + x1) / 2, y + 3.8,
+      { align: 'center' })
+
+    const quienFirma = inspeccion.firma_nombre ?? inspeccion.responsable_nombre
+    doc.setFontSize(6.5); doc.setFont('helvetica', 'normal')
+    doc.setTextColor(...C.gris)
+    doc.text(soloLoQueDibuja([quienFirma, inspeccion.responsable_cargo]
+      .filter(Boolean).join(' - ')), (x0 + x1) / 2, y + 7, { align: 'center' })
+
+    // Y a la derecha, el consecutivo y si ya está cerrada.
+    doc.setFontSize(5.8); doc.setFont('helvetica', 'bold')
+    doc.setTextColor(...(inspeccion.estado === 'cerrada' ? C.verdeOk : C.rojo))
+    doc.text(soloLoQueDibuja(
+      `${inspeccion.consecutivo ?? ''} - `
+      + (inspeccion.estado === 'cerrada'
+        ? `Cerrada el ${ddmmaaaa(String(inspeccion.cerrada_at ?? '').slice(0, 10))}`
+        : 'BORRADOR, todavía no está cerrada')),
+      W - M, y + 7, { align: 'right' })
+  }
+
   // ── Las hojas ───────────────────────────────────────────────────────
   const tandas = Math.max(1, Math.ceil(items.length / POR_HOJA))
   // La hoja transpuesta lleva cada bloque en su propia cara, así que de cada
@@ -795,13 +1128,25 @@ export async function exportarInspeccion(
 
   for (let hoja = 0; hoja < hojas; hoja++) {
     if (hoja > 0) doc.addPage()
-    let y = encabezado()
+    let y = vertical ? encabezadoVertical() : encabezado()
 
     const tanda = Math.floor(hoja / caras)
     const cara = hoja % caras
 
     // Los trece renglones: los que sobran salen en blanco, como en el papel.
     const deLaHoja = items.slice(tanda * POR_HOJA, (tanda + 1) * POR_HOJA)
+
+    if (vertical) {
+      // Un reservorio por hoja: la hoja entera es de uno solo.
+      y = cuerpoVertical(y, deLaHoja[0])
+      firmaVertical(y)
+      if (hojas > 1) {
+        doc.setFontSize(6); doc.setFont('helvetica', 'normal')
+        doc.setTextColor(...C.gris)
+        doc.text(`Hoja ${hoja + 1} de ${hojas}`, W - M, M - 1.2, { align: 'right' })
+      }
+      continue
+    }
 
     if (transpuesta) {
       y = cuerpoTranspuesto(y, deLaHoja, cara)

@@ -11,7 +11,7 @@
 
 export type TipoRecurso =
   | 'extintor' | 'botiquin' | 'camilla' | 'lavaojos' | 'ducha'
-  | 'alarma' | 'kit_derrame' | 'senalizacion' | 'dea'
+  | 'alarma' | 'kit_derrame' | 'senalizacion' | 'dea' | 'reservorio'
 
 /** Un campo propio de un tipo de recurso. */
 export interface CampoPropio {
@@ -103,6 +103,23 @@ export const TIPOS: DefinicionTipo[] = [
       { clave: 'correas', etiqueta: 'Número de correas de sujeción', tipo: 'numero',
         ejemplo: '3',
         ayuda: 'Las que de verdad tiene puestas, no las que debería tener. Lo que falte es un hallazgo.' },
+    ],
+  },
+  {
+    id: 'reservorio', nombre: 'Reservorio', plural: 'reservorios', articulo: 'el',
+    prefijo: 'RES',
+    color: '#0EA5E9', vencimiento: null, periodicidadSugerida: 'trimestral',
+    campos: [
+      { clave: 'capacidad', etiqueta: 'Capacidad aproximada (m³)', tipo: 'numero',
+        ejemplo: '1500',
+        ayuda: 'Sirve para dimensionar el riesgo: no es lo mismo caer a un '
+             + 'tanque de riego que a un reservorio de miles de metros cúbicos.' },
+      { clave: 'profundidad', etiqueta: 'Profundidad máxima (m)', tipo: 'numero',
+        ejemplo: '3.5' },
+      { clave: 'cerramiento', etiqueta: '¿Tiene cerramiento o control de acceso?',
+        tipo: 'opcion', opciones: ['Sí', 'No', 'Parcial'],
+        ayuda: 'Un reservorio sin cerramiento es el riesgo de ahogamiento más '
+             + 'grande que tiene una finca.' },
     ],
   },
   {
