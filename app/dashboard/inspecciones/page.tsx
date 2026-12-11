@@ -4,9 +4,11 @@ import { useState, useEffect, useCallback, useMemo } from 'react'
 import Link from 'next/link'
 import {
   ClipboardCheck, Plus, Loader2, Trash2, AlertTriangle, Check,
-  FileText, ChevronRight,
+  FileText, ChevronRight, Download,
 } from 'lucide-react'
 import { PERIODICIDADES } from '@/lib/recursos'
+import { exportarInspeccion } from '@/lib/inspeccion-pdf'
+import type { Formato, Inspeccion } from '@/lib/inspecciones'
 
 type FormatoCorto = {
   id: string; codigo: string; version: string; nombre: string; tipo_recurso: string
@@ -47,6 +49,10 @@ export default function InspeccionesPage() {
     hora: '', responsable_lugar: '', periodicidad: '', lugar: '',
   })
   const [cuantos, setCuantos] = useState<number | null>(null)
+  // El membrete, el mismo del PDF de una inspección diligenciada.
+  const [empresa, setEmpresa] = useState<{ name: string; logo_url: string | null }>(
+    { name: 'AgroVenture Capital', logo_url: null })
+  const [bajando, setBajando] = useState('')
 
   const cargar = useCallback(async () => {
     setCargando(true)
@@ -72,9 +78,54 @@ export default function InspeccionesPage() {
 
   useEffect(() => { cargar() }, [cargar])
 
+  // El membrete de la hoja en blanco, el mismo del PDF diligenciado.
+  useEffect(() => {
+    fetch('/api/company-info', { cache: 'no-store' })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d?.name) setEmpresa({ name: d.name, logo_url: d.logo_url ?? null }) })
+      .catch(() => { /* sin membrete la hoja sale igual, con el nombre */ })
+  }, [])
+
   const sitiosActivos = useMemo(() => sitios.filter(s => s.activo), [sitios])
 
   /** Cuántos elementos van a entrar, para decirlo antes de abrir. */
+  /**
+   * Baja la hoja en blanco de un formato, sin abrir ninguna inspección.
+   *
+   * Es para ver cómo queda el formato antes de salir a diligenciarlo, o para
+   * imprimirlo y llenarlo a mano en campo. Sale con sus renglones vacíos y
+   * marcada como borrador, para que nadie la confunda con una hecha.
+   */
+  const bajarEnBlanco = async (id: string) => {
+    setBajando(id)
+    try {
+      const r = await fetch('/api/inspecciones/formatos', { cache: 'no-store' })
+      const d = await r.json()
+      const f: Formato | undefined = (d?.formatos ?? []).find((x: Formato) => x.id === id)
+      if (!f) { setError('No se pudo leer el formato'); return }
+      const cuantas = Math.max(1, Number(f.filas_elemento) || 1)
+      const enBlanco = {
+        id: 'en-blanco', company_id: f.company_id, formato_id: f.id, formato: f,
+        consecutivo: `${f.codigo}-_____`,
+        finca_id: null, finca_nombre: null, sitio_id: null, sitio_nombre: null,
+        fecha: new Date().toISOString().slice(0, 10), hora: null,
+        responsable_id: null, responsable_nombre: null, responsable_cargo: null,
+        responsable_lugar: null, lugar: null,
+        periodicidad: f.periodicidad, estado: 'borrador',
+        observaciones: null, cerrada_at: null, creado_por: null,
+        created_at: new Date().toISOString(),
+        items: Array.from({ length: cuantas }, (_, i) => ({
+          id: `v${i}`, inspeccion_id: 'en-blanco', recurso_id: null, orden: i,
+          respuestas: {}, inventario: {}, notas: {}, plan: {}, grupos_na: [],
+          hallazgo: null, foto: null, codigo: null, ubicacion: null,
+        })),
+      } as unknown as Inspeccion
+      await exportarInspeccion(enBlanco, empresa.name, empresa.logo_url)
+    } catch {
+      setError('No se pudo armar la hoja en blanco')
+    } finally { setBajando('') }
+  }
+
   const contarElementos = useCallback(async (formatoId: string, sitioId: string) => {
     const f = formatos.find(x => x.id === formatoId)
     if (!f) { setCuantos(null); return }
@@ -208,6 +259,14 @@ export default function InspeccionesPage() {
                   </p>
                   <p className="text-[11px]" style={{ color: 'var(--text-dim)' }}>{f.nombre}</p>
                 </div>
+                <button onClick={() => bajarEnBlanco(f.id)} disabled={!!bajando}
+                  title="Bajar la hoja en blanco, para verla o imprimirla."
+                  className="ml-1 w-7 h-7 rounded-lg grid place-items-center shrink-0 disabled:opacity-40"
+                  style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}>
+                  {bajando === f.id
+                    ? <Loader2 size={13} className="animate-spin" style={{ color: 'var(--text-dim)' }} />
+                    : <Download size={13} style={{ color: 'var(--text-dim)' }} />}
+                </button>
               </div>
             ))}
           </div>
@@ -328,8 +387,8 @@ export default function InspeccionesPage() {
                     style={{ color: cuantos ? 'var(--text-dim)' : '#FBBF24' }}>
                     {cuantos
                       ? `Entran ${cuantos} elemento(s) del inventario.`
-                      : 'No hay elementos activos de ese tipo ahí. Regístrelos primero '
-                        + 'en Emergencias › Recursos.'}
+                      : 'No hay elementos de ese tipo en el inventario: la hoja sale '
+                        + 'con los renglones en blanco, para diligenciarla en campo.'}
                   </p>
                 )}
               </div>
@@ -399,7 +458,7 @@ export default function InspeccionesPage() {
                 Cancelar
               </button>
               <button onClick={abrirInspeccion}
-                disabled={!form.formato_id || guardando || cuantos === 0}
+                disabled={!form.formato_id || guardando}
                 className="flex-1 px-4 py-2 rounded-xl text-sm font-bold text-white disabled:opacity-50"
                 style={{ background: 'var(--primary)' }}>
                 {guardando ? 'Abriendo…' : 'Abrir y diligenciar'}

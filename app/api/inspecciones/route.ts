@@ -254,12 +254,14 @@ export async function POST(req: Request) {
     recursoIds = recursoIds.filter(id => validos.has(id))
   }
 
-  if (!recursoIds.length) {
-    return NextResponse.json({
-      error: 'No hay ningún elemento para inspeccionar. Registre primero los '
-           + 'recursos en Emergencias › Recursos, o escójalos a mano.',
-    }, { status: 400 })
-  }
+  // No todo lo que se inspecciona es un equipo del inventario: un almacén,
+  // una caseta o un invernadero se inspeccionan enteros, por el lugar. Si no
+  // hay nada del inventario, la hoja sale con sus renglones en blanco, como
+  // el papel, y lo que no se use se cierra con la línea al cerrarla.
+  const sinInventario = !recursoIds.length
+  const renglonesEnBlanco = sinInventario
+    ? Math.max(1, Number((formato as any).filas_elemento) || 1)
+    : 0
 
   const { data: usados } = await supabase.from('inspecciones')
     .select('consecutivo').eq('company_id', companyId).limit(5000)
@@ -290,10 +292,15 @@ export async function POST(req: Request) {
   }).select('id').maybeSingle()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  const { error: errItems } = await supabase.from('inspeccion_items').insert(
-    recursoIds.map((rid, i) => ({
+  const filas: { inspeccion_id: string; recurso_id: string | null; orden: number }[]
+    = sinInventario
+    ? Array.from({ length: renglonesEnBlanco }, (_, i) => ({
+      inspeccion_id: (ins as any).id, recurso_id: null, orden: i,
+    }))
+    : recursoIds.map((rid, i) => ({
       inspeccion_id: (ins as any).id, recurso_id: rid, orden: i,
-    })))
+    }))
+  const { error: errItems } = await supabase.from('inspeccion_items').insert(filas)
   if (errItems) {
     // Una inspección sin elementos no sirve para nada y estorba en la lista.
     await supabase.from('inspecciones').delete().eq('id', (ins as any).id)
