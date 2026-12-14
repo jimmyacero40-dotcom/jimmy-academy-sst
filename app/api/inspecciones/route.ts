@@ -442,7 +442,10 @@ export async function PATCH(req: Request) {
       if (it?.hallazgo !== undefined) {
         cambios.hallazgo = String(it.hallazgo ?? '').trim() || null
       }
-      if (it?.foto !== undefined) cambios.foto = it.foto ? String(it.foto) : null
+      // Las fotos de evidencia ya no se guardan: pesan y llenan la
+      // plataforma, igual que se decidió en la matriz. Lo que se vio se
+      // escribe en el hallazgo. Las que ya estaban sí se pueden quitar.
+      if (it?.foto !== undefined) cambios.foto = null
       if (Object.keys(cambios).length) {
         await supabase.from('inspeccion_items').update(cambios).eq('id', itemId)
       }

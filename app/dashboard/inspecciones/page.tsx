@@ -413,15 +413,36 @@ export default function InspeccionesPage() {
                   </label>
                   <input type="date" value={form.fecha}
                     onChange={e => setForm(f => ({ ...f, fecha: e.target.value }))}
+                    // La rueda del ratón no cambia la fecha: se corría sola al
+                    // bajar por el formulario.
+                    onWheel={e => (e.target as HTMLInputElement).blur()}
                     className={campo} style={estiloCampo} />
                 </div>
                 <div>
                   <label className="block text-xs font-bold mb-1" style={{ color: 'var(--text-dim)' }}>
                     Hora
                   </label>
-                  <input type="time" value={form.hora}
-                    onChange={e => setForm(f => ({ ...f, hora: e.target.value }))}
-                    className={campo} style={estiloCampo} />
+                  <div className="flex gap-1.5">
+                    <input type="time" value={form.hora}
+                      onChange={e => setForm(f => ({ ...f, hora: e.target.value }))}
+                      // Igual que la fecha: con la rueda encima se corría.
+                      onWheel={e => (e.target as HTMLInputElement).blur()}
+                      className={campo} style={estiloCampo} />
+                    <button type="button"
+                      onClick={() => {
+                        // La hora de ahora, que es la que casi siempre va.
+                        const n = new Date()
+                        setForm(f => ({ ...f, hora:
+                          String(n.getHours()).padStart(2, '0') + ':'
+                          + String(n.getMinutes()).padStart(2, '0') }))
+                      }}
+                      title="Poner la hora de ahora"
+                      className="px-2.5 rounded-lg text-[11px] font-bold shrink-0"
+                      style={{ background: 'var(--bg)',
+                        border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+                      Ahora
+                    </button>
+                  </div>
                 </div>
               </div>
 

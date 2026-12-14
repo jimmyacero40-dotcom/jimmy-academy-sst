@@ -4,12 +4,11 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import {
   Loader2, Check, AlertTriangle, Download, Save, Lock, Unlock,
-  ChevronLeft, Camera, X, Info, CheckCheck,
+  ChevronLeft, X, Info, CheckCheck,
 } from 'lucide-react'
-import { comprimirImagen } from '@/lib/comprimir-imagen'
 import { exportarInspeccion } from '@/lib/inspeccion-pdf'
 import {
-  MARCAS, criteriosDeLaHoja, contar, contarTodo, loQueFalta, lugarDe,
+  MARCAS, criteriosDe, criteriosDeLaHoja, contar, contarTodo, loQueFalta, lugarDe,
   cumplimientoFirme, avance, esInventario, sinUsar, criteriosVigentes,
   esDoble, opcionesDe,
   type Inspeccion, type ItemInspeccion, type Marca,
@@ -68,7 +67,6 @@ export default function DiligenciarPage() {
   const [aviso, setAviso] = useState<string | null>(null)
   const [faltas, setFaltas] = useState<string[]>([])
   const [guardando, setGuardando] = useState(false)
-  const [subiendo, setSubiendo] = useState<string | null>(null)
   // El membrete del PDF. La hoja de la empresa lo lleva, así que el PDF
   // también: sin él el formato impreso no se parece al de siempre.
   const [empresa, setEmpresa] = useState<{ name: string; logo_url: string | null }>(
@@ -112,6 +110,9 @@ export default function DiligenciarPage() {
 
   const criterios = useMemo(
     () => criteriosDeLaHoja(ins?.formato, ins?.items), [ins])
+  /** Todas las columnas de la hoja, nombradas o no: es donde se nombran. */
+  const criteriosTodos = useMemo(
+    () => criteriosDe({ grupos: ins?.formato?.grupos ?? [] }), [ins])
   /**
    * La cédula trae de quién es: el nombre y el cargo salen del personal, para
    * no volver a escribir lo que ya está. Quedan escribibles: si la persona no
@@ -240,19 +241,6 @@ export default function DiligenciarPage() {
     const d = await r.json()
     if (!r.ok) { setError(d?.error || 'No se pudo guardar'); return }
     setIns(d.inspeccion)
-  }
-
-  async function subirFoto(item: ItemInspeccion, archivo: File) {
-    setSubiendo(item.id); setError(null)
-    try {
-      const liviana = await comprimirImagen(archivo, 1200, 0.8)
-      const fd = new FormData()
-      fd.append('archivo', liviana)
-      const r = await fetch('/api/emergencias/foto', { method: 'POST', body: fd })
-      const d = await r.json()
-      if (!r.ok) { setError(d?.error || 'No se pudo subir la foto'); return }
-      await guardarItem(item.id, { foto: d.foto })
-    } finally { setSubiendo(null) }
   }
 
   async function cerrar() {
@@ -458,7 +446,7 @@ export default function DiligenciarPage() {
           </p>
           <div className="grid gap-2"
             style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(8.5rem, 1fr))' }}>
-            {criterios.map((cr, i) => (
+            {criteriosTodos.map((cr, i) => (
               <label key={cr.id} className="block">
                 <span className="text-[10px] font-mono"
                   style={{ color: 'var(--text-faint)' }}>{i + 1}</span>
@@ -858,6 +846,7 @@ export default function DiligenciarPage() {
                               <input type="date"
                                 defaultValue={r.vence ?? ''} disabled={!editable}
                                 title="Cuándo se vence"
+                                onWheel={e => (e.target as HTMLInputElement).blur()}
                                 onBlur={e => ponerInv({ vence: e.target.value || null })}
                                 className="h-8 rounded-lg px-2 text-xs shrink-0"
                                 style={estiloCampo} />
@@ -963,39 +952,25 @@ export default function DiligenciarPage() {
                   </div>
                 )}
 
-                {/* La foto de la evidencia */}
-                <div className="flex items-center gap-2">
-                  {it.foto && (
-                    <div className="relative">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={it.foto} alt={`evidencia de ${it.codigo}`}
-                        className="w-16 h-16 rounded-lg object-cover"
-                        style={{ border: '1px solid var(--border)' }} />
-                      {editable && (
-                        <button onClick={() => guardarItem(it.id, { foto: null })}
-                          className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full flex items-center justify-center text-white"
-                          style={{ background: '#EF4444' }}>
-                          <X size={11} />
-                        </button>
-                      )}
-                    </div>
-                  )}
-                  {editable && (
-                    <label className="px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-2 cursor-pointer"
-                      style={{ background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
-                      {subiendo === it.id
-                        ? <Loader2 size={13} className="animate-spin" />
-                        : <Camera size={13} />}
-                      {subiendo === it.id ? 'Subiendo…' : it.foto ? 'Cambiar foto' : 'Foto de evidencia'}
-                      <input type="file" accept="image/*" capture="environment" className="hidden"
-                        onChange={e => {
-                          const a = e.target.files?.[0]
-                          if (a) subirFoto(it, a)
-                          e.target.value = ''
-                        }} />
-                    </label>
-                  )}
-                </div>
+                {/* La evidencia ya no se fotografía: las fotos pesan y llenan
+                    la plataforma. Lo que se vio se escribe en el hallazgo. La
+                    que ya esté guardada se sigue viendo, y se puede quitar. */}
+                {it.foto && (
+                  <div className="relative w-16">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={it.foto} alt={`evidencia de ${it.codigo ?? 'este elemento'}`}
+                      className="w-16 h-16 rounded-lg object-cover"
+                      style={{ border: '1px solid var(--border)' }} />
+                    {editable && (
+                      <button onClick={() => guardarItem(it.id, { foto: null })}
+                        title="Quitar la foto"
+                        className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full flex items-center justify-center text-white"
+                        style={{ background: '#EF4444' }}>
+                        <X size={11} />
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
               </>)}
             </div>
