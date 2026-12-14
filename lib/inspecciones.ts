@@ -1215,6 +1215,18 @@ export const FR42: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
 }
 
 /**
+ * Lo que debe tener un botiquín, según la hoja de inspección.
+ *
+ * Sale del propio formato y no de una lista aparte: el día que la hoja cambie
+ * un insumo, el inventario del botiquín cambia con ella y no quedan dos
+ * listas distintas diciendo cosas distintas.
+ */
+export function insumosDeBotiquin(): { id: string; titulo: string }[] {
+  const contenido = (FR42.grupos ?? []).find(g => g.id === 'contenido')
+  return (contenido?.criterios ?? []).map(c => ({ id: c.id, titulo: c.titulo }))
+}
+
+/**
  * Las cuatro opciones de periodicidad que el formato en papel trae impresas,
  * para marcar una con X. Son las mismas del AVC-FR20 y en su mismo orden.
  *

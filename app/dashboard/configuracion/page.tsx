@@ -2,9 +2,12 @@
 
 import { useState } from 'react'
 import { motion } from 'framer-motion'
-import { Lock, Eye, EyeOff, CheckCircle, Shield, KeyRound } from 'lucide-react'
+import { Lock, Eye, EyeOff, CheckCircle, Shield, KeyRound, HardDrive } from 'lucide-react'
+import { useSession } from 'next-auth/react'
+import Link from 'next/link'
 
 export default function ConfiguracionPage() {
+  const { data: session } = useSession()
   const [form, setForm] = useState({ current: '', next: '', confirm: '' })
   const [showCurrent, setShowCurrent] = useState(false)
   const [showNext, setShowNext] = useState(false)
@@ -161,6 +164,27 @@ export default function ConfiguracionPage() {
           </form>
         </div>
       </motion.div>
+
+      {/* El espacio que queda. Lo ve quien responde por la cuenta, que es
+          quien puede ampliar el plan o dar de baja lo ya descargado. */}
+      {(session?.user as any)?.role === 'superadmin' && (
+        <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
+          <Link href="/dashboard/almacenamiento"
+            className="terra-card overflow-hidden mt-4 p-5 flex items-center gap-3 hover:opacity-90 transition-opacity"
+            style={{ display: 'flex' }}>
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+              style={{ background: 'rgba(59,130,246,0.1)', border: '1px solid rgba(59,130,246,0.2)' }}>
+              <HardDrive size={15} style={{ color: '#60A5FA' }} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-bold" style={{ color: 'var(--text)' }}>Almacenamiento</p>
+              <p className="text-xs" style={{ color: 'var(--text-dim)' }}>
+                Cuánto espacio lleva ocupado la plataforma y qué se puede liberar
+              </p>
+            </div>
+          </Link>
+        </motion.div>
+      )}
 
       <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}
         className="terra-card overflow-hidden mt-4 p-5">

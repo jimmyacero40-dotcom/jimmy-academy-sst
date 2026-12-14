@@ -176,18 +176,35 @@ export default function DiligenciarPage() {
       })
       const d = await r.json()
       if (!r.ok) { setError(d?.error || 'No se pudo guardar lo que marcó'); return }
-      // Lo que se marcó en pantalla manda: el servidor solo lo guarda, no lo
-      // transforma. De la respuesta se toma todo lo demás —la foto, el
-      // hallazgo— pero las marcas se quedan como están, para que una
-      // respuesta en camino no borre la marca que se acaba de hacer.
+      // Lo que se escribió en pantalla manda: el servidor solo lo guarda, no
+      // lo transforma. De la respuesta se toma lo que la pantalla no edita
+      // —el código, el consecutivo, el estado—, pero todo lo diligenciado se
+      // queda como está, para que una respuesta en camino no borre lo que se
+      // acaba de marcar.
+      //
+      // Antes solo se protegían las marcas de criterio, y por eso en las
+      // hojas de inventario —el botiquín, con sus cantidades y fechas— la
+      // marca se prendía y se apagaba: la respuesta de la marca anterior
+      // llegaba con el inventario viejo y pisaba la nueva.
       setIns(prev => {
         if (!prev) return d.inspeccion
-        const locales = new Map((prev.items ?? []).map((x: any) => [x.id, x.respuestas]))
+        const DILIGENCIADO = [
+          'respuestas', 'inventario', 'notas', 'datos',
+          'plan', 'grupos_na', 'hallazgo',
+        ] as const
+        const locales = new Map(
+          (prev.items ?? []).map((x: any) => [x.id, x]))
         return {
           ...d.inspeccion,
-          items: (d.inspeccion.items ?? []).map((x: any) => ({
-            ...x, respuestas: locales.get(x.id) ?? x.respuestas,
-          })),
+          items: (d.inspeccion.items ?? []).map((x: any) => {
+            const mio = locales.get(x.id)
+            if (!mio) return x
+            const junto: any = { ...x }
+            for (const campo of DILIGENCIADO) {
+              if (mio[campo] !== undefined) junto[campo] = mio[campo]
+            }
+            return junto
+          }),
         }
       })
     } finally {
@@ -792,9 +809,23 @@ export default function DiligenciarPage() {
                         // para reponer antes de que se venza.
                         if (g.respuesta === 'inventario') {
                           const r = it.inventario?.[cr.id] ?? {}
-                          const ponerInv = (cambio: any) => guardarItem(it.id, {
-                            inventario: { ...(it.inventario ?? {}), [cr.id]: { ...r, ...cambio } },
-                          })
+                          // Se pinta ya y se guarda detrás, igual que las
+                          // marcas: antes esto solo mandaba el cambio y la
+                          // casilla no se prendía hasta que volviera la
+                          // respuesta, así que a veces parecía que el toque
+                          // no había entrado.
+                          const ponerInv = (cambio: any) => {
+                            const inv = {
+                              ...(it.inventario ?? {}),
+                              [cr.id]: { ...r, ...cambio },
+                            }
+                            setIns(prev => prev && ({
+                              ...prev,
+                              items: (prev.items ?? []).map(x =>
+                                x.id === it.id ? { ...x, inventario: inv } : x),
+                            }))
+                            guardarItem(it.id, { inventario: inv })
+                          }
                           const vencido = r.vence && r.vence < new Date().toISOString().slice(0, 10)
                           return (
                             <div key={cr.id}

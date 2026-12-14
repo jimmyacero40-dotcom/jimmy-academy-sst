@@ -26,6 +26,7 @@ import {
   GraduationCap, FileText, Package, MessageSquare, Award, CalendarDays,
 } from 'lucide-react'
 import { Bloque, BarrasH, ColumnasAgrupadas, Columnas, Circular, Cifra, TINTA, pct } from '@/components/panel/Graficos'
+import AvisoEspacio from '@/components/AvisoEspacio'
 
 interface Panel {
   trabajadores: number
@@ -118,6 +119,9 @@ export default function DashboardPage() {
 
   return (
     <div className="p-4 sm:p-6 w-full space-y-5">
+
+      {/* Lo primero, cuando el almacenamiento se va llenando. */}
+      <AvisoEspacio />
 
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
         <div className="flex items-start justify-between gap-4">

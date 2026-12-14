@@ -294,13 +294,41 @@ export async function POST(req: Request) {
   }).select('id').maybeSingle()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  const filas: { inspeccion_id: string; recurso_id: string | null; orden: number }[]
-    = sinInventario
+  // Lo que el recurso ya tiene anotado arranca puesto en el renglón: el
+  // contenido del botiquín con sus vencimientos, para no volver a escribir
+  // quince fechas en campo. Queda editable, y lo que se corrija allá vuelve
+  // al recurso al guardarlo.
+  const yaSabido = new Map<string, any>()
+  if (!sinInventario && recursoIds.length) {
+    const { data: traidos } = await supabase.from('recursos')
+      .select('id, datos').in('id', recursoIds).eq('company_id', companyId)
+    for (const r of (traidos ?? []) as any[]) {
+      const insumos = r?.datos?.insumos
+      if (!insumos || typeof insumos !== 'object') continue
+      const inv: Record<string, any> = {}
+      for (const [k, v] of Object.entries(insumos as Record<string, any>)) {
+        const cantidad = (v as any)?.cantidad
+        const vence = String((v as any)?.vence ?? '').trim()
+        if (cantidad == null && !vence) continue
+        inv[k] = {
+          ...(cantidad != null ? { cantidad: Number(cantidad) } : {}),
+          ...(vence ? { vence } : {}),
+        }
+      }
+      if (Object.keys(inv).length) yaSabido.set(String(r.id), inv)
+    }
+  }
+
+  const filas: {
+    inspeccion_id: string; recurso_id: string | null; orden: number
+    inventario?: any
+  }[] = sinInventario
     ? Array.from({ length: renglonesEnBlanco }, (_, i) => ({
       inspeccion_id: (ins as any).id, recurso_id: null, orden: i,
     }))
     : recursoIds.map((rid, i) => ({
       inspeccion_id: (ins as any).id, recurso_id: rid, orden: i,
+      ...(yaSabido.has(rid) ? { inventario: yaSabido.get(rid) } : {}),
     }))
   const { error: errItems } = await supabase.from('inspeccion_items').insert(filas)
   if (errItems) {
@@ -311,6 +339,52 @@ export async function POST(req: Request) {
 
   const completa = await armar(companyId, (ins as any).id)
   return NextResponse.json({ inspeccion: completa, elementos: recursoIds.length })
+}
+
+/**
+ * Devuelve al recurso lo que se corrigió en la inspección.
+ *
+ * Lo que se vio en campo es lo cierto: si el botiquín tenía ocho gasas y no
+ * veinte, o una fecha distinta de la anotada, esa pasa a ser la del recurso.
+ * Así la próxima inspección arranca con lo último que se vio y nadie tiene
+ * que acordarse de actualizar dos sitios.
+ *
+ * Solo viaja la cantidad y el vencimiento. Si el insumo estaba bueno o malo
+ * es de esa inspección, no del inventario.
+ */
+async function alRecurso(
+  companyId: string, itemId: string, inventario: any,
+): Promise<void> {
+  if (!inventario || typeof inventario !== 'object') return
+  const { data: item } = await supabase.from('inspeccion_items')
+    .select('recurso_id').eq('id', itemId).maybeSingle()
+  const recursoId = (item as any)?.recurso_id
+  if (!recursoId) return
+
+  const { data: recurso } = await supabase.from('recursos')
+    .select('datos').eq('id', recursoId).eq('company_id', companyId).maybeSingle()
+  if (!recurso) return
+
+  const antes = ((recurso as any)?.datos?.insumos ?? {}) as Record<string, any>
+  const ahora: Record<string, any> = { ...antes }
+  let cambio = false
+  for (const [k, v] of Object.entries(inventario as Record<string, any>)) {
+    const cantidad = (v as any)?.cantidad
+    const vence = String((v as any)?.vence ?? '').trim()
+    const nuevo = {
+      ...(antes[k] ?? {}),
+      ...(cantidad != null ? { cantidad: Number(cantidad) } : {}),
+      ...(vence ? { vence } : {}),
+    }
+    if (JSON.stringify(nuevo) !== JSON.stringify(antes[k] ?? {})) {
+      ahora[k] = nuevo; cambio = true
+    }
+  }
+  if (!cambio) return
+
+  await supabase.from('recursos')
+    .update({ datos: { ...((recurso as any)?.datos ?? {}), insumos: ahora } })
+    .eq('id', recursoId).eq('company_id', companyId)
 }
 
 /**
@@ -449,6 +523,11 @@ export async function PATCH(req: Request) {
       }
       if (it?.inventario !== undefined) {
         cambios.inventario = inventarioLimpio(it.inventario, idsDeInventario)
+        // Y lo que se corrigió en campo vuelve al recurso: la fecha que se vio
+        // en el botiquín es la buena, y así la próxima inspección arranca con
+        // ella y no con la vieja. Solo la cantidad y el vencimiento; si está
+        // bueno o malo es de esta inspección, no del inventario.
+        await alRecurso(companyId ?? '', itemId, cambios.inventario)
       }
       if (it?.hallazgo !== undefined) {
         cambios.hallazgo = String(it.hallazgo ?? '').trim() || null

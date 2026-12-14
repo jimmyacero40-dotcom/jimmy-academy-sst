@@ -12,8 +12,19 @@ import {
   vigenciaDe, codigoSiguiente, normaliza, deDe,
   type Recurso, type CampoPropio,
 } from '@/lib/recursos'
+import { insumosDeBotiquin } from '@/lib/inspecciones'
 import Pegado from './Pegado'
 import Ayuda from './Ayuda'
+
+/** Lo que debe tener un botiquín, según la hoja de inspección. */
+const INSUMOS = insumosDeBotiquin()
+
+/** Cuántos insumos tienen algo anotado, para decirlo sin abrir la lista. */
+function insumosPuestos(datos: any): number {
+  const lista = datos?.insumos ?? {}
+  return Object.values(lista).filter((d: any) =>
+    d && (d.cantidad != null || String(d.vence ?? '').trim())).length
+}
 
 type SitioCorto = { id: string; nombre: string; finca_id: string | null; activo: boolean }
 type Finca = { id: string; nombre: string; activa: boolean }
@@ -538,6 +549,73 @@ export default function RecursosPage() {
                     style={{ color: 'var(--text-faint)', borderTop: '1px solid var(--border)' }}>
                     Lo propio {deDe(def)}
                   </p>
+                </div>
+              )}
+
+              {/* El contenido del botiquín, con su vencimiento.
+                  Se anota una vez aquí y la inspección lo trae solo: en
+                  campo no hay que volver a escribir quince fechas. Lo que se
+                  corrija allá vuelve aquí, así que esto siempre refleja lo
+                  último que se vio. */}
+              {form.tipo === 'botiquin' && (
+                <div className="rounded-xl p-3"
+                  style={{ background: 'var(--bg-card-hover)', border: '1px solid var(--border)' }}>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <p className="text-xs font-bold" style={{ color: 'var(--text-dim)' }}>
+                      Contenido y vencimientos
+                    </p>
+                    <span className="text-[10px]" style={{ color: 'var(--text-faint)' }}>
+                      {insumosPuestos(form.datos)} de {INSUMOS.length}
+                    </span>
+                  </div>
+                  <p className="text-[11px] mb-2.5" style={{ color: 'var(--text-faint)' }}>
+                    Lo que haya ahora y hasta cuándo sirve. Lo que se deje en blanco
+                    se llena en la inspección.
+                  </p>
+                  <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
+                    {INSUMOS.map(ins => {
+                      const d = (form.datos.insumos ?? {})[ins.id] ?? {}
+                      const poner = (cambio: any) => setForm(f => ({
+                        ...f,
+                        datos: {
+                          ...f.datos,
+                          insumos: {
+                            ...(f.datos.insumos ?? {}),
+                            [ins.id]: { ...d, ...cambio },
+                          },
+                        },
+                      }))
+                      const vencido = d.vence
+                        && d.vence < new Date().toISOString().slice(0, 10)
+                      return (
+                        <div key={ins.id} className="flex items-center gap-1.5 rounded-lg px-1 py-0.5"
+                          style={{ background: vencido ? 'rgba(239,68,68,0.07)' : 'transparent' }}>
+                          <span className="text-[11px] flex-1 min-w-0 truncate"
+                            title={ins.titulo} style={{ color: 'var(--text)' }}>
+                            {ins.titulo}
+                          </span>
+                          {vencido && (
+                            <span className="text-[9px] font-black px-1 rounded shrink-0"
+                              style={{ background: 'rgba(239,68,68,0.2)', color: '#F87171' }}>
+                              VENCIDO
+                            </span>
+                          )}
+                          <input type="number" min="0" placeholder="cant."
+                            value={d.cantidad ?? ''}
+                            onWheel={e => (e.target as HTMLInputElement).blur()}
+                            onChange={e => poner({ cantidad: e.target.value === ''
+                              ? undefined : Number(e.target.value) })}
+                            className="w-14 shrink-0 rounded-lg px-1.5 py-1 text-[11px] text-center"
+                            style={estiloCampo} />
+                          <input type="date" value={d.vence ?? ''}
+                            onWheel={e => (e.target as HTMLInputElement).blur()}
+                            onChange={e => poner({ vence: e.target.value || undefined })}
+                            className="w-[8.5rem] shrink-0 rounded-lg px-1.5 py-1 text-[11px]"
+                            style={estiloCampo} />
+                        </div>
+                      )
+                    })}
+                  </div>
                 </div>
               )}
 
