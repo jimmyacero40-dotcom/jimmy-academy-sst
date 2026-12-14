@@ -1328,13 +1328,17 @@ export async function exportarInspeccion(
     // El cierre —total general, plan de acción y firma— no se aprieta ni se
     // monta: si no cabe en lo que queda, se va entero a la hoja siguiente.
     const hPFIdeal = ptV(FILAS_V.planFila)
-    const altoCierre = hTG + hPT + hPC + filasPlan * hPFIdeal + ALTO_PARA_FIRMAR
-    if (y + altoCierre > H - M) {
+    // Los renglones del plan pueden apretarse algo —no más de un tercio—
+    // antes de abrir hoja nueva: así no se gasta una hoja por dos milímetros.
+    const hPFMin = Math.max(5, hPFIdeal * 0.66)
+    const cierre = (hFila: number) =>
+      hTG + hPT + hPC + filasPlan * hFila + ALTO_PARA_FIRMAR
+    if (y + cierre(hPFMin) > H - M) {
       doc.addPage()
       y = M
     }
     const quedaMm = H - M - ALTO_PARA_FIRMAR - (y + hTG + hPT + hPC)
-    const hPF = Math.max(4, Math.min(hPFIdeal, quedaMm / filasPlan))
+    const hPF = Math.max(hPFMin, Math.min(hPFIdeal, quedaMm / filasPlan))
 
     rotulo(M, y, DERV - M, hPT, 'PLAN DE ACCIÓN',
       { size: 7.5, grueso: { left: true, right: true, top: true } })
