@@ -1943,7 +1943,9 @@ export async function exportarInspeccion(
             grueso: { left: k === 0, bottom: ultimo },
           })
       })
-      criterios.forEach((cr, i) => {
+      // La cuadrícula del formato se dibuja completa, con sus diez
+      // columnas: el papel las tiene aunque esta vez no se hayan usado.
+      criteriosTodos.forEach((cr, i) => {
         const m = it?.respuestas?.[cr.id]
         if (cr.enCasillas) {
           const w = anchoCrit(i), x0 = xCriterio(i)
@@ -1951,7 +1953,7 @@ export async function exportarInspeccion(
             celda(x0 + j * (w / 3), y, w / 3, hFila, m === op ? 'X' : '', {
               bold: true, size: 7, color: C.negro,
               grueso: { bottom: ultimo, left: i === 0 && j === 0,
-                right: i === criterios.length - 1 && j === 2 && xObsFila == null },
+                right: i === criteriosTodos.length - 1 && j === 2 && xObsFila == null },
             })
           })
           return
@@ -1963,7 +1965,7 @@ export async function exportarInspeccion(
             celda(x0 + j * (w / 2), y, w / 2, hFila, marcada ? 'X' : '', {
               bold: true, size: 7, color: C.negro,
               grueso: { bottom: ultimo, left: i === 0 && j === 0,
-                right: i === criterios.length - 1 && j === 1 && xObsFila == null },
+                right: i === criteriosTodos.length - 1 && j === 1 && xObsFila == null },
             })
           })
           return
@@ -1972,7 +1974,7 @@ export async function exportarInspeccion(
           bold: true, size: 7,
           color: C.negro,
           grueso: { bottom: ultimo, left: i === 0,
-            right: i === criterios.length - 1 && xObsFila == null },
+            right: i === criteriosTodos.length - 1 && xObsFila == null },
         })
       })
       if (xObsFila != null) {
