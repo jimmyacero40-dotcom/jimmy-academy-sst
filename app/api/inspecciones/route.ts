@@ -384,6 +384,17 @@ export async function PATCH(req: Request) {
   if (b?.fecha !== undefined && b.fecha) cabeza.fecha = String(b.fecha).slice(0, 10)
   if (b?.periodicidad !== undefined) cabeza.periodicidad = String(b.periodicidad)
   if (b?.firma !== undefined) cabeza.firma = b.firma ? String(b.firma) : null
+  // La firma del responsable del lugar, que firma ahí mismo en el celular.
+  // Va comprimida desde la pantalla; aquí solo se le pone un tope por si
+  // llegara en crudo, para que una firma no se convierta en un archivo.
+  if (b?.firma_responsable_lugar !== undefined) {
+    const f = b.firma_responsable_lugar ? String(b.firma_responsable_lugar) : null
+    if (f && f.length > 400_000) {
+      return NextResponse.json(
+        { error: 'La firma llegó demasiado pesada' }, { status: 400 })
+    }
+    cabeza.firma_responsable_lugar = f
+  }
   if (b?.firma_id !== undefined) cabeza.firma_id = b.firma_id ? String(b.firma_id) : null
   if (Object.keys(cabeza).length) {
     await supabase.from('inspecciones').update(cabeza).eq('id', id)

@@ -288,14 +288,15 @@ export async function exportarInspeccion(
   // Las dos tablas de colores de las señales van una al lado de la otra,
   // como en el Excel, no apiladas.
   const conDibujo = formato.cortes_f?.dibujoIndicaciones != null
-  const [fotoLogo, fotoFirma, fotoPie, fotoIndic, fotoIndic2] = await Promise.all([
+  const [fotoLogo, fotoFirma, fotoPie, fotoIndic, fotoIndic2, fotoResp] = await Promise.all([
     comoDato(logo), comoDato(inspeccion.firma), comoDato(formato.pie_imagen),
     comoDato(conDibujo ? '/formatos/fr23-senales-arriba.png' : null),
     comoDato(conDibujo ? '/formatos/fr23-senales-abajo.png' : null),
+    comoDato(inspeccion.firma_responsable_lugar ?? null),
   ])
-  const [medLogo, medFirma, medPie, medIndic, medIndic2] = await Promise.all([
+  const [medLogo, medFirma, medPie, medIndic, medIndic2, medResp] = await Promise.all([
     medidas(fotoLogo), medidas(fotoFirma), medidas(fotoPie),
-    medidas(fotoIndic), medidas(fotoIndic2),
+    medidas(fotoIndic), medidas(fotoIndic2), medidas(fotoResp),
   ])
 
   // ── La cuadrícula ───────────────────────────────────────────────────
@@ -1673,6 +1674,24 @@ export async function exportarInspeccion(
       doc.text(soloLoQueDibuja([inspeccion.firma_nombre ?? inspeccion.responsable_nombre,
         inspeccion.responsable_cargo].filter(Boolean).join(' - ')),
         (xx(uno.x0) + xx(uno.x1)) / 2, yRaya + 6.8, { align: 'center' })
+
+      // Y bajo la segunda, quien responde por el lugar: su firma la dibujó
+      // él mismo en el celular. Si no firmó, la raya sale en blanco para
+      // firmarla a mano, como el papel.
+      const dos = firmas[1]
+      if (dos) {
+        if (fotoResp) {
+          const alto = 11
+          imagen(fotoResp, medResp, xx(dos.x0), yRaya - alto - 0.8,
+            xx(dos.x1) - xx(dos.x0), alto)
+        }
+        if (inspeccion.responsable_lugar) {
+          doc.setFontSize(6.5); doc.setFont('helvetica', 'normal')
+          doc.setTextColor(...C.gris)
+          doc.text(soloLoQueDibuja(inspeccion.responsable_lugar),
+            (xx(dos.x0) + xx(dos.x1)) / 2, yRaya + 6.8, { align: 'center' })
+        }
+      }
     }
   }
 

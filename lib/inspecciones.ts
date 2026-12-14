@@ -591,6 +591,11 @@ export interface Inspeccion {
   periodicidad: string
   observaciones: string | null
   firma: string | null
+  /**
+   * La firma del responsable del lugar, dibujada ahí mismo en el celular.
+   * Solo la pide la hoja de tijeras, que trae dos rayas para firmar.
+   */
+  firma_responsable_lugar?: string | null
   estado: EstadoInspeccion
   cerrada_at?: string | null
   created_at?: string

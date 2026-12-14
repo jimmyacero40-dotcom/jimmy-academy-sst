@@ -14,6 +14,7 @@ import {
   type Inspeccion, type ItemInspeccion, type Marca,
 } from '@/lib/inspecciones'
 import { tipoDe } from '@/lib/recursos'
+import PadFirma from '@/components/comites/PadFirma'
 
 /** La ayuda que sale al dejar el cursor encima, o al tocarla en el celular. */
 function Ayuda({ texto }: { texto: string }) {
@@ -411,6 +412,51 @@ export default function DiligenciarPage() {
               className={campo} style={estiloCampo} />
           </div>
         </div>
+
+        {/* La segunda firma: el responsable del lugar firma ahí mismo, en el
+            celular. Solo la pide la hoja que trae dos rayas para firmar. */}
+        {(ins.formato?.cortes_f?.firmas?.length ?? 0) > 1 && (
+          <div className="mt-4 pt-4" style={{ borderTop: '1px solid var(--border)' }}>
+            <p className="text-xs font-bold mb-2" style={{ color: 'var(--text-dim)' }}>
+              {ins.formato?.cortes_f?.firmas?.[1]?.etiqueta ?? 'FIRMA DEL RESPONSABLE'}
+            </p>
+            {ins.firma_responsable_lugar ? (
+              <div className="flex items-center gap-3 flex-wrap">
+                <div className="rounded-xl p-2"
+                  style={{ background: '#FFFFFF', border: '1px solid var(--border)' }}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={ins.firma_responsable_lugar} alt="firma del responsable del lugar"
+                    className="h-16" />
+                </div>
+                <div>
+                  <p className="text-[11px]" style={{ color: 'var(--text-dim)' }}>
+                    Firmado{ins.responsable_lugar ? ' por ' + ins.responsable_lugar : ''}.
+                  </p>
+                  {editable && (
+                    <button
+                      onClick={() => guardarCabeza({ firma_responsable_lugar: null })}
+                      className="mt-1 text-[11px] font-bold"
+                      style={{ color: '#F87171' }}>
+                      Borrar y volver a firmar
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : editable ? (
+              <>
+                <p className="text-[11px] mb-2" style={{ color: 'var(--text-faint)' }}>
+                  Páselo al responsable del lugar para que firme con el dedo, o
+                  suba la foto de su firma en papel.
+                </p>
+                <PadFirma onFirmar={f => guardarCabeza({ firma_responsable_lugar: f })} />
+              </>
+            ) : (
+              <p className="text-[11px]" style={{ color: 'var(--text-faint)' }}>
+                Sin firmar. La hoja sale con la raya en blanco, para firmarla a mano.
+              </p>
+            )}
+          </div>
+        )}
       </div>
 
       {error && (
@@ -467,75 +513,6 @@ export default function DiligenciarPage() {
           </div>
         </div>
       )}
-
-      {/* ── La tabla que cierra el formato, como las acciones correctivas ── */}
-      {ins.formato?.cortes_f?.tablaFinal && items[0] && (() => {
-        const T = ins.formato.cortes_f.tablaFinal
-        const it = items[0]
-        const puesto = (f: number, col: string) =>
-          String((it.notas ?? {})[`${T.id}.${f}.${col}`] ?? '')
-        const escribir = (f: number, col: string, texto: string) => {
-          const notas = { ...(it.notas ?? {}), [`${T.id}.${f}.${col}`]: texto }
-          setIns(prev => prev && ({ ...prev, items: (prev.items ?? []).map(x =>
-            x.id === it.id ? { ...x, notas } : x) }))
-          guardarItem(it.id, { notas })
-        }
-        return (
-          <div className="glass-card rounded-2xl overflow-hidden">
-            <div className="px-4 py-2.5"
-              style={{ background: 'rgba(16,185,129,0.1)',
-                borderBottom: '1px solid var(--border)' }}>
-              <p className="text-xs font-black tracking-wide"
-                style={{ color: '#34D399' }}>{T.titulo}</p>
-              <p className="mt-0.5 text-[10px]" style={{ color: 'var(--text-dim)' }}>
-                Va en su propia hoja, al final del formato. Lo que quede en
-                blanco sale en blanco, para llenarlo a mano.
-              </p>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs" style={{ minWidth: 780 }}>
-                <thead>
-                  <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                    {T.numerada != null && (
-                      <th className="px-2 py-2 text-left font-bold"
-                        style={{ color: 'var(--text-dim)', width: 40 }}>N°</th>
-                    )}
-                    {T.columnas.map(col => (
-                      <th key={col.clave} className="px-2 py-2 text-left font-bold"
-                        style={{ color: 'var(--text-dim)' }}>{col.etiqueta}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {Array.from({ length: T.renglones }, (_, i) => i + 1).map(f => (
-                    <tr key={f} style={{ borderBottom: '1px solid var(--border)' }}>
-                      {T.numerada != null && (
-                        <td className="px-2 py-1.5 font-mono"
-                          style={{ color: 'var(--text-dim)' }}>{f}</td>
-                      )}
-                      {T.columnas.map(col => (
-                        <td key={col.clave} className="px-1 py-1">
-                          <input
-                            defaultValue={puesto(f, col.clave)}
-                            disabled={!editable}
-                            onBlur={e => {
-                              if (e.target.value !== puesto(f, col.clave)) {
-                                escribir(f, col.clave, e.target.value)
-                              }
-                            }}
-                            className="w-full rounded-lg px-2 py-1.5 text-xs disabled:opacity-60"
-                            style={{ background: 'var(--surface-2)',
-                              border: '1px solid var(--border)', color: 'var(--text)' }} />
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )
-      })()}
 
       {/* ── El formato que es formulario, no tabla de criterios ─────── */}
       {ins.formato?.cortes_h && items[0] && (
@@ -977,6 +954,75 @@ export default function DiligenciarPage() {
           )
         })}
       </div>
+
+      {/* ── La tabla que cierra el formato, como las acciones correctivas ── */}
+      {ins.formato?.cortes_f?.tablaFinal && items[0] && (() => {
+        const T = ins.formato.cortes_f.tablaFinal
+        const it = items[0]
+        const puesto = (f: number, col: string) =>
+          String((it.notas ?? {})[`${T.id}.${f}.${col}`] ?? '')
+        const escribir = (f: number, col: string, texto: string) => {
+          const notas = { ...(it.notas ?? {}), [`${T.id}.${f}.${col}`]: texto }
+          setIns(prev => prev && ({ ...prev, items: (prev.items ?? []).map(x =>
+            x.id === it.id ? { ...x, notas } : x) }))
+          guardarItem(it.id, { notas })
+        }
+        return (
+          <div className="glass-card rounded-2xl overflow-hidden">
+            <div className="px-4 py-2.5"
+              style={{ background: 'rgba(16,185,129,0.1)',
+                borderBottom: '1px solid var(--border)' }}>
+              <p className="text-xs font-black tracking-wide"
+                style={{ color: '#34D399' }}>{T.titulo}</p>
+              <p className="mt-0.5 text-[10px]" style={{ color: 'var(--text-dim)' }}>
+                Va en su propia hoja, al final del formato. Lo que quede en
+                blanco sale en blanco, para llenarlo a mano.
+              </p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs" style={{ minWidth: 780 }}>
+                <thead>
+                  <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                    {T.numerada != null && (
+                      <th className="px-2 py-2 text-left font-bold"
+                        style={{ color: 'var(--text-dim)', width: 40 }}>N°</th>
+                    )}
+                    {T.columnas.map(col => (
+                      <th key={col.clave} className="px-2 py-2 text-left font-bold"
+                        style={{ color: 'var(--text-dim)' }}>{col.etiqueta}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {Array.from({ length: T.renglones }, (_, i) => i + 1).map(f => (
+                    <tr key={f} style={{ borderBottom: '1px solid var(--border)' }}>
+                      {T.numerada != null && (
+                        <td className="px-2 py-1.5 font-mono"
+                          style={{ color: 'var(--text-dim)' }}>{f}</td>
+                      )}
+                      {T.columnas.map(col => (
+                        <td key={col.clave} className="px-1 py-1">
+                          <input
+                            defaultValue={puesto(f, col.clave)}
+                            disabled={!editable}
+                            onBlur={e => {
+                              if (e.target.value !== puesto(f, col.clave)) {
+                                escribir(f, col.clave, e.target.value)
+                              }
+                            }}
+                            className="w-full rounded-lg px-2 py-1.5 text-xs disabled:opacity-60"
+                            style={{ background: 'var(--surface-2)',
+                              border: '1px solid var(--border)', color: 'var(--text)' }} />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )
+      })()}
 
       {/* ── Observaciones generales ─────────────────────────────────── */}
       <div className="rounded-2xl p-4 mt-4"
