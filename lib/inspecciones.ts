@@ -232,7 +232,35 @@ export interface CortesFormulario {
   secciones: SeccionFormulario[]
 }
 
+/**
+ * Una tabla que va al final del formato y se llena a mano, como la de
+ * acciones correctivas de la hoja de tijeras. Sus cortes salen del Excel.
+ */
+export interface TablaFinal {
+  id: string
+  titulo: string
+  columnas: { clave: string; etiqueta: string; x0: number; x1: number }[]
+  renglones: number
+  /** Los altos, en puntos del Excel. */
+  altoFranja: number
+  altoCabecera: number
+  altoRenglon: number
+  /** Si lleva columna con el número del renglón, y dónde acaba. */
+  numerada?: number
+}
+
+/** Una raya para firmar, con su rótulo debajo. */
+export interface Firma {
+  etiqueta: string
+  x0: number
+  x1: number
+}
+
 export interface CortesHojaDeFilas {
+  /** La tabla que cierra el formato, si la trae. Va en hoja aparte. */
+  tablaFinal?: TablaFinal
+  /** Las rayas de firma: unas hojas llevan una y otras dos. */
+  firmas?: Firma[]
   /** El ancho del área de impresión. */
   total: number
   /** Los bordes de las columnas que identifican el elemento. */
@@ -736,7 +764,7 @@ export const FR20: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
     },
   },
   // Revisión 3: cada formato dice cuántos renglones trae su hoja.
-  revision: 6,
+  revision: 7,
   // Agrupadas como las agrupa la hoja: «INFORMACIÓN ETIQUETA» es una banda
   // sobre tres columnas, no tres columnas sueltas.
   columnas_elemento: [
@@ -886,7 +914,7 @@ export const FR31: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   fecha_revision: null,
   orientacion: 'formulario',
   filas_elemento: 1,
-  revision: 4,
+  revision: 5,
   cortes_h: {
     total: 125.0,
     escala: 73,
@@ -1013,7 +1041,7 @@ export const FR34: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   filas_elemento: 10,
   // Revisión 3: los cortes y los altos salen del Excel, los criterios van
   // derechos y vuelve la columna de observaciones que se había perdido.
-  revision: 6,
+  revision: 7,
   cortes_f: { ...CORTES_CAMILLA_KIT, criterios: CRITERIOS_KIT },
   // Una sola columna de identificación: la hoja pregunta dónde está la
   // camilla y nada más. Los anchos son los del Excel, en caracteres.
@@ -1087,7 +1115,7 @@ export const FR42: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   orientacion: 'elementos-en-columnas',
   filas_elemento: 3,
   // Revisión 3: el bloque del contenido se responde como inventario.
-  revision: 7,
+  revision: 8,
   // Lo único que la hoja pregunta de cada botiquín es dónde está.
   columnas_elemento: [
     {
@@ -1193,7 +1221,7 @@ export const FR116: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'elementos-en-filas',
   filas_elemento: 10,
-  revision: 5,
+  revision: 6,
   cortes_f: {
     ...CORTES_CAMILLA_KIT,
     criterios: CRITERIOS_KIT,
@@ -1270,7 +1298,7 @@ export const FR21: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   cortes_v: { ...CORTES_FR21 },
   // Un reservorio por hoja: la hoja entera es de uno solo.
   filas_elemento: 1,
-  revision: 4,
+  revision: 5,
   columnas_elemento: [
     {
       titulo: null,
@@ -1401,7 +1429,7 @@ export const FR25: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   fecha_revision: null,
   orientacion: 'elementos-en-filas',
   filas_elemento: 14,
-  revision: 4,
+  revision: 5,
   criterios_nombrables: true,
   cortes_f: {
     total: 279.3,
@@ -1506,7 +1534,7 @@ export const FR26: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'un-elemento-por-hoja',
   filas_elemento: 1,
-  revision: 4,
+  revision: 5,
   aplica_por_grupo: true,
   cortes_v: CORTES_INTEGRAL,
   columnas_elemento: [
@@ -1631,7 +1659,7 @@ export const FR27: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'un-elemento-por-hoja',
   filas_elemento: 1,
-  revision: 5,
+  revision: 6,
   aplica_por_grupo: true,
   cortes_v: CORTES_INTEGRAL,
   columnas_elemento: [
@@ -1741,7 +1769,7 @@ export const FR28: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'un-elemento-por-hoja',
   filas_elemento: 1,
-  revision: 4,
+  revision: 5,
   aplica_por_grupo: true,
   cortes_v: CORTES_INTEGRAL,
   columnas_elemento: [
@@ -1850,7 +1878,7 @@ export const FR29: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'un-elemento-por-hoja',
   filas_elemento: 1,
-  revision: 4,
+  revision: 5,
   aplica_por_grupo: true,
   cortes_v: CORTES_INTEGRAL,
   columnas_elemento: [
@@ -1972,7 +2000,7 @@ export const FR22: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   fecha_revision: null,
   orientacion: 'elementos-en-filas',
   filas_elemento: 10,
-  revision: 4,
+  revision: 5,
   cortes_f: {
     total: 323.6,
     // N°, código de la tijera y nombre del usuario responsable.
@@ -1989,6 +2017,27 @@ export const FR22: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
       datos: [[0, 39.8, 77.9], [77.9, 88.9, 165.9], [165.9, 209.9, 264.9]],
       periodicidad: [264.9, 285.0, 297.9, 304.3, 317.2, 323.6],
     },
+    // La tabla de acciones correctivas cierra el formato, en su propia hoja.
+    tablaFinal: {
+      id: 'acciones',
+      titulo: 'ACCIONES CORRECTIVAS',
+      numerada: 8.4,
+      columnas: [
+        { clave: 'codigo', etiqueta: 'CÓDIGO DE LA HERRAMIENTA', x0: 8.4, x1: 39.8 },
+        { clave: 'hallazgo', etiqueta: 'HALLAZGO', x0: 39.8, x1: 154.9 },
+        { clave: 'accion', etiqueta: 'ACCIÓN REQUERIDA', x0: 154.9, x1: 231.9 },
+        { clave: 'responsable', etiqueta: 'RESPONSABLE', x0: 231.9, x1: 285.0 },
+        { clave: 'matriz', etiqueta: 'NÚMERO DE SEGUIMIENTO EN MATRIZ DE MEJORAS',
+          x0: 285.0, x1: 323.6 },
+      ],
+      renglones: 10,
+      altoFranja: 27.45, altoCabecera: 39.45, altoRenglon: 46.2,
+    },
+    // Esta hoja lleva dos firmas, no una.
+    firmas: [
+      { etiqueta: 'FIRMA DE QUIEN REALIZA INSPECCIÓN', x0: 39.8, x1: 143.9 },
+      { etiqueta: 'FIRMA RESPONSABLE DEL ÁREA', x0: 176.9, x1: 285.0 },
+    ],
     filas: {
       titulo: 70.05, rotuloDoc: 31.05, valorDoc: 31.05, respiro: 4.5,
       datos1: 28.2, datos2: 31.8,
@@ -2058,7 +2107,7 @@ export const FR23: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   fecha_revision: null,
   orientacion: 'elementos-en-filas',
   filas_elemento: 18,
-  revision: 4,
+  revision: 5,
   cortes_f: {
     total: 149.3,
     dePie: true,
@@ -2160,7 +2209,7 @@ export const FR24: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   orientacion: 'elementos-en-columnas',
   // Tres equipos por hoja: si hay más, se abre otra, como dice el formato.
   filas_elemento: 3,
-  revision: 4,
+  revision: 5,
   columnas_elemento: [
     {
       titulo: null,
@@ -2212,7 +2261,7 @@ export const FR30: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'elementos-en-columnas',
   filas_elemento: 3,
-  revision: 6,
+  revision: 7,
   cortes_t: {
     encabezado: {
         rotulos: ['Versión', 'Código', 'Área', 'Fecha Elaboración', 'Fecha de Revisión'],

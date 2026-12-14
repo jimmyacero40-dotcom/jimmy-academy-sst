@@ -24,6 +24,7 @@ import {
   esDoble, opcionesDe,
   type CortesEncabezado,
   PERIODICIDADES_FORMATO,
+  type TablaFinal, type Firma,
   type Formato, type Inspeccion, type ItemInspeccion, type ColumnaElemento,
 } from '@/lib/inspecciones'
 
@@ -1491,6 +1492,85 @@ export async function exportarInspeccion(
   }
 
 
+  /**
+   * La tabla que cierra el formato —las acciones correctivas de la hoja de
+   * tijeras—, en su propia hoja carta. Sus cortes salen del Excel y lo que
+   * se escribe en ella vive en las notas del primer renglón, como en el
+   * formato de inspecciones no planeadas.
+   */
+  const tablaDelFinal = (T: TablaFinal, firmas?: Firma[]) => {
+    doc.addPage()
+    let y = M
+    const notas = (items[0]?.notas ?? {}) as Record<string, string>
+    const dicho = (fila: number, clave: string) =>
+      String(notas[`${T.id}.${fila}.${clave}`] ?? '')
+
+    // Los altos se reparten como en el Excel, pero contra esta hoja: la
+    // tabla ocupa lo suyo y debajo quedan las firmas, con sitio de sobra.
+    const altoFirmas = firmas?.length ? ALTO_PARA_FIRMAR + 6 : 0
+    const totalPuntos = T.altoFranja + T.altoCabecera + T.renglones * T.altoRenglon
+    const disponible = H - M * 2 - altoFirmas - 6
+    const a = (puntos: number) => puntos * (disponible / totalPuntos)
+
+    const hFr = a(T.altoFranja), hCab = a(T.altoCabecera), hRen = a(T.altoRenglon)
+    const xx = (v: number) => M + ex(v)
+
+    rotulo(M, y, DER - M, hFr, T.titulo,
+      { size: 8, grueso: { top: true, left: true, right: true } })
+    y += hFr
+
+    if (T.numerada != null) {
+      celda(M, y, xx(T.numerada) - M, hCab, 'N°',
+        { bold: true, size: 6.5, fondo: C.crema, grueso: { left: true } })
+    }
+    T.columnas.forEach((col, k) => {
+      celda(xx(col.x0), y, xx(col.x1) - xx(col.x0), hCab, col.etiqueta,
+        { bold: true, size: 6, fondo: C.crema,
+          grueso: { right: k === T.columnas.length - 1 } })
+    })
+    y += hCab
+
+    for (let f = 0; f < T.renglones; f++) {
+      const ultimo = f === T.renglones - 1
+      if (T.numerada != null) {
+        celda(M, y, xx(T.numerada) - M, hRen, String(f + 1),
+          { bold: true, size: 6.5, grueso: { left: true, bottom: ultimo } })
+      }
+      T.columnas.forEach((col, k) => {
+        celda(xx(col.x0), y, xx(col.x1) - xx(col.x0), hRen, dicho(f + 1, col.clave),
+          { size: 6.5, alinear: 'left', color: C.negro,
+            grueso: { bottom: ultimo, right: k === T.columnas.length - 1 } })
+      })
+      y += hRen
+    }
+
+    // Las firmas, con su raya y sitio de verdad para firmar encima.
+    if (firmas?.length) {
+      const yRaya = Math.min(y + 12, H - M - 7)
+      for (const fi of firmas) {
+        const x0 = xx(fi.x0), x1 = xx(fi.x1)
+        doc.setDrawColor(...C.negro); doc.setLineWidth(0.5)
+        doc.line(x0, yRaya, x1, yRaya)
+        doc.setFontSize(7.5); doc.setFont('helvetica', 'bold')
+        doc.setTextColor(...C.negro)
+        doc.text(fi.etiqueta, (x0 + x1) / 2, yRaya + 3.6, { align: 'center' })
+      }
+      // Quien la hizo va bajo la primera raya, que es la suya.
+      const uno = firmas[0]
+      if (fotoFirma) {
+        const alto = 11
+        imagen(fotoFirma, medFirma, xx(uno.x0), yRaya - alto - 0.8,
+          xx(uno.x1) - xx(uno.x0), alto)
+      }
+      doc.setFontSize(6.5); doc.setFont('helvetica', 'normal')
+      doc.setTextColor(...C.gris)
+      doc.text(soloLoQueDibuja([inspeccion.firma_nombre ?? inspeccion.responsable_nombre,
+        inspeccion.responsable_cargo].filter(Boolean).join(' - ')),
+        (xx(uno.x0) + xx(uno.x1)) / 2, yRaya + 6.8, { align: 'center' })
+    }
+  }
+
+
   // ── La hoja de formulario ───────────────────────────────────────────
   /**
    * El formato que no es tabla sino formulario. Cada sección lleva su
@@ -1792,7 +1872,7 @@ export async function exportarInspeccion(
       }
     }
 
-    pie(y, hoja === hojas - 1)
+    pie(y, hoja === hojas - 1, CF?.tablaFinal == null)
 
     if (hojas > 1) {
       doc.setFontSize(6); doc.setFont('helvetica', 'normal')
@@ -1800,6 +1880,10 @@ export async function exportarInspeccion(
       doc.text(`Hoja ${hoja + 1} de ${hojas}`, DER, M - 1.2, { align: 'right' })
     }
   }
+
+  // La tabla que cierra el formato va en su propia hoja, entera, con sus
+  // firmas debajo: así no hay que apretarla contra la de los criterios.
+  if (CF?.tablaFinal) tablaDelFinal(CF.tablaFinal, CF.firmas)
 
   const nombre = `${formato.codigo ?? 'Inspección'} ${inspeccion.consecutivo ?? ''}.pdf`
   doc.save(nombre.replace(/[\\/:*?"<>|]/g, '-'))
