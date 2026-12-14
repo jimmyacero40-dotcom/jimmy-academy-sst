@@ -112,6 +112,27 @@ export default function DiligenciarPage() {
 
   const criterios = useMemo(
     () => criteriosDe({ grupos: ins?.formato?.grupos ?? [] }), [ins])
+  /**
+   * La cédula trae de quién es: el nombre y el cargo salen del personal, para
+   * no volver a escribir lo que ya está. Quedan escribibles: si la persona no
+   * está registrada, o el cargo de ese día es otro, se corrige a mano.
+   */
+  const traerTrabajador = useCallback(async (it: ItemInspeccion, cedula: string) => {
+    const datos: Record<string, string> = { ...(it.datos ?? {}), cedula }
+    try {
+      const r = await fetch('/api/inspecciones/trabajador?cedula='
+        + encodeURIComponent(cedula))
+      const persona = r.ok ? (await r.json()).persona : null
+      if (persona) {
+        if (persona.nombre) datos.nombre = persona.nombre
+        if (persona.labor) datos.labor = persona.labor
+      }
+    } catch { /* sin red se queda lo escrito; el resto se llena a mano */ }
+    setIns(prev => prev && ({ ...prev, items: (prev.items ?? []).map(x =>
+      x.id === it.id ? { ...x, datos } : x) }))
+    guardarItem(it.id, { datos })
+  }, [])
+
   /** Si una columna en blanco todavía no tiene nombre, no se pregunta. */
   const sinNombrar = useCallback((cr: { id: string }) =>
     ins?.formato?.criterios_nombrables === true
@@ -666,7 +687,10 @@ export default function DiligenciarPage() {
                       <span className="font-black font-mono text-sm self-center"
                         style={{ color: 'var(--text-faint)' }}>{i + 1}</span>
                       {columnasEscritas.map(col => (
-                        <label key={col.clave} className="min-w-[8rem]">
+                        // La llave lleva el valor para que el campo se
+                        // refresque cuando la cédula trae el nombre y el cargo.
+                        <label key={col.clave + ':' + String((it.datos ?? {})[col.clave] ?? '')}
+                          className="min-w-[8rem]">
                           <span className="block text-[10px] mb-0.5"
                             style={{ color: 'var(--text-dim)' }}>{col.etiqueta}</span>
                           <input
@@ -675,6 +699,9 @@ export default function DiligenciarPage() {
                             onBlur={e => {
                               const antes = String((it.datos ?? {})[col.clave] ?? '')
                               if (e.target.value === antes) return
+                              if (col.clave === 'cedula') {
+                                traerTrabajador(it, e.target.value); return
+                              }
                               const datos = { ...(it.datos ?? {}), [col.clave]: e.target.value }
                               setIns(prev => prev && ({ ...prev, items: (prev.items ?? []).map(x =>
                                 x.id === it.id ? { ...x, datos } : x) }))
