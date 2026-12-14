@@ -186,6 +186,8 @@ export type FilaFormulario =
   | {
       clase: 'casillas'
       clave: string
+      /** De qué color va el recuadro: unas secciones lo llevan verde. */
+      fondo?: 'verde' | 'amarillo'
       /** Cada opción: dónde empieza el rótulo, dónde su casilla y dónde acaba. */
       opciones: { texto: string; x0: number; x1: number; x2: number }[]
     }
@@ -204,6 +206,8 @@ export type FilaFormulario =
       columnas: { clave: string; etiqueta: string; x0: number; x1: number }[]
       renglones: number
       altoRenglon: number
+      /** El alto de su fila de rótulos, si no es el de la sección. */
+      altoCabecera?: number
     }
 
 export interface SeccionFormulario {
@@ -212,6 +216,8 @@ export interface SeccionFormulario {
   titulo: string
   /** Si va a lo alto, en una columna angosta a la izquierda. */
   girado?: boolean
+  /** Si su rótulo va pegado a la izquierda en vez de centrado. */
+  rotuloIzquierda?: boolean
   /** Hasta dónde llega la columna del rótulo girado, o la del título. */
   anchoRotulo: number
   filas: FilaFormulario[]
@@ -770,7 +776,7 @@ export const FR20: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
     },
   },
   // Revisión 3: cada formato dice cuántos renglones trae su hoja.
-  revision: 8,
+  revision: 9,
   // Agrupadas como las agrupa la hoja: «INFORMACIÓN ETIQUETA» es una banda
   // sobre tres columnas, no tres columnas sueltas.
   columnas_elemento: [
@@ -916,110 +922,108 @@ export const FR31: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   grupos: [],
   pie_imagen: null,
   pie_titulo: null,
-  fecha_responsable: '2025-12-24',
+  fecha_responsable: '2025-12-23',
   fecha_revision: null,
   orientacion: 'formulario',
   filas_elemento: 1,
-  revision: 6,
+  revision: 7,
   cortes_h: {
     total: 125.0,
-    escala: 73,
-    filas: { titulo: 48, rotuloDoc: 24, valorDoc: 24, respiro: 6.5 },
+    escala: 79,
+    filas: { titulo: 48, rotuloDoc: 24, valorDoc: 24, respiro: 6.45 },
     encabezado: {
-        rotulos: ['Versión', 'Código', 'Área', 'Fecha Elaboración', 'Fecha de Revisión'],
+      rotulos: ['Versión', 'Código', 'Área', 'Fecha Elaboración', 'Fecha de Revisión'],
       logo: 23.3,
       doc: [36.9, 57.2, 70.8, 97.9, 125.0],
       campos: ['fecha', 'hora', 'lugar'],
-      datos: [[0, 23.5, 64.5], [64.5, 85.0, 126.0], [0, 23.5, 64.5]],
+      datos: [[0, 23.3, 64.0], [64.0, 84.3, 125.0], [0, 23.3, 64.0]],
       periodicidad: [0, 0, 0, 0, 0, 0],
     },
     secciones: [
       {
-        id: 'tipo', titulo: '1. TIPO DE INSPECCIÓN', anchoRotulo: 23.5,
-        altos: [26], respiro: 6, hoja: 0,
-        filas: [{ clase: 'casillas', clave: 'tipo', opciones: [{"texto":"NO PLANEADA","x0":23.5,"x1":37.2,"x2":44},{"texto":"REACTIVA","x0":44,"x1":57.7,"x2":64.5},{"texto":"POR QUEJA","x0":64.5,"x1":78.2,"x2":85},{"texto":"POR EVENTO","x0":85,"x1":98.6,"x2":105.5},{"texto":"ALEATORIA","x0":105.5,"x1":119.1,"x2":126}] }],
+        id: 'tipo', titulo: '1. TIPO DE INSPECCIÓN', anchoRotulo: 23.3,
+        altos: [25.95], respiro: 6, hoja: 0, rotuloIzquierda: true,
+        filas: [{ clase: 'casillas', clave: 'tipo', fondo: 'amarillo', opciones: [
+          { texto: 'NO PLANEADA', x0: 23.3, x1: 36.9, x2: 43.7 },
+          { texto: 'REACTIVA', x0: 43.7, x1: 57.2, x2: 64.0 },
+          { texto: 'POR QUEJA', x0: 64.0, x1: 77.6, x2: 84.3 },
+          { texto: 'POR EVENTO', x0: 84.3, x1: 97.9, x2: 104.7 },
+          { texto: 'ALEATORIA', x0: 104.7, x1: 118.2, x2: 125.0 },
+        ] }],
       },
       {
         id: 'basica', titulo: '2. INFORMACIÓN BÁSICA', girado: true,
-        anchoRotulo: 3.0, altos: [26, 26, 35.5, 46.25], respiro: 5.5, hoja: 0,
+        anchoRotulo: 3.0, altos: [25.95, 25.95, 35.55, 46.2], respiro: 5.5, hoja: 0,
         filas: [
           { clase: 'campos', campos: [
-            { clave: 'fecha', etiqueta: 'Fecha', x0: 3.0, x1: 23.5, x2: 64.5 },
-            { clave: 'hora', etiqueta: 'Hora', x0: 64.5, x1: 85.0, x2: 126.0 },
+            { clave: 'fecha', etiqueta: 'FECHA', x0: 3.0, x1: 23.3, x2: 64.0 },
+            { clave: 'hora', etiqueta: 'HORA', x0: 64.0, x1: 84.3, x2: 125.0 },
           ] },
           { clase: 'campos', campos: [
-            { clave: 'area', etiqueta: 'Área/Proceso', x0: 3.0, x1: 23.5, x2: 64.5 },
-            { clave: 'lugar', etiqueta: 'Lugar exacto', x0: 64.5, x1: 85.0, x2: 126.0 },
+            { clave: 'area', etiqueta: 'ÁREA/PROCESO', x0: 3.0, x1: 23.3, x2: 64.0 },
+            { clave: 'lugar', etiqueta: 'LUGAR EXACTO', x0: 64.0, x1: 84.3, x2: 125.0 },
           ] },
           { clase: 'campos', campos: [
-            { clave: 'motivo', etiqueta: 'Motivo de la inspección',
-              x0: 3.0, x1: 23.5, x2: 126.0 },
+            { clave: 'motivo', etiqueta: 'MOTIVO DE LA INSPECCIÓN',
+              x0: 3.0, x1: 23.3, x2: 125.0 },
           ] },
           { clase: 'campos', campos: [
-            { clave: 'inspectores', etiqueta: 'Inspectores y cargo',
-              x0: 3.0, x1: 23.5, x2: 126.0 },
+            { clave: 'inspectores', etiqueta: 'INSPECTORES Y CARGO',
+              x0: 3.0, x1: 23.3, x2: 125.0 },
           ] },
         ],
       },
       {
         id: 'hallazgos', titulo: '3. DESCRIPCIÓN HALLAZGOS', girado: true,
-        anchoRotulo: 3.0, altos: [15.5, 19.75], respiro: 6.5, hoja: 0,
+        anchoRotulo: 3.0, altos: [15.45], respiro: 6, hoja: 0,
         filas: [
-          { clase: 'franja', texto: 'Descripción', x0: 3.0, x1: 126.0 },
-          { clase: 'tabla', clave: 'hallazgos', numerada: true,
-            columnas: [{ clave: 'detalle',
-              etiqueta: 'Detalles del hallazgo o los hallazgos',
-              x0: 9.8, x1: 126.0 }],
-            renglones: 5, altoRenglon: 60 },
+          { clase: 'franja', texto: 'DESCRIPCIÓN', x0: 3.0, x1: 125.0 },
+          { clase: 'tabla', clave: 'hallazgo', numerada: true,
+            columnas: [
+              { clave: 'detalle', etiqueta: 'DETALLES DEL HALLAZGO O LOS HALLAZGOS',
+                x0: 9.8, x1: 125.0 },
+            ],
+            renglones: 7, altoRenglon: 60, altoCabecera: 19.8 },
         ],
       },
       {
-        id: 'accion', titulo: '4. ACCIÓN INMEDIATA EN CAMPO', anchoRotulo: 23.5,
-        altos: [26.5], respiro: 4.75, hoja: 0,
-        filas: [{ clase: 'casillas', clave: 'accion', opciones: [
-          { texto: 'CORRECCIÓN INMEDIATA', x0: 23.5, x1: 37.2, x2: 44.0 },
-          { texto: 'RETROALIMENTACIÓN AL TRABAJADOR', x0: 44.0, x1: 57.7, x2: 64.5 },
-          { texto: 'ASEGURAMIENTO DEL ÁREA', x0: 64.5, x1: 78.2, x2: 85.0 },
-          { texto: 'SUSPENSIÓN DE LA ACTIVIDAD', x0: 85.0, x1: 98.6, x2: 105.5 },
-          { texto: 'NO REQUERIDA', x0: 105.5, x1: 119.1, x2: 126.0 },
+        id: 'accion', titulo: '4. ACCIÓN INMEDIATA EN CAMPO', anchoRotulo: 23.3,
+        altos: [26.55], respiro: 6, hoja: 1, rotuloIzquierda: true,
+        filas: [{ clase: 'casillas', clave: 'accion', fondo: 'verde', opciones: [
+          { texto: 'CORRECCIÓN INMEDIATA', x0: 23.3, x1: 36.9, x2: 43.7 },
+          { texto: 'RETROALIMENTACIÓN AL TRABAJADOR', x0: 43.7, x1: 57.2, x2: 64.0 },
+          { texto: 'ASEGURAMIENTO DEL ÁREA', x0: 64.0, x1: 77.6, x2: 84.3 },
+          { texto: 'SUSPENSIÓN DE LA ACTIVIDAD', x0: 84.3, x1: 97.9, x2: 104.7 },
+          { texto: 'NO REQUERIDA', x0: 104.7, x1: 118.2, x2: 125.0 },
         ] }],
       },
       {
         id: 'plan', titulo: '5. PLAN DE ACCIÓN', girado: true,
-        anchoRotulo: 3.0, altos: [14.5, 25.25], respiro: 6.5, hoja: 1,
+        anchoRotulo: 3.0, altos: [14.55], respiro: 6, hoja: 1,
         filas: [
-          { clase: 'franja', texto: 'Plan de acción', x0: 3.0, x1: 126.0 },
+          { clase: 'franja', texto: 'PLAN DE ACCIÓN', x0: 3.0, x1: 125.0 },
           { clase: 'tabla', clave: 'plan', numerada: true,
             columnas: [
-              { clave: 'actividad', etiqueta: 'Actividad', x0: 9.8, x1: 78.2 },
-              { clave: 'responsable', etiqueta: 'Responsable', x0: 78.2, x1: 105.5 },
-              { clave: 'registro',
-                etiqueta: 'N° registro en matriz de mejoras', x0: 105.5, x1: 126.0 },
+              { clave: 'actividad', etiqueta: 'ACTIVIDAD', x0: 9.8, x1: 77.6 },
+              { clave: 'responsable', etiqueta: 'RESPONSABLE', x0: 77.6, x1: 104.7 },
+              { clave: 'registro', etiqueta: 'N° REGISTRO EN MATRIZ DE MEJORAS',
+                x0: 104.7, x1: 125.0 },
             ],
-            renglones: 5, altoRenglon: 59.5 },
+            renglones: 7, altoRenglon: 59.55, altoCabecera: 25.2 },
         ],
       },
       {
         id: 'firma', titulo: '6. FIRMA', girado: true,
-        anchoRotulo: 3.0, altos: [28.25, 29.5, 28.75], hoja: 1,
+        anchoRotulo: 3.0, altos: [], respiro: 0, hoja: 1,
         filas: [
-          // Los tres rótulos de la firma van en el mismo renglón.
-          { clase: 'campos', campos: [
-            { clave: '', etiqueta: 'Nombre del inspector/ auditor',
-              x0: 3.0, x1: 57.7, x2: 57.7 },
-            { clave: '', etiqueta: 'Cargo', x0: 57.7, x1: 91.8, x2: 91.8 },
-            { clave: '', etiqueta: 'Firma', x0: 91.8, x1: 126.0, x2: 126.0 },
-          ] },
-          { clase: 'campos', campos: [
-            { clave: 'firma_nombre', etiqueta: '', x0: 3.0, x1: 3.0, x2: 57.7 },
-            { clave: 'firma_cargo', etiqueta: '', x0: 57.7, x1: 57.7, x2: 91.8 },
-            { clave: 'firma_firma', etiqueta: '', x0: 91.8, x1: 91.8, x2: 126.0 },
-          ] },
-          { clase: 'campos', campos: [
-            { clave: 'firma_vacio1', etiqueta: '', x0: 3.0, x1: 3.0, x2: 57.7 },
-            { clave: 'firma_vacio2', etiqueta: '', x0: 57.7, x1: 57.7, x2: 91.8 },
-            { clave: 'firma_vacio3', etiqueta: '', x0: 91.8, x1: 91.8, x2: 126.0 },
-          ] },
+          { clase: 'tabla', clave: 'firma',
+            columnas: [
+              { clave: 'nombre', etiqueta: 'NOMBRE DEL INSPECTOR/ AUDITOR',
+                x0: 3.0, x1: 57.2 },
+              { clave: 'cargo', etiqueta: 'CARGO', x0: 57.2, x1: 91.1 },
+              { clave: 'firma', etiqueta: 'FIRMA', x0: 91.1, x1: 125.0 },
+            ],
+            renglones: 2, altoRenglon: 29.2, altoCabecera: 28.2 },
         ],
       },
     ],
@@ -1047,7 +1051,7 @@ export const FR34: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   filas_elemento: 10,
   // Revisión 3: los cortes y los altos salen del Excel, los criterios van
   // derechos y vuelve la columna de observaciones que se había perdido.
-  revision: 8,
+  revision: 9,
   cortes_f: { ...CORTES_CAMILLA_KIT, criterios: CRITERIOS_KIT },
   // Una sola columna de identificación: la hoja pregunta dónde está la
   // camilla y nada más. Los anchos son los del Excel, en caracteres.
@@ -1121,7 +1125,7 @@ export const FR42: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   orientacion: 'elementos-en-columnas',
   filas_elemento: 3,
   // Revisión 3: el bloque del contenido se responde como inventario.
-  revision: 9,
+  revision: 10,
   // Lo único que la hoja pregunta de cada botiquín es dónde está.
   columnas_elemento: [
     {
@@ -1227,7 +1231,7 @@ export const FR116: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'elementos-en-filas',
   filas_elemento: 10,
-  revision: 7,
+  revision: 8,
   cortes_f: {
     ...CORTES_CAMILLA_KIT,
     criterios: CRITERIOS_KIT,
@@ -1304,7 +1308,7 @@ export const FR21: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   cortes_v: { ...CORTES_FR21 },
   // Un reservorio por hoja: la hoja entera es de uno solo.
   filas_elemento: 1,
-  revision: 6,
+  revision: 7,
   columnas_elemento: [
     {
       titulo: null,
@@ -1435,7 +1439,7 @@ export const FR25: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   fecha_revision: null,
   orientacion: 'elementos-en-filas',
   filas_elemento: 14,
-  revision: 6,
+  revision: 7,
   criterios_nombrables: true,
   cortes_f: {
     total: 279.3,
@@ -1540,7 +1544,7 @@ export const FR26: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'un-elemento-por-hoja',
   filas_elemento: 1,
-  revision: 6,
+  revision: 7,
   aplica_por_grupo: true,
   cortes_v: CORTES_INTEGRAL,
   columnas_elemento: [
@@ -1665,7 +1669,7 @@ export const FR27: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'un-elemento-por-hoja',
   filas_elemento: 1,
-  revision: 7,
+  revision: 8,
   aplica_por_grupo: true,
   cortes_v: CORTES_INTEGRAL,
   columnas_elemento: [
@@ -1775,7 +1779,7 @@ export const FR28: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'un-elemento-por-hoja',
   filas_elemento: 1,
-  revision: 6,
+  revision: 7,
   aplica_por_grupo: true,
   cortes_v: CORTES_INTEGRAL,
   columnas_elemento: [
@@ -1884,7 +1888,7 @@ export const FR29: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'un-elemento-por-hoja',
   filas_elemento: 1,
-  revision: 6,
+  revision: 7,
   aplica_por_grupo: true,
   cortes_v: CORTES_INTEGRAL,
   columnas_elemento: [
@@ -2006,7 +2010,7 @@ export const FR22: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   fecha_revision: null,
   orientacion: 'elementos-en-filas',
   filas_elemento: 10,
-  revision: 6,
+  revision: 7,
   cortes_f: {
     total: 323.6,
     // N°, código de la tijera y nombre del usuario responsable.
@@ -2113,7 +2117,7 @@ export const FR23: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   fecha_revision: null,
   orientacion: 'elementos-en-filas',
   filas_elemento: 18,
-  revision: 6,
+  revision: 7,
   cortes_f: {
     total: 149.3,
     dePie: true,
@@ -2218,7 +2222,7 @@ export const FR24: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   orientacion: 'elementos-en-columnas',
   // Tres equipos por hoja: si hay más, se abre otra, como dice el formato.
   filas_elemento: 3,
-  revision: 6,
+  revision: 7,
   columnas_elemento: [
     {
       titulo: null,
@@ -2270,7 +2274,7 @@ export const FR30: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'elementos-en-columnas',
   filas_elemento: 3,
-  revision: 8,
+  revision: 9,
   cortes_t: {
     encabezado: {
         rotulos: ['Versión', 'Código', 'Área', 'Fecha Elaboración', 'Fecha de Revisión'],

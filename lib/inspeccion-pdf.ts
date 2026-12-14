@@ -1623,9 +1623,12 @@ export async function exportarInspeccion(
       for (const sec of porHoja.get(h) ?? []) {
         // El alto de la sección: sus filas más los renglones de las tablas
         // que lleve, que van debajo de su cabecera.
-        const alto = sec.altos.reduce((a, b) => a + ph(b), 0)
-          + sec.filas.reduce((a, f) => a + (f.clase === 'tabla'
-            ? f.renglones * ph(f.altoRenglon) : 0), 0)
+        /** El alto de una fila: el suyo propio si lo trae, si no el de la sección. */
+        const altoDe = (fila: typeof sec.filas[number], i: number) =>
+          fila.clase === 'tabla' && fila.altoCabecera != null
+            ? ph(fila.altoCabecera) : ph(sec.altos[i] ?? 0)
+        const alto = sec.filas.reduce((a, f, i) => a + altoDe(f, i)
+          + (f.clase === 'tabla' ? f.renglones * ph(f.altoRenglon) : 0), 0)
         const xRot = M + exh(sec.anchoRotulo)
         if (sec.girado) {
           celdaGirada(M, y, xRot - M, alto, sec.titulo,
@@ -1635,18 +1638,22 @@ export async function exportarInspeccion(
 
         let yF = y
         sec.filas.forEach((fila, i) => {
-          const hF = ph(sec.altos[i])
+          const hF = altoDe(fila, i)
           // Sin rótulo girado, el título va en la primera fila, a la izquierda.
           if (!sec.girado && i === 0) {
             celda(M, yF, xRot - M, hF, sec.titulo,
               { bold: true, size: 5.6, fondo: C.verde, color: C.blanco,
+                alinear: sec.rotuloIzquierda ? 'left' : 'center',
                 grueso: { top: true, left: true, bottom: true } })
           }
           if (fila.clase === 'casillas') {
             const puesto = dicho(fila.clave)
+            const enVerde = fila.fondo === 'verde'
             fila.opciones.forEach(op => {
               celda(M + exh(op.x0), yF, exh(op.x1 - op.x0), hF, op.texto,
-                { bold: true, size: 4.6, fondo: C.crema,
+                { bold: true, size: 4.6,
+                  fondo: enVerde ? C.verde : C.crema,
+                  color: enVerde ? C.blanco : undefined,
                   grueso: { top: true, bottom: true } })
               celda(M + exh(op.x1), yF, exh(op.x2 - op.x1), hF,
                 puesto === op.texto ? 'X' : '',
@@ -1655,8 +1662,10 @@ export async function exportarInspeccion(
             })
           } else if (fila.clase === 'campos') {
             fila.campos.forEach(cp => {
-              rotulo(M + exh(cp.x0), yF, exh(cp.x1 - cp.x0), hF,
-                cp.etiqueta.toUpperCase(), { size: 4.8 })
+              celda(M + exh(cp.x0), yF, exh(cp.x1 - cp.x0), hF,
+                cp.etiqueta.toUpperCase(),
+                { bold: true, size: 4.8, fondo: C.crema,
+                  grueso: { top: true, bottom: true } })
               celda(M + exh(cp.x1), yF, exh(cp.x2 - cp.x1), hF, dicho(cp.clave),
                 { size: 6, color: C.negro, alinear: 'left' })
             })
@@ -1665,13 +1674,19 @@ export async function exportarInspeccion(
               fila.texto.toUpperCase(), { size: 5.6 })
           } else {
             // La cabecera de la tabla y debajo sus renglones.
+            const cabecera = { bold: true, size: 5, fondo: C.crema,
+              grueso: { top: true, bottom: true } }
             if (fila.numerada) {
-              rotulo(M + exh(sec.anchoRotulo), yF,
-                exh(fila.columnas[0].x0 - sec.anchoRotulo), hF, 'N°', { size: 5 })
+              celda(M + exh(sec.anchoRotulo), yF,
+                exh(fila.columnas[0].x0 - sec.anchoRotulo), hF, 'N°',
+                { ...cabecera, grueso: { ...cabecera.grueso, left: true } })
             }
-            fila.columnas.forEach(col => {
-              rotulo(M + exh(col.x0), yF, exh(col.x1 - col.x0), hF,
-                col.etiqueta.toUpperCase(), { size: 5 })
+            fila.columnas.forEach((col, k) => {
+              celda(M + exh(col.x0), yF, exh(col.x1 - col.x0), hF,
+                col.etiqueta.toUpperCase(),
+                { ...cabecera,
+                  grueso: { ...cabecera.grueso,
+                    right: k === fila.columnas.length - 1 } })
             })
             for (let r = 0; r < fila.renglones; r++) {
               const yR = yF + hF + r * ph(fila.altoRenglon)
@@ -1740,7 +1755,7 @@ export async function exportarInspeccion(
       ddmmaaaa(formato.fecha_responsable), ddmmaaaa(formato.fecha_revision)]
     ROT.forEach((r, i) => {
       celda(cortes[i], y + hTit, cortes[i + 1] - cortes[i], hRot, r,
-        { bold: true, size: 5.6, fondo: C.crema, grueso: { right: i === 4 } })
+        { bold: true, size: 5.6, grueso: { right: i === 4 } })
       celda(cortes[i], y + hTit + hRot, cortes[i + 1] - cortes[i], hVal, VAL[i],
         { size: 5.6, color: C.negro, grueso: { bottom: true, right: i === 4 } })
     })
