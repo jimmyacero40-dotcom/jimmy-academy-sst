@@ -75,6 +75,11 @@ const ALTO_PARA_FIRMAR = 24
  * cierre se va a una hoja nueva en vez de aplastarse.
  */
 const FIRMA_MINIMA = 17
+/** Las medidas del recuadro de observaciones, para medirlo y para pintarlo. */
+const OBS_ARRIBA = 5.4
+const OBS_ABAJO = 2.6
+const TAM_OBS_TIT = 7
+const TAM_OBS = 6.5
 
 const FILAS_POR_DEFECTO = {
   titulo: 61, rotuloDoc: 38, valorDoc: 29,
@@ -880,6 +885,22 @@ export async function exportarInspeccion(
   }
 
   // ── El pie: el dibujo, las observaciones y la firma ─────────────────
+  /** Lo que va escrito en las observaciones: los hallazgos y lo anotado. */
+  const textoDeObservaciones = () => {
+    const lineas: string[] = []
+    for (const it of items) {
+      const h = String(it.hallazgo ?? '').trim()
+      if (!h) continue
+      const p = contar(it.respuestas, criterios)
+      lineas.push(`${it.codigo ?? ''}: ${h}`
+        + (p.nc ? ` (${p.nc} criterio${p.nc > 1 ? 's' : ''} en NC)` : ''))
+    }
+    if (String(inspeccion.observaciones ?? '').trim()) {
+      lineas.push(String(inspeccion.observaciones).trim())
+    }
+    return lineas.length ? lineas.join('\n') : 'Sin hallazgos.'
+  }
+
   const pie = (yDesde: number, ultima: boolean, conFirma = true) => {
     let y = yDesde + (transpuesta ? 0 : pt(FILAS.respiro2))
 
@@ -901,11 +922,25 @@ export async function exportarInspeccion(
     // cuando ni encogidas caben, el cierre pasa entero a la hoja siguiente:
     // una firma aplastada contra la tabla no sirve para firmar.
     const MINIMO_OBS = 7
-    let hObs = Math.min(hObsIdeal, H - M - ALTO_FIRMA - y)
-    if (hObs < MINIMO_OBS) {
+    // Cuánto ocupa de verdad lo que hay que escribir: el rótulo, el
+    // resultado y los hallazgos, de corrido.
+    const xObsAqui = fotoPie ? cx(63.1) : M
+    const necesita = (() => {
+      if (!ultima) return 0
+      doc.setFontSize(TAM_OBS); doc.setFont('helvetica', 'normal')
+      const renglones = doc.splitTextToSize(
+        soloLoQueDibuja(textoDeObservaciones()), DER - xObsAqui - 3)
+      return OBS_ARRIBA + TAM_OBS_TIT * 0.3528 * 1.3
+        + renglones.length * (TAM_OBS * 0.3528 * 1.15) + OBS_ABAJO
+    })()
+    let hObs = Math.min(Math.max(hObsIdeal, necesita), H - M - ALTO_FIRMA - y)
+    // Si no cabe —ni el recuadro ni lo que va escrito en él—, el cierre pasa
+    // entero a la hoja siguiente, donde sí hay sitio: las observaciones van
+    // de corrido dentro de su casilla, nunca por fuera del formato.
+    if (hObs < Math.max(MINIMO_OBS, Math.min(necesita, H - 2 * M - ALTO_FIRMA))) {
       doc.addPage()
       y = M
-      hObs = Math.min(hObsIdeal, H - M - ALTO_FIRMA - y)
+      hObs = Math.min(Math.max(hObsIdeal, necesita), H - M - ALTO_FIRMA - y)
     }
 
     // El dibujo va en su casilla, chiquito, como en el formato: es parte de
@@ -925,36 +960,45 @@ export async function exportarInspeccion(
     if (ultima) {
       const cuenta = contarTodo(items, criterios)
       const pct = cuenta.cumplimiento
-      const lineas: string[] = []
-      for (const it of items) {
-        const h = String(it.hallazgo ?? '').trim()
-        if (!h) continue
-        const p = contar(it.respuestas, criterios)
-        lineas.push(`${it.codigo ?? ''}: ${h}`
-          + (p.nc ? ` (${p.nc} criterio${p.nc > 1 ? 's' : ''} en NC)` : ''))
-      }
-      if (String(inspeccion.observaciones ?? '').trim()) {
-        lineas.push(String(inspeccion.observaciones).trim())
-      }
 
       // El resultado no está en el formato en papel, así que va dentro de las
       // observaciones: mide la inspección sin alterarle la hoja.
-      doc.setFontSize(7); doc.setFont('helvetica', 'bold')
-      doc.setTextColor(...(pct === null ? C.gris
-        : pct >= 90 ? C.verdeOk : pct >= 70 ? C.ambar : C.rojo))
-      doc.text(soloLoQueDibuja(
+      //
+      // Y todo esto tiene que caber en el recuadro, que a veces se encoge para
+      // dejarle sitio a la firma: si no cabe, la letra se achica y lo que ni
+      // así entre se corta, pero nada se sale del formato.
+      const resultado = soloLoQueDibuja(
         `RESULTADO: ${pct === null ? 'sin calificar' : pct + '% de cumplimiento'}`
         + ` - ${items.filter(x => !sinUsar(x, criterios)).length} elemento(s) - C ${cuenta.c} - NC ${cuenta.nc}`
-        + ` - NA ${cuenta.na} (el NA no entra en la cuenta)`),
-        xObs + 1.5, y + 8.4)
+        + ` - NA ${cuenta.na} (el NA no entra en la cuenta)`)
+      const cuerpo = soloLoQueDibuja(textoDeObservaciones())
+      // Lo que queda libre entre el rótulo de arriba y la raya de abajo.
+      const ARRIBA = OBS_ARRIBA, ABAJO = OBS_ABAJO
+      const libre = Math.max(2, hObs - ARRIBA - ABAJO)
+      // Se prueba de grande a pequeño hasta que el bloque entero quepa.
+      let tam = TAM_OBS_TIT, tamCuerpo = TAM_OBS, renglones: string[] = []
+      for (const t of [TAM_OBS_TIT, 6.4, 5.8, 5.2, 4.6, 4]) {
+        tam = t; tamCuerpo = Math.max(4, t - 0.5)
+        doc.setFontSize(tamCuerpo); doc.setFont('helvetica', 'normal')
+        renglones = doc.splitTextToSize(cuerpo, DER - xObs - 3)
+        const altoLinea = tamCuerpo * 0.3528 * 1.15
+        if (tam * 0.3528 * 1.3 + renglones.length * altoLinea <= libre) break
+      }
+      const altoLinea = tamCuerpo * 0.3528 * 1.15
+      const caben = Math.max(0,
+        Math.floor((libre - tam * 0.3528 * 1.3) / altoLinea))
 
-      doc.setFontSize(6.5); doc.setFont('helvetica', 'normal')
-      doc.setTextColor(...C.oscuro)
-      doc.text(
-        doc.splitTextToSize(
-          soloLoQueDibuja(lineas.length ? lineas.join('\n') : 'Sin hallazgos.'),
-          DER - xObs - 3).slice(0, 6),
-        xObs + 1.5, y + 12.4)
+      doc.setFontSize(tam); doc.setFont('helvetica', 'bold')
+      doc.setTextColor(...(pct === null ? C.gris
+        : pct >= 90 ? C.verdeOk : pct >= 70 ? C.ambar : C.rojo))
+      doc.text(resultado, xObs + 1.5, y + ARRIBA + tam * 0.3528 * 0.9)
+
+      if (caben > 0) {
+        doc.setFontSize(tamCuerpo); doc.setFont('helvetica', 'normal')
+        doc.setTextColor(...C.oscuro)
+        doc.text(renglones.slice(0, caben),
+          xObs + 1.5, y + ARRIBA + tam * 0.3528 * 1.3 + altoLinea * 0.85)
+      }
 
       doc.setFontSize(5.8); doc.setFont('helvetica', 'bold')
       doc.setTextColor(...(inspeccion.estado === 'cerrada' ? C.verdeOk : C.rojo))
