@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
 import {
-  consecutivoSiguiente, criteriosDe, loQueFalta, MARCAS, esInventario,
+  consecutivoSiguiente, criteriosDe, criteriosDeLaHoja, loQueFalta, MARCAS, esInventario,
   type Marca, type Criterio,
 } from '@/lib/inspecciones'
 
@@ -452,7 +452,9 @@ export async function PATCH(req: Request) {
   // ── Cerrar, o volver a abrir ───────────────────────────────────────
   if (b?.cerrar === true) {
     const completa = await armar(companyId ?? '', id)
-    const faltas = loQueFalta((completa as any)?.items ?? [], criterios)
+    const deLaHoja = criteriosDeLaHoja(
+      formato as any, (completa as any)?.items ?? [])
+    const faltas = loQueFalta((completa as any)?.items ?? [], deLaHoja)
     if (faltas.length) {
       return NextResponse.json({
         error: 'Todavía no se puede cerrar', faltas,

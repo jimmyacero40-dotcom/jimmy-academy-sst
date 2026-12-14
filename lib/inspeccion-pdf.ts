@@ -20,7 +20,8 @@
  */
 
 import {
-  criteriosDe, contar, contarTodo, lugarDe, sinUsar, criteriosVigentes,
+  criteriosDe, criteriosDeLaHoja, contar, contarTodo, lugarDe, sinUsar,
+  criteriosVigentes,
   esDoble, opcionesDe,
   type CortesEncabezado,
   PERIODICIDADES_FORMATO,
@@ -241,7 +242,11 @@ export async function exportarInspeccion(
   const H = dePie ? H_VERT : 215.9
 
   const formato = formatoCrudo
-  const criterios = criteriosDe({ grupos: formato.grupos ?? [] })
+  // La hoja se dibuja entera, con todas sus columnas: en el papel están,
+  // aunque esta vez no se hayan usado. Para contar y para saber qué falta
+  // valen solo las que se nombraron, que son las que se revisaron.
+  const criteriosTodos = criteriosDe({ grupos: formato.grupos ?? [] })
+  const criterios = criteriosDeLaHoja(formato, inspeccion.items ?? [])
   // Cada formato reparte el ancho de su hoja a su manera.
   // Cada formato reparte su hoja como la reparte su Excel. Lo que no diga,
   // va como el de extintores, que fue el primero.
@@ -373,7 +378,7 @@ export async function exportarInspeccion(
     ? COLS_T.rotulo + COLS_T.numero + COLS_T.aspecto + POR_HOJA * COLS_T.porElemento
     : (formato.cortes_f?.total
       ?? colsIdent.reduce((s, c) => s + anchoCol(c), 0)
-        + criterios.length * ANCHO_CRITERIO)
+        + criteriosTodos.length * ANCHO_CRITERIO)
   const totalPt = vertical ? ptVertical : transpuesta
     ? FILAS_T.titulo + FILAS_T.rotuloDoc + FILAS_T.valorDoc + FILAS_T.respiro
       + FILAS_T.datos1 + FILAS_T.datos2 + FILAS_T.indicaciones
@@ -421,7 +426,7 @@ export async function exportarInspeccion(
     ? M + ex(CF.criterios[CF.criterios.length - 1]) : null
   const DER = transpuesta ? W - M
     : CF ? M + ex(CF.total)
-    : xIdentFin + criterios.length * anchoCriterio
+    : xIdentFin + criteriosTodos.length * anchoCriterio
 
   // ── Los cortes de la hoja transpuesta ──
   const xRotuloT = M + ex(COLS_T.rotulo ?? 0)
@@ -817,16 +822,16 @@ export async function exportarInspeccion(
         rotulo(xCriterio(indice), (enFila ? y : y + hInd),
           xCriterio(indice + nCr) - xCriterio(indice), hBan,
           g.titulo.toUpperCase(),
-          { size: 6, grueso: { left: true, right: indice + nCr === criterios.length } })
+          { size: 6, grueso: { left: true, right: indice + nCr === criteriosTodos.length } })
       }
       g.criterios.forEach((crudo, k) => {
         const i = indice + k
-        const cr = criterios[i] ?? crudo
+        const cr = criteriosTodos[i] ?? crudo
         // Dónde arranca la cabecera de columna: debajo de las indicaciones,
         // salvo cuando estas van en su propia fila y la tabla ya empezó.
         const yT = enFila ? y : y + hInd
         const bordes = { bottom: true, left: k === 0,
-          right: i === criterios.length - 1 }
+          right: i === criteriosTodos.length - 1 }
         // Girado solo donde el Excel lo gira: en el de extintores la columna
         // es angosta y no cabe de otro modo; en los de camillas y kit de
         // derrames el nombre va derecho, en varias líneas.

@@ -529,6 +529,24 @@ export function criteriosDe(f: Pick<Formato, 'grupos'>): Criterio[] {
     })))
 }
 
+/**
+ * Los criterios de una hoja ya diligenciada.
+ *
+ * Cuando el formato deja las columnas en blanco para que se escriba qué se
+ * revisó —los elementos de protección personal—, a las que nadie nombró no se
+ * les pide respuesta: en el papel tampoco están. Así se puede revisar un solo
+ * elemento sin que la hoja exija los diez.
+ */
+export function criteriosDeLaHoja(
+  formato: Pick<Formato, 'grupos'> & { criterios_nombrables?: boolean } | null | undefined,
+  items: Pick<ItemInspeccion, 'notas'>[] | undefined,
+): Criterio[] {
+  const criterios = criteriosDe({ grupos: formato?.grupos ?? [] })
+  if (!formato?.criterios_nombrables) return criterios
+  const notas = (items ?? [])[0]?.notas ?? {}
+  return criterios.filter(cr => String(notas['titulo.' + cr.id] ?? '').trim())
+}
+
 /** Si de este criterio se anota inventario en vez de calificarlo. */
 export const esInventario = (cr: Criterio) => cr.respuesta === 'inventario'
 /** Si el criterio se responde con una X en una de dos casillas. */

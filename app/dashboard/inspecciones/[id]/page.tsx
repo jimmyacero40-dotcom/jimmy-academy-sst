@@ -9,7 +9,7 @@ import {
 import { comprimirImagen } from '@/lib/comprimir-imagen'
 import { exportarInspeccion } from '@/lib/inspeccion-pdf'
 import {
-  MARCAS, criteriosDe, contar, contarTodo, loQueFalta, lugarDe,
+  MARCAS, criteriosDeLaHoja, contar, contarTodo, loQueFalta, lugarDe,
   cumplimientoFirme, avance, esInventario, sinUsar, criteriosVigentes,
   esDoble, opcionesDe,
   type Inspeccion, type ItemInspeccion, type Marca,
@@ -111,7 +111,7 @@ export default function DiligenciarPage() {
       : cr.titulo, [ins])
 
   const criterios = useMemo(
-    () => criteriosDe({ grupos: ins?.formato?.grupos ?? [] }), [ins])
+    () => criteriosDeLaHoja(ins?.formato, ins?.items), [ins])
   /**
    * La cédula trae de quién es: el nombre y el cargo salen del personal, para
    * no volver a escribir lo que ya está. Quedan escribibles: si la persona no
