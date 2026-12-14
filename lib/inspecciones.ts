@@ -283,6 +283,12 @@ export interface CortesHojaDeFilas {
    */
   indicacionesEnFila?: boolean
   /**
+   * El dibujo que acompaña a las indicaciones, a su derecha: en la hoja de
+   * señalización son las tablas de colores y ejemplos de cada señal, que el
+   * Excel lleva incrustadas como imagen. Dice desde dónde arranca.
+   */
+  dibujoIndicaciones?: number
+  /**
    * Si la hoja no lleva columna con el número del renglón. La de extintores
    * no la lleva: su primera columna es ya la identificación del extintor.
    */
@@ -764,7 +770,7 @@ export const FR20: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
     },
   },
   // Revisión 3: cada formato dice cuántos renglones trae su hoja.
-  revision: 7,
+  revision: 8,
   // Agrupadas como las agrupa la hoja: «INFORMACIÓN ETIQUETA» es una banda
   // sobre tres columnas, no tres columnas sueltas.
   columnas_elemento: [
@@ -914,7 +920,7 @@ export const FR31: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   fecha_revision: null,
   orientacion: 'formulario',
   filas_elemento: 1,
-  revision: 5,
+  revision: 6,
   cortes_h: {
     total: 125.0,
     escala: 73,
@@ -1041,7 +1047,7 @@ export const FR34: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   filas_elemento: 10,
   // Revisión 3: los cortes y los altos salen del Excel, los criterios van
   // derechos y vuelve la columna de observaciones que se había perdido.
-  revision: 7,
+  revision: 8,
   cortes_f: { ...CORTES_CAMILLA_KIT, criterios: CRITERIOS_KIT },
   // Una sola columna de identificación: la hoja pregunta dónde está la
   // camilla y nada más. Los anchos son los del Excel, en caracteres.
@@ -1115,7 +1121,7 @@ export const FR42: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   orientacion: 'elementos-en-columnas',
   filas_elemento: 3,
   // Revisión 3: el bloque del contenido se responde como inventario.
-  revision: 8,
+  revision: 9,
   // Lo único que la hoja pregunta de cada botiquín es dónde está.
   columnas_elemento: [
     {
@@ -1221,7 +1227,7 @@ export const FR116: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'elementos-en-filas',
   filas_elemento: 10,
-  revision: 6,
+  revision: 7,
   cortes_f: {
     ...CORTES_CAMILLA_KIT,
     criterios: CRITERIOS_KIT,
@@ -1298,7 +1304,7 @@ export const FR21: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   cortes_v: { ...CORTES_FR21 },
   // Un reservorio por hoja: la hoja entera es de uno solo.
   filas_elemento: 1,
-  revision: 5,
+  revision: 6,
   columnas_elemento: [
     {
       titulo: null,
@@ -1429,7 +1435,7 @@ export const FR25: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   fecha_revision: null,
   orientacion: 'elementos-en-filas',
   filas_elemento: 14,
-  revision: 5,
+  revision: 6,
   criterios_nombrables: true,
   cortes_f: {
     total: 279.3,
@@ -1534,7 +1540,7 @@ export const FR26: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'un-elemento-por-hoja',
   filas_elemento: 1,
-  revision: 5,
+  revision: 6,
   aplica_por_grupo: true,
   cortes_v: CORTES_INTEGRAL,
   columnas_elemento: [
@@ -1659,7 +1665,7 @@ export const FR27: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'un-elemento-por-hoja',
   filas_elemento: 1,
-  revision: 6,
+  revision: 7,
   aplica_por_grupo: true,
   cortes_v: CORTES_INTEGRAL,
   columnas_elemento: [
@@ -1769,7 +1775,7 @@ export const FR28: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'un-elemento-por-hoja',
   filas_elemento: 1,
-  revision: 5,
+  revision: 6,
   aplica_por_grupo: true,
   cortes_v: CORTES_INTEGRAL,
   columnas_elemento: [
@@ -1878,7 +1884,7 @@ export const FR29: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'un-elemento-por-hoja',
   filas_elemento: 1,
-  revision: 5,
+  revision: 6,
   aplica_por_grupo: true,
   cortes_v: CORTES_INTEGRAL,
   columnas_elemento: [
@@ -2000,7 +2006,7 @@ export const FR22: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   fecha_revision: null,
   orientacion: 'elementos-en-filas',
   filas_elemento: 10,
-  revision: 5,
+  revision: 6,
   cortes_f: {
     total: 323.6,
     // N°, código de la tijera y nombre del usuario responsable.
@@ -2107,7 +2113,7 @@ export const FR23: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   fecha_revision: null,
   orientacion: 'elementos-en-filas',
   filas_elemento: 18,
-  revision: 5,
+  revision: 6,
   cortes_f: {
     total: 149.3,
     dePie: true,
@@ -2118,6 +2124,8 @@ export const FR23: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
     observaciones: 149.3,
     girar: false,
     indicacionesEnFila: true,
+    // Las tablas de colores y ejemplos van a la derecha de las indicaciones.
+    dibujoIndicaciones: 37.5,
     encabezado: {
         rotulos: ['Versión', 'Código', 'Área', 'Fecha Elaboración', 'Fecha de Revisión'],
         rotuloResponsable: 'RESPONSABLE DE LA INSPECCIÓN',
@@ -2132,8 +2140,9 @@ export const FR23: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
     filas: {
       titulo: 40, rotuloDoc: 23, valorDoc: 23, respiro: 6,
       datos1: 28, datos2: 28,
-      // Las indicaciones llevan debajo las tablas de señales de muestra.
-      indicaciones: 49.25, bandas: 15, criterios: 15,
+      // Las indicaciones llevan al lado las tablas de colores y ejemplos:
+      // en el Excel ocupan dos filas, 49,2 y 69,45 puntos.
+      indicaciones: 118.65, bandas: 14.55, criterios: 15,
       elemento: 44.5, respiro2: 3,
       observaciones: 80, blanco: 10, antesFirma: 0, firma: 50,
     },
@@ -2209,7 +2218,7 @@ export const FR24: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   orientacion: 'elementos-en-columnas',
   // Tres equipos por hoja: si hay más, se abre otra, como dice el formato.
   filas_elemento: 3,
-  revision: 5,
+  revision: 6,
   columnas_elemento: [
     {
       titulo: null,
@@ -2261,7 +2270,7 @@ export const FR30: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'elementos-en-columnas',
   filas_elemento: 3,
-  revision: 7,
+  revision: 8,
   cortes_t: {
     encabezado: {
         rotulos: ['Versión', 'Código', 'Área', 'Fecha Elaboración', 'Fecha de Revisión'],

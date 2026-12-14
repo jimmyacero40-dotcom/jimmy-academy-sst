@@ -68,7 +68,7 @@ const FINO = 0.17, GRUESO = 0.5
  * en lo que queda de hoja, el bloque entero pasa a la siguiente: una firma
  * aplastada contra la tabla no sirve.
  */
-const ALTO_PARA_FIRMAR = 20
+const ALTO_PARA_FIRMAR = 14
 
 const FILAS_POR_DEFECTO = {
   titulo: 61, rotuloDoc: 38, valorDoc: 29,
@@ -270,11 +270,13 @@ export async function exportarInspeccion(
   // en blanco; lo que no quepa abre hoja nueva con su encabezado.
   const POR_HOJA = Math.max(1, Number(formato.filas_elemento) || POR_HOJA_POR_DEFECTO)
 
-  const [fotoLogo, fotoFirma, fotoPie] = await Promise.all([
+  const [fotoLogo, fotoFirma, fotoPie, fotoIndic] = await Promise.all([
     comoDato(logo), comoDato(inspeccion.firma), comoDato(formato.pie_imagen),
+    comoDato(formato.cortes_f?.dibujoIndicaciones != null
+      ? '/formatos/fr23-colores-de-las-senales.png' : null),
   ])
-  const [medLogo, medFirma, medPie] = await Promise.all([
-    medidas(fotoLogo), medidas(fotoFirma), medidas(fotoPie),
+  const [medLogo, medFirma, medPie, medIndic] = await Promise.all([
+    medidas(fotoLogo), medidas(fotoFirma), medidas(fotoPie), medidas(fotoIndic),
   ])
 
   // ── La cuadrícula ───────────────────────────────────────────────────
@@ -754,10 +756,22 @@ export async function exportarInspeccion(
     // criterios: en la hoja no son una franja aparte.
     const finIndic = enFila ? DER : (xObsFila ?? DER)
     const x0Indic = enFila ? M : xIdentFin
-    celda(x0Indic, yIndic, finIndic - x0Indic, hInd,
+    // Donde el Excel pone un dibujo junto a las indicaciones —las tablas de
+    // colores y ejemplos de cada señal—, el texto ocupa solo su parte y el
+    // dibujo el resto, con sus colores y sus logos, como en el formato.
+    const xDibujo = CF?.dibujoIndicaciones != null && fotoIndic
+      ? M + ex(CF.dibujoIndicaciones) : null
+    celda(x0Indic, yIndic, (xDibujo ?? finIndic) - x0Indic, hInd,
       formato.indicaciones ? 'Indicaciones: ' + formato.indicaciones : '',
       { size: enFila ? 5.6 : 6, alinear: enFila ? 'left' : 'center',
-        grueso: { top: true, left: true, right: enFila || xObsFila == null } })
+        grueso: { top: true, left: true,
+          right: xDibujo == null && (enFila || xObsFila == null) } })
+    if (xDibujo != null && fotoIndic) {
+      celda(xDibujo, yIndic, finIndic - xDibujo, hInd, '',
+        { grueso: { top: true, right: true } })
+      imagen(fotoIndic, medIndic, xDibujo + 1, yIndic + 1,
+        finIndic - xDibujo - 2, hInd - 2)
+    }
 
     // La columna de observaciones, que en el Excel abarca las tres filas de
     // la cabecera: indicaciones, banda y nombres de criterio.
@@ -847,7 +861,7 @@ export async function exportarInspeccion(
     // Las observaciones se encogen para dejarle su sitio a la firma. Solo
     // cuando ni encogidas caben, el cierre pasa entero a la hoja siguiente:
     // una firma aplastada contra la tabla no sirve para firmar.
-    const MINIMO_OBS = 14
+    const MINIMO_OBS = 8
     let hObs = Math.min(hObsIdeal, H - M - ALTO_FIRMA - y)
     if (hObs < MINIMO_OBS) {
       doc.addPage()
