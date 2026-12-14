@@ -61,6 +61,14 @@ const FINO = 0.17, GRUESO = 0.5
  * Son los del archivo, no inventados. Se escalan todos por igual para que la
  * hoja entera entre en la página sin que se desarme la proporción.
  */
+/**
+ * Lo que hay que dejar libre para la firma: la raya, el rótulo debajo, el
+ * nombre de quien firma y, sobre todo, sitio para firmar a mano. Si no cabe
+ * en lo que queda de hoja, el bloque entero pasa a la siguiente: una firma
+ * aplastada contra la tabla no sirve.
+ */
+const ALTO_PARA_FIRMAR = 20
+
 const FILAS_POR_DEFECTO = {
   titulo: 61, rotuloDoc: 38, valorDoc: 29,
   respiro: 11,
@@ -385,7 +393,8 @@ export async function exportarInspeccion(
    * un dato del elemento sino la numeración de la hoja. Por eso las
    * columnas que sí describen el elemento empiezan una después.
    */
-  const desdeIdent = CF ? 1 : 0
+  const sinNumero = CF?.sinNumero === true
+  const desdeIdent = CF && !sinNumero ? 1 : 0
   const anchoCriterio = ex(ANCHO_CRITERIO)
   /** El borde izquierdo de la columna de criterio número i. */
   const xCriterio = (i: number) => CF
@@ -562,14 +571,17 @@ export async function exportarInspeccion(
 
     // Los cinco rótulos del control del documento, con los cortes de la hoja.
     const cortes = [xLogoFin, ...ENC.doc.slice(0, -1).map(v => M + ex(v)), DER]
+    // Los rótulos van tal cual los escribe el Excel, que no los escribe igual
+    // en todos: unos dicen «Fecha Elaboración» y otros «Fecha de Elaboración».
+    // El cuarto dice cuándo se elaboró el formato, no nada de quien inspecciona.
+    const ROTS = ENC.rotulos
+      ?? ['Versión', 'Código', 'Área', 'Fecha Elaboración', 'Fecha de Revisión']
     const docFilas: [string, string][] = [
-      ['Versión', formato.version ?? '1'],
-      ['Código', formato.codigo ?? ''],
-      ['Área', 'SST'],
-      // «Fecha elaboración», no «Fecha responsable»: dice cuándo se elaboró el
-      // formato, no nada de quien inspecciona.
-      ['Fecha elaboración', ddmmaaaa(formato.fecha_responsable)],
-      ['Fecha de Revisión', ddmmaaaa(formato.fecha_revision)],
+      [ROTS[0], formato.version ?? '1'],
+      [ROTS[1], formato.codigo ?? ''],
+      [ROTS[2], 'SST'],
+      [ROTS[3], ddmmaaaa(formato.fecha_responsable)],
+      [ROTS[4], ddmmaaaa(formato.fecha_revision)],
     ]
     docFilas.forEach(([r, v], i) => {
       const x = cortes[i], w = cortes[i + 1] - x
@@ -608,7 +620,8 @@ export async function exportarInspeccion(
     // La fila de abajo no sigue el orden de la de arriba: va siempre en su
     // propio orden, el que tenga la hoja.
     const DE_ABAJO: Record<string, [string, string]> = {
-      responsable: ['RESPONSABLE DE LA INSPECCIÓN', inspeccion.responsable_nombre ?? ''],
+      responsable: [ENC.rotuloResponsable ?? 'RESPONSABLE DE LA INSPECCIÓN',
+    inspeccion.responsable_nombre ?? ''],
       cargo: ['CARGO', inspeccion.responsable_cargo ?? ''],
       responsable_lugar: ['RESPONSABLE DEL LUGAR', inspeccion.responsable_lugar ?? ''],
       area: ['ÁREA', inspeccion.finca_nombre ?? ''],
@@ -621,7 +634,7 @@ export async function exportarInspeccion(
       const [b0, b1, b2] = ENC.datos[1]
       par(a0, a1, a2, y, h1, 'FECHA DE LA INSPECCIÓN', ddmmaaaa(inspeccion.fecha), true)
       par(b0, b1, b2, y, h1, 'HORA', inspeccion.hora ?? '')
-      par(a0, a1, a2, yFila2, h2, 'RESPONSABLE DE LA INSPECCIÓN',
+      par(a0, a1, a2, yFila2, h2, ENC.rotuloResponsable ?? 'RESPONSABLE DE LA INSPECCIÓN',
         inspeccion.responsable_nombre ?? '', true)
       par(b0, b1, b2, yFila2, h2, 'CARGO', inspeccion.responsable_cargo ?? '')
       par(a0, a1, a2, yFila3, h2, 'LUGAR', lugarDe(inspeccion), true)
@@ -649,18 +662,21 @@ export async function exportarInspeccion(
       const c0 = col === 0 ? P[1] : P[3]
       const c1 = col === 0 ? P[2] : P[4]
       const c2 = col === 0 ? P[3] : P[5]
-      // Con tres filas de datos las opciones caen en las dos de abajo.
-      const yy = fila === 0 ? (cuantasDatos >= 3 ? yFila2 : y) : yFila3
-      const h = fila === 0 && cuantasDatos < 3 ? h1 : h2
-      const bordes = {
-        top: fila === 0 && cuantasDatos < 3,
-        bottom: fila === 1,
-      }
+      // Las dos filas de periodicidad van en las dos últimas filas de datos:
+      // con dos filas, en la primera y la segunda; con tres, en la segunda y
+      // la tercera, que es donde las pone el Excel.
+      const yy = cuantasDatos >= 3
+        ? (fila === 0 ? yFila2 : yFila3)
+        : (fila === 0 ? y : yFila2)
+      const h = cuantasDatos < 3 && fila === 0 ? h1 : h2
+      const bordes = { top: fila === 0 && cuantasDatos < 3, bottom: fila === 1 }
       const p0 = M + ex(c0), p1 = M + ex(c1), p2 = M + ex(c2)
       rotulo(p0, yy, p1 - p0, h, o.nombre.toUpperCase(),
         { size: 5, grueso: bordes })
+      // La X de la periodicidad va en rojo, como en el formato. Todo lo
+      // demás que se diligencia —X, C, NC, NA— va en negro.
       celda(p1, yy, p2 - p1, h, inspeccion.periodicidad === o.id ? 'X' : '',
-        { bold: true, size: 9, color: C.negro, grueso: { ...bordes, right: col === 1 } })
+        { bold: true, size: 9, color: C.rojo, grueso: { ...bordes, right: col === 1 } })
     })
     y += hDatos
 
@@ -685,8 +701,9 @@ export async function exportarInspeccion(
     const yIndic = y
     if (enFila) y += hInd
 
-    // La casilla del número, que abarca las filas de la cabecera.
-    if (CF) {
+    // La casilla del número, que abarca las filas de la cabecera. La hoja
+    // de extintores no la lleva: empieza por la identificación.
+    if (CF && !sinNumero) {
       celda(bordeX[0], y, bordeX[1] - bordeX[0], altoEnc, 'No',
         { bold: true, size: 6.5, fondo: C.crema,
           grueso: { top: true, left: true, bottom: true } })
@@ -822,10 +839,20 @@ export async function exportarInspeccion(
     // nueve milímetros para la raya, el rótulo y el nombre, y su banda en el
     // Excel es más angosta que eso. Cuadrándola por puntos caía fuera del
     // papel y no se dibujaba. Las observaciones llenan lo que quede.
-    const ALTO_FIRMA = conFirma ? 9.5 : 0
-    const hObs = transpuesta
+    const ALTO_FIRMA = conFirma ? ALTO_PARA_FIRMAR : 0
+    const hObsIdeal = transpuesta
       ? Math.max(12, H - M - ALTO_FIRMA - y)
       : pt(FILAS.observaciones)
+    // Las observaciones se encogen para dejarle su sitio a la firma. Solo
+    // cuando ni encogidas caben, el cierre pasa entero a la hoja siguiente:
+    // una firma aplastada contra la tabla no sirve para firmar.
+    const MINIMO_OBS = 14
+    let hObs = Math.min(hObsIdeal, H - M - ALTO_FIRMA - y)
+    if (hObs < MINIMO_OBS) {
+      doc.addPage()
+      y = M
+      hObs = Math.min(hObsIdeal, H - M - ALTO_FIRMA - y)
+    }
 
     // El dibujo va en su casilla, chiquito, como en el formato: es parte de
     // la hoja, y es lo que mira el que inspecciona cuando no sabe si eso que
@@ -971,8 +998,12 @@ export async function exportarInspeccion(
     const hTit = pt(FILAS_T.elementoTitulo), hRot = pt(FILAS_T.lugarRotulo)
     const hVal = pt(FILAS_T.lugarValor), hCal = pt(FILAS_T.calificacion)
     const hMar = pt(FILAS_T.marcas)
-    const altoCabecera = hTit + datosElem.length * (hRot + hVal)
-      + (deInventario ? 0 : hCal + hMar)
+    // Con el rótulo al lado, cada dato ocupa una sola fila y no hay fila
+    // aparte de «CALIFICACIÓN»: las casillas van con las observaciones.
+    const alLado = COLS_T.datosAlLado === true
+    const hDato = alLado ? hVal : hRot + hVal
+    const altoCabecera = hTit + datosElem.length * hDato
+      + (deInventario ? 0 : (alLado ? 0 : hCal) + hMar)
     const wObs = anchoElemT - anchoMarcaT * 3
     const comoLlamarlos = (formato.tipo_recurso ?? 'elemento').toUpperCase()
 
@@ -992,7 +1023,17 @@ export async function exportarInspeccion(
       rotulo(x, y, w, hTit, `${comoLlamarlos} N°${n + 1}`,
         { size: 6.5, grueso: { top: true, left: true, right: ultimo } })
       datosElem.forEach((col, d) => {
-        const yD = y + hTit + d * (hRot + hVal)
+        const yD = y + hTit + d * hDato
+        if (alLado) {
+          // El rótulo ocupa lo que las tres casillas, y el valor lo que las
+          // observaciones, que es como está en el Excel.
+          const wRot = anchoMarcaT * 3
+          rotulo(x, yD, wRot, hDato, col.etiqueta.toUpperCase(),
+            { size: 5.5, grueso: { left: true } })
+          celda(x + wRot, yD, w - wRot, hDato, it ? valorDe(it, col.clave) : '',
+            { size: 6, color: C.negro, grueso: { right: ultimo } })
+          return
+        }
         rotulo(x, yD, w, hRot, col.etiqueta.toUpperCase(),
           { size: 5.5, grueso: { left: true, right: ultimo } })
         celda(x, yD + hRot, w, hVal, it ? valorDe(it, col.clave) : '',
@@ -1000,20 +1041,32 @@ export async function exportarInspeccion(
       })
 
       if (!deInventario) {
-        const yCal = y + hTit + datosElem.length * (hRot + hVal)
-        celda(x, yCal, anchoMarcaT * 3, hCal, 'CALIFICACIÓN',
-          { bold: true, size: 5.5, fondo: C.crema, grueso: { left: true } })
-        celda(xObsT(n), yCal, wObs, hCal, 'OBSERVACIONES',
-          { bold: true, size: 5.5, fondo: C.crema, grueso: { right: ultimo } })
-        ;['CUMPLE', 'NO CUMPLE', 'N.A.'].forEach((t, k) => {
-          celda(x + k * anchoMarcaT, yCal + hCal, anchoMarcaT, hMar, t,
-            { bold: true, size: 4.6, fondo: C.crema, grueso: { left: k === 0 } })
-        })
-        celda(xObsT(n), yCal + hCal, wObs, hMar, '',
-          { fondo: C.crema, grueso: { right: ultimo } })
+        const yCal = y + hTit + datosElem.length * hDato
+        if (!alLado) {
+          celda(x, yCal, anchoMarcaT * 3, hCal, 'CALIFICACIÓN',
+            { bold: true, size: 5.5, fondo: C.crema, grueso: { left: true } })
+          celda(xObsT(n), yCal, wObs, hCal, 'OBSERVACIONES',
+            { bold: true, size: 5.5, fondo: C.crema, grueso: { right: ultimo } })
+        } else {
+          // Sin fila de «CALIFICACIÓN»: las observaciones abarcan las dos.
+          celda(xObsT(n), yCal, wObs, hMar, 'OBSERVACIONES',
+            { bold: true, size: 5.5, fondo: C.crema, grueso: { right: ultimo } })
+        }
+        // Sin fila de calificación, las casillas van en el sitio de aquella.
+        const yMarcas = yCal + (alLado ? 0 : hCal)
+        ;(alLado ? ['C', 'NC', 'NA'] : ['CUMPLE', 'NO CUMPLE', 'N.A.'])
+          .forEach((t, k) => {
+            celda(x + k * anchoMarcaT, yMarcas, anchoMarcaT, hMar, t,
+              { bold: true, size: alLado ? 5.4 : 4.6, fondo: C.crema,
+                grueso: { left: k === 0 } })
+          })
+        if (!alLado) {
+          celda(xObsT(n), yMarcas, wObs, hMar, '',
+            { fondo: C.crema, grueso: { right: ultimo } })
+        }
       }
     }
-    const yTablaDesde = y + hTit + hRot
+    const yTablaDesde = y + hTit + (alLado ? hDato : hRot)
     y += altoCabecera
 
     // El bloque de esta cara. El rótulo girado abarca también la cabecera
@@ -1257,8 +1310,16 @@ export async function exportarInspeccion(
     const xAct = vx(COLS_V.planActividad), xResp = vx(COLS_V.planResponsable)
     const hPT = ptV(FILAS_V.planTitulo), hPC = ptV(FILAS_V.planCabecera)
     // Los renglones del plan se encogen si no caben en lo que queda.
-    const quedaMm = H - M - 10 - (y + hTG + hPT + hPC)
-    const hPF = Math.max(4, Math.min(ptV(FILAS_V.planFila), quedaMm / filasPlan))
+    // El cierre —total general, plan de acción y firma— no se aprieta ni se
+    // monta: si no cabe en lo que queda, se va entero a la hoja siguiente.
+    const hPFIdeal = ptV(FILAS_V.planFila)
+    const altoCierre = hTG + hPT + hPC + filasPlan * hPFIdeal + ALTO_PARA_FIRMAR
+    if (y + altoCierre > H - M) {
+      doc.addPage()
+      y = M
+    }
+    const quedaMm = H - M - ALTO_PARA_FIRMAR - (y + hTG + hPT + hPC)
+    const hPF = Math.max(4, Math.min(hPFIdeal, quedaMm / filasPlan))
 
     rotulo(M, y, DERV - M, hPT, 'PLAN DE ACCIÓN',
       { size: 7.5, grueso: { left: true, right: true, top: true } })
@@ -1319,13 +1380,14 @@ export async function exportarInspeccion(
 
     // El control del documento: los cinco datos de la fila 2 y 3 del Excel.
     const cortes = COLS_V.doc
-    const rotulos = ['Versión', 'Código', 'Área', 'Fecha elaboración', 'Fecha de Revisión']
+    const rotulos = ENC.rotulos
+      ?? ['Versión', 'Código', 'Área', 'Fecha Elaboración', 'Fecha de Revisión']
     const valores = [
       formato.version ?? '1', formato.codigo ?? '', 'SST',
       ddmmaaaa(formato.fecha_responsable), ddmmaaaa(formato.fecha_revision),
     ]
     const hRot = ptV(FILAS_V.rotuloDoc), hVal = ptV(FILAS_V.valorDoc)
-    rotulos.forEach((t, k) => {
+    rotulos.forEach((t: string, k: number) => {
       const x0 = vx(cortes[k]), x1 = vx(cortes[k + 1])
       celda(x0, y, x1 - x0, hRot, t,
         { bold: true, size: 6.5, grueso: { top: true, right: k === rotulos.length - 1 } })
@@ -1342,7 +1404,7 @@ export async function exportarInspeccion(
     const filas: [string, string, string, string][] = [
       ['FECHA DE LA INSPECCIÓN', ddmmaaaa(inspeccion.fecha),
         'HORA', inspeccion.hora ?? ''],
-      ['RESPONSABLE DE LA INSPECCIÓN', inspeccion.responsable_nombre ?? '',
+      [ENC.rotuloResponsable ?? 'RESPONSABLE DE LA INSPECCIÓN', inspeccion.responsable_nombre ?? '',
         'CARGO', inspeccion.responsable_cargo ?? ''],
       ['LUGAR', lugarDe(inspeccion),
         'RESPONSABLE DEL LUGAR', inspeccion.responsable_lugar ?? ''],
@@ -1396,7 +1458,9 @@ export async function exportarInspeccion(
   const firmaVertical = (yDesde: number) => {
     const vx = (chars: number) => M + (W - M * 2) * (chars / COLS_V.total)
     const x0 = vx(42.6), x1 = vx(127.6)
-    const y = Math.min(yDesde + ptV(FILAS_V.antesFirma), H - M - 7)
+    // Con aire sobre la raya, para que quepa una firma de verdad.
+    const y = Math.min(yDesde + Math.max(ptV(FILAS_V.antesFirma), 11),
+      H - M - 7)
 
     if (fotoFirma) {
       const alto = Math.min(13, ptV(FILAS_V.antesFirma) * 0.9)
@@ -1576,7 +1640,8 @@ export async function exportarInspeccion(
       { bold: true, size: 9, grueso: { top: true, right: true } })
 
     const cortes = [xLogoFin, ...CH.encabezado.doc.map(v => M + exh(v))]
-    const ROT = ['Versión', 'Código', 'Área', 'Fecha Elaboración', 'Fecha de Revisión']
+    const ROT = CH.encabezado.rotulos
+      ?? ['Versión', 'Código', 'Área', 'Fecha Elaboración', 'Fecha de Revisión']
     const VAL = [formato.version, formato.codigo, 'SST',
       ddmmaaaa(formato.fecha_responsable), ddmmaaaa(formato.fecha_revision)]
     ROT.forEach((r, i) => {
@@ -1633,8 +1698,9 @@ export async function exportarInspeccion(
 
     if (transpuesta) {
       y = cuerpoTranspuesto(y, deLaHoja, cara)
-      // Las observaciones y la firma cierran la tanda: van en su última cara.
-      pie(y, hoja === hojas - 1, cara === caras - 1)
+      // Las observaciones cierran la tanda y van solo en su última cara:
+      // ese recuadro va al final del formato, no debajo de cada parte.
+      if (cara === caras - 1) pie(y, hoja === hojas - 1, true)
       if (hojas > 1) {
         doc.setFontSize(6); doc.setFont('helvetica', 'normal')
         doc.setTextColor(...C.gris)
@@ -1650,7 +1716,7 @@ export async function exportarInspeccion(
     for (let f = 0; f < POR_HOJA; f++) {
       const it = deLaHoja[f]
       const ultimo = f === POR_HOJA - 1
-      if (CF) {
+      if (CF && !sinNumero) {
         celda(bordeX[0], y, bordeX[1] - bordeX[0], hFila, String(f + 1),
           { bold: true, size: 6.5, grueso: { left: true, bottom: ultimo } })
       }

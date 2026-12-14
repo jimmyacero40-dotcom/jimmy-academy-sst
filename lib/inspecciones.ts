@@ -138,6 +138,11 @@ export interface CortesHojaDePie {
  * «Versión» partido en tres renglones.
  */
 export interface CortesEncabezado {
+  /** Los cinco rótulos del control del documento, tal cual los escribe el
+   * Excel: unos dicen «Fecha Elaboración» y otros «Fecha de Elaboración». */
+  rotulos?: string[]
+  /** Cómo llama al responsable: unos dicen «DE LA» y otros no. */
+  rotuloResponsable?: string
   /** Hasta dónde llega el logo. */
   logo: number
   /** Los cinco cortes del control del documento, hasta el borde. */
@@ -250,6 +255,11 @@ export interface CortesHojaDeFilas {
    */
   indicacionesEnFila?: boolean
   /**
+   * Si la hoja no lleva columna con el número del renglón. La de extintores
+   * no la lleva: su primera columna es ya la identificación del extintor.
+   */
+  sinNumero?: boolean
+  /**
    * Si la hoja va de pie en vez de acostada. Casi todas van acostadas,
    * pero la de señalización no: es angosta y larga.
    */
@@ -270,6 +280,12 @@ export interface CortesHojaDeColumnas {
   porElemento?: number
   /** Qué parte de la columna del elemento ocupa cada casilla de marca. */
   fraccionMarca?: number
+  /**
+   * Si el rótulo de cada dato del elemento va al costado izquierdo, con su
+   * valor al lado, en vez de encima. Así están el de duchas y el de puntos
+   * ecológicos; el de botiquines lo tiene encima.
+   */
+  datosAlLado?: boolean
 }
 
 /** Un grupo de criterios, como las dos bandas del FR20. */
@@ -689,13 +705,38 @@ export const FR20: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   nombre: 'Inspección de extintores de seguridad',
   tipo_recurso: 'extintor',
   periodicidad: 'trimestral',   // es la que viene marcada con X en el Excel
-  indicaciones: 'Marque de la siguiente forma: C, si cumple el criterio; '
+  indicaciones: 'Marque de la siguiente forma: C,si cumple el criterio; '
     + 'NC, si no cumple el criterio y NA: cuando no aplique',
   campos_elemento: ['agente', 'capacidad', 'fecha_recarga', 'empresa_recarga'],
   orientacion: 'elementos-en-filas',
   filas_elemento: 13,
+  cortes_f: {
+    total: 320.5,
+    ident: [0, 22.8, 63.1, 86.9, 103.6, 127.3, 153.1, 178.9],
+    // Esta hoja no numera los renglones: empieza por la identificación.
+    sinNumero: true,
+    criterios: [178.9, 187.2, 195.5, 203.9, 212.2, 220.5, 228.9, 237.2, 245.5,
+      253.8, 262.2, 270.5, 278.8, 287.2, 295.5, 303.8, 312.2, 320.5],
+    girar: true,
+    encabezado: {
+        rotulos: ['Versión', 'Código', 'Área', 'Fecha elaboración', 'Fecha de Revisión'],
+        rotuloResponsable: 'RESPONSABLE DE LA INSPECCIÓN',
+      logo: 22.8,
+      doc: [63.1, 103.6, 153.1, 228.9, 320.5],
+      campos: ['fecha', 'lugar', 'hora'],
+      datos: [[0, 63.1, 103.6], [103.6, 127.3, 172.4], [172.4, 203.9, 253.8]],
+      periodicidad: [253.8, 270.5, 287.2, 295.5, 312.2, 320.5],
+    },
+    filas: {
+      titulo: 61.05, rotuloDoc: 37.95, valorDoc: 28.95, respiro: 10.8,
+      datos1: 43.95, datos2: 43.95,
+      indicaciones: 20.55, bandas: 20.55, criterios: 119.55,
+      elemento: 46.2, respiro2: 4.2,
+      observaciones: 210, blanco: 55.8, antesFirma: 0, firma: 30,
+    },
+  },
   // Revisión 3: cada formato dice cuántos renglones trae su hoja.
-  revision: 3,
+  revision: 6,
   // Agrupadas como las agrupa la hoja: «INFORMACIÓN ETIQUETA» es una banda
   // sobre tres columnas, no tres columnas sueltas.
   columnas_elemento: [
@@ -795,6 +836,8 @@ const CORTES_CAMILLA_KIT: Omit<CortesHojaDeFilas, 'criterios'> = {
   observaciones: 205.5,
   girar: false,
   encabezado: {
+    rotulos: ['Versión', 'Código', 'Área', 'Fecha Elaboración', 'Fecha de Revisión'],
+    rotuloResponsable: 'RESPONSABLE INSPECCIÓN',
     logo: 30.9,
     doc: [52.6, 80.9, 100.2, 144.3, 205.5],
     // En esta hoja la hora va antes del lugar, al revés que en la de extintores.
@@ -839,18 +882,19 @@ export const FR31: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   grupos: [],
   pie_imagen: null,
   pie_titulo: null,
-  fecha_responsable: '2025-12-23',
+  fecha_responsable: '2025-12-24',
   fecha_revision: null,
   orientacion: 'formulario',
   filas_elemento: 1,
-  revision: 1,
+  revision: 4,
   cortes_h: {
-    total: 126.0,
+    total: 125.0,
     escala: 73,
     filas: { titulo: 48, rotuloDoc: 24, valorDoc: 24, respiro: 6.5 },
     encabezado: {
-      logo: 23.5,
-      doc: [37.2, 57.7, 71.3, 98.6, 126.0],
+        rotulos: ['Versión', 'Código', 'Área', 'Fecha Elaboración', 'Fecha de Revisión'],
+      logo: 23.3,
+      doc: [36.9, 57.2, 70.8, 97.9, 125.0],
       campos: ['fecha', 'hora', 'lugar'],
       datos: [[0, 23.5, 64.5], [64.5, 85.0, 126.0], [0, 23.5, 64.5]],
       periodicidad: [0, 0, 0, 0, 0, 0],
@@ -958,17 +1002,18 @@ export const FR31: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
 export const FR34: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   codigo: 'AVC-FR34',
   version: '1',
-  nombre: 'Inspección a camillas de emergencia',
+  nombre: 'Formato de inspección a camillas de emergencia',
   tipo_recurso: 'camilla',
   periodicidad: 'trimestral',   // es la que viene marcada con X en el Excel
   indicaciones: 'Marque C, si Cumple con el criterio evaluado; NC si No '
-    + 'cumple con el criterio evaluado y NA si No Aplica',
+    + 'cumple con el criterio evaluado y NA si No aplica para la condición o '
+    + 'equipo inspeccionado',
   campos_elemento: [],
   orientacion: 'elementos-en-filas',
   filas_elemento: 10,
   // Revisión 3: los cortes y los altos salen del Excel, los criterios van
   // derechos y vuelve la columna de observaciones que se había perdido.
-  revision: 3,
+  revision: 6,
   cortes_f: { ...CORTES_CAMILLA_KIT, criterios: CRITERIOS_KIT },
   // Una sola columna de identificación: la hoja pregunta dónde está la
   // camilla y nada más. Los anchos son los del Excel, en caracteres.
@@ -1019,6 +1064,8 @@ export const FR34: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
 export const FR42: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   cortes_t: {
     encabezado: {
+      rotulos: ['Versión', 'Código', 'Área', 'Fecha Elaboración', 'Fecha de Revisión'],
+      rotuloResponsable: 'RESPONSABLE DE LA INSPECCIÓN',
       logo: 30.7,
       doc: [55.2, 90.3, 107.9, 145.0, 180.1],
       campos: ['fecha', 'hora', 'lugar'],
@@ -1040,7 +1087,7 @@ export const FR42: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   orientacion: 'elementos-en-columnas',
   filas_elemento: 3,
   // Revisión 3: el bloque del contenido se responde como inventario.
-  revision: 4,
+  revision: 7,
   // Lo único que la hoja pregunta de cada botiquín es dónde está.
   columnas_elemento: [
     {
@@ -1137,7 +1184,7 @@ export function consecutivoSiguiente(codigo: string, usados: string[]): string {
 export const FR116: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   codigo: 'AVC-FR116',
   version: '1',
-  nombre: 'Inspección a kit de derrames',
+  nombre: 'Formato de inspección a kit de derrames',
   tipo_recurso: 'kit_derrame',
   periodicidad: 'trimestral',   // es la que viene marcada con X en el Excel
   indicaciones: 'Marque C, si Cumple con el criterio evaluado; NC si No '
@@ -1146,7 +1193,7 @@ export const FR116: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'elementos-en-filas',
   filas_elemento: 10,
-  revision: 2,
+  revision: 5,
   cortes_f: {
     ...CORTES_CAMILLA_KIT,
     criterios: CRITERIOS_KIT,
@@ -1164,7 +1211,7 @@ export const FR116: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   ],
   pie_imagen: null,
   pie_titulo: null,
-  fecha_responsable: '2026-08-18',
+  fecha_responsable: '2026-08-19',
   fecha_revision: null,
   activo: true,
   // Lo que debe tener el kit, en el orden del Excel. Aquí cada criterio es
@@ -1197,7 +1244,7 @@ const CORTES_FR21: CortesHojaDePie = {
   aspecto: 73.3,
   c: 79.8, nc: 86.2, na: 92.6,
   planActividad: 133.0, planResponsable: 153.2,
-  doc: [24.0, 56.9, 86.2, 115.2, 136.5, 170.2],
+  doc: [24.0, 56.9, 86.2, 115.2, 140.0, 170.2],
   datos: [24.0, 79.8, 101.0, 129.4],
 }
 
@@ -1212,16 +1259,18 @@ export const FR21: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   nombre: 'Inspección a reservorios',
   tipo_recurso: 'reservorio',
   periodicidad: 'trimestral',   // es la que viene marcada con X en el Excel
-  indicaciones: 'Para evaluar un numeral en una inspección, primero '
-    + 'determine si es Aplicable (X) o No Aplicable (X). 1. Si Aplica, '
-    + 'evalúe si Cumple (C), No Cumple (NC) o No Aplica (NA) para ese '
-    + 'numeral.',
+  indicaciones: 'Para evaluar un numeral en una inspección, primero determine si es '
+    + 'Aplicable (X) o No Aplicable (X). 1. Si Aplica, evalúe si Cumple (C), '
+    + 'No Cumple (NC) o No Aplica (NA) para ese numeral, marcando solo una '
+    + 'opción; 2. Si No Aplica (en la columna inicial), marque la casilla y '
+    + 'pase al siguiente numeral, indicando que el aspecto no es relevante '
+    + 'para esa revisión específica.',
   campos_elemento: [],
   orientacion: 'un-elemento-por-hoja',
   cortes_v: { ...CORTES_FR21 },
   // Un reservorio por hoja: la hoja entera es de uno solo.
   filas_elemento: 1,
-  revision: 1,
+  revision: 4,
   columnas_elemento: [
     {
       titulo: null,
@@ -1232,7 +1281,7 @@ export const FR21: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   ],
   pie_imagen: null,
   pie_titulo: null,
-  fecha_responsable: '2025-03-08',
+  fecha_responsable: '2025-03-09',
   fecha_revision: null,
   activo: true,
   // Los cinco bloques del Excel, con sus criterios en el mismo orden.
@@ -1300,10 +1349,14 @@ export const FR21: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
 // oficinas. Lo que cambia es qué se mira; cómo se mira es idéntico.
 
 /** Lo que dice la hoja arriba, antes de empezar a marcar. */
+/** El texto va tal cual está en el Excel, sin recortar ni reescribir. */
 const INDICACIONES_INTEGRAL =
   'Para evaluar un numeral en una inspección, primero determine si es '
   + 'Aplicable (X) o No Aplicable (X). 1. Si Aplica, evalúe si Cumple (C), '
-  + 'No Cumple (NC) o No Aplica (NA) para ese numeral.'
+  + 'No Cumple (NC) o No Aplica (NA) para ese numeral, marcando solo una '
+  + 'opción; 2. Si No Aplica (en la columna inicial), marque la casilla y '
+  + 'pase al siguiente numeral, indicando que el aspecto no es relevante '
+  + 'para esa revisión específica.'
 
 /** Dónde termina cada columna de estas hojas, en caracteres de Excel. */
 const CORTES_INTEGRAL: CortesHojaDePie = {
@@ -1344,24 +1397,26 @@ export const FR25: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   pie_imagen: null,
   pie_titulo: null,
-  fecha_responsable: '2025-10-13',
+  fecha_responsable: '2025-10-14',
   fecha_revision: null,
   orientacion: 'elementos-en-filas',
   filas_elemento: 14,
-  revision: 1,
+  revision: 4,
   criterios_nombrables: true,
   cortes_f: {
-    total: 280.8,
-    ident: [0, 3.7, 30.5, 70.0, 92.8],
-    criterios: [92.8,108.5,124.2,139.8,155.5,171.1,186.8,202.5,218.1,233.8,249.5],
-    observaciones: 280.8,
+    total: 279.3,
+    ident: [0, 3.7, 30.3, 69.6, 92.3],
+    criterios: [92.3, 107.9, 123.5, 139.1, 154.7, 170.2, 185.8, 201.4, 216.9, 232.6, 248.2],
+    observaciones: 279.3,
     girar: false,    indicacionesEnFila: true,
     encabezado: {
-      logo: 30.5,
-      doc: [70.0, 108.5, 155.5, 210.3, 280.8],
+        rotulos: ['Versión', 'Código', 'Área', 'Fecha de Elaboración', 'Fecha de Revisión'],
+        rotuloResponsable: 'RESPONSABLE INSPECCIÓN',
+      logo: 30.4,
+      doc: [69.9, 108.2, 154.9, 209.3, 279.3],
       campos: ['fecha', 'hora', 'lugar'],
       datos: [[0, 30.5, 92.8], [92.8, 108.5, 147.7], [147.7, 171.1, 210.3]],
-      periodicidad: [210.3, 233.8, 249.5, 257.3, 273.0, 280.8],
+      periodicidad: [209.3, 232.7, 248.2, 256.0, 271.5, 279.3],
     },
     filas: {
       titulo: 61, rotuloDoc: 34, valorDoc: 34, respiro: 12.5,
@@ -1444,14 +1499,14 @@ export const FR25: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
 export const FR26: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   codigo: 'AVC-FR26',
   version: '1',
-  nombre: 'Inspección integral de seguridad en almacén',
+  nombre: 'Inspección integral de almacén',
   tipo_recurso: 'almacen',
   periodicidad: 'mensual',
   indicaciones: INDICACIONES_INTEGRAL,
   campos_elemento: [],
   orientacion: 'un-elemento-por-hoja',
   filas_elemento: 1,
-  revision: 1,
+  revision: 4,
   aplica_por_grupo: true,
   cortes_v: CORTES_INTEGRAL,
   columnas_elemento: [
@@ -1538,7 +1593,7 @@ export const FR26: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
     },
     {
       id: 'orden-y-aseo',
-      titulo: 'F. ORDEN Y ASEO',
+      titulo: 'F.ORDEN Y ASEO',
       criterios: [
         { id: 'orden-y-aseo-1', titulo: 'No hay acumulación de residuos.' },
         { id: 'orden-y-aseo-2', titulo: 'Pasillos despejados (mínimo 1 metro).' },
@@ -1569,14 +1624,14 @@ export const FR26: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
 export const FR27: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   codigo: 'AVC-FR27',
   version: '1',
-  nombre: 'Inspección integral de seguridad en casetas',
+  nombre: 'Inspección integral de casetas de riego y fumigación',
   tipo_recurso: 'caseta',
   periodicidad: 'mensual',
   indicaciones: INDICACIONES_INTEGRAL,
   campos_elemento: [],
   orientacion: 'un-elemento-por-hoja',
   filas_elemento: 1,
-  revision: 2,
+  revision: 5,
   aplica_por_grupo: true,
   cortes_v: CORTES_INTEGRAL,
   columnas_elemento: [
@@ -1601,8 +1656,8 @@ export const FR27: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
       ],
     },
     {
-      id: 'infraestructura-y-acceso-2',
-      titulo: 'B. INFRAESTRUCTURA Y ACCESO',
+      id: 'conexiones-electricas',
+      titulo: 'B. CONEXIONES ELÉCTRICAS',
       criterios: [
         { id: 'infraestructura-y-acceso-2-1', titulo: 'Tableros eléctricos cerrados y señalizados' },
         { id: 'infraestructura-y-acceso-2-2', titulo: 'Cableado canalizado y protegido' },
@@ -1648,7 +1703,7 @@ export const FR27: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
     },
     {
       id: 'orden-y-aseo',
-      titulo: 'F. ORDEN Y ASEO',
+      titulo: 'F.ORDEN Y ASEO',
       criterios: [
         { id: 'orden-y-aseo-1', titulo: 'Área libre de residuos visibles' },
         { id: 'orden-y-aseo-2', titulo: 'Envases vacios de quimicos gestionados adecuadamente' },
@@ -1686,7 +1741,7 @@ export const FR28: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'un-elemento-por-hoja',
   filas_elemento: 1,
-  revision: 1,
+  revision: 4,
   aplica_por_grupo: true,
   cortes_v: CORTES_INTEGRAL,
   columnas_elemento: [
@@ -1758,7 +1813,7 @@ export const FR28: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
     },
     {
       id: 'orden-y-aseo',
-      titulo: 'F. ORDEN Y ASEO',
+      titulo: 'F.ORDEN Y ASEO',
       criterios: [
         { id: 'orden-y-aseo-1', titulo: 'Área libre de residuos visibles' },
         { id: 'orden-y-aseo-2', titulo: 'Residuos vegetales gestionados' },
@@ -1788,14 +1843,14 @@ export const FR28: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
 export const FR29: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   codigo: 'AVC-FR29',
   version: '1',
-  nombre: 'Inspección integral de seguridad en oficinas y zonas comunes',
+  nombre: 'Inspección integral de oficinas y zonas comunes',
   tipo_recurso: 'oficina',
   periodicidad: 'mensual',
   indicaciones: INDICACIONES_INTEGRAL,
   campos_elemento: [],
   orientacion: 'un-elemento-por-hoja',
   filas_elemento: 1,
-  revision: 1,
+  revision: 4,
   aplica_por_grupo: true,
   cortes_v: CORTES_INTEGRAL,
   columnas_elemento: [
@@ -1865,7 +1920,7 @@ export const FR29: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
     },
     {
       id: 'orden-y-aseo',
-      titulo: 'F. ORDEN Y ASEO',
+      titulo: 'F.ORDEN Y ASEO',
       criterios: [
         { id: 'orden-y-aseo-1', titulo: 'Área libre de residuos visibles' },
         { id: 'orden-y-aseo-2', titulo: 'Pasillos y salidas despejadas' },
@@ -1905,7 +1960,7 @@ export const FR22: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   version: '1',
   nombre: 'Inspección de tijeras de podar',
   tipo_recurso: 'tijera_podar',
-  periodicidad: 'mensual',   // es la que viene marcada con X en el Excel
+  periodicidad: 'trimestral',   // es la que viene marcada con X en el Excel
   indicaciones: 'Registre toda la información en el formato sin dejar campos '
     + 'en blanco. Evalúe cada ítem y marque con una X solo una opción: Cumple '
     + 'o No cumple, según el estado real de la tijera. Si algún ítem no cumple, '
@@ -1913,11 +1968,11 @@ export const FR22: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   pie_imagen: null,
   pie_titulo: null,
-  fecha_responsable: '2026-04-14',
+  fecha_responsable: '2026-04-15',
   fecha_revision: null,
   orientacion: 'elementos-en-filas',
   filas_elemento: 10,
-  revision: 1,
+  revision: 4,
   cortes_f: {
     total: 323.6,
     // N°, código de la tijera y nombre del usuario responsable.
@@ -1926,6 +1981,8 @@ export const FR22: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
     observaciones: 323.6,
     girar: false,
     encabezado: {
+        rotulos: ['Versión', 'Código', 'Área', 'Fecha Elaboración', 'Fecha de Revisión'],
+        rotuloResponsable: 'RESPONSABLE DE LA INSPECCIÓN',
       logo: 39.8,
       doc: [77.9, 132.9, 176.9, 253.9, 323.6],
       campos: ['fecha', 'lugar', 'hora'],
@@ -1991,34 +2048,37 @@ export const FR23: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   tipo_recurso: 'senalizacion',
   periodicidad: 'semestral',   // es la que viene marcada con X en el Excel
   indicaciones: 'Marque con una X según corresponda, tanto para la columna '
-    + 'tipo de señal (prohibición, obligación, advertencia, informativa) como '
-    + 'para la columna estado, donde C es Cumple, NC es No Cumple y NA es No Aplica.',
+    + 'tipo de señal (prohibición, obligación, advertencia, informativa-haga '
+    + 'uso de las tablas de la columna siguiente para orientarse) como para la '
+    + 'columna estado,donde C, es Cumple, NC es No Cumple y NA es No Aplica',
   campos_elemento: [],
   pie_imagen: null,
   pie_titulo: null,
-  fecha_responsable: '2025-12-08',
+  fecha_responsable: '2025-12-09',
   fecha_revision: null,
   orientacion: 'elementos-en-filas',
   filas_elemento: 18,
-  revision: 1,
+  revision: 4,
   cortes_f: {
-    total: 150.0,
+    total: 149.3,
     dePie: true,
     // N°, el tipo de señal con sus cuatro casillas, la ubicación y cuántas.
-    ident: [0, 3.8, 48.7, 81.2, 92.0],
+    ident: [0, 3.8, 48.5, 80.8, 91.6],
     // El estado, que es el único criterio: C, NC o NA.
-    criterios: [92.0, 117.5],
-    observaciones: 150.0,
+    criterios: [91.6, 117],
+    observaciones: 149.3,
     girar: false,
     indicacionesEnFila: true,
     encabezado: {
-      logo: 16.2,
-      doc: [37.8, 70.3, 92.0, 117.5, 150.0],
+        rotulos: ['Versión', 'Código', 'Área', 'Fecha Elaboración', 'Fecha de Revisión'],
+        rotuloResponsable: 'RESPONSABLE DE LA INSPECCIÓN',
+      logo: 16.1,
+      doc: [37.7, 70.0, 91.6, 117.0, 149.3],
       campos: ['fecha', 'hora', 'lugar'],
       // Esta hoja parte los datos en tres filas, no en dos.
       filasDeDatos: 3,
       datos: [[0, 27.0, 59.5], [59.5, 81.2, 108.7], [0, 27.0, 59.5]],
-      periodicidad: [108.7, 117.5, 128.3, 139.1, 150.0, 150.0],
+      periodicidad: [108.2, 108.2, 117.0, 127.8, 138.5, 149.3],
     },
     filas: {
       titulo: 40, rotuloDoc: 23, valorDoc: 23, respiro: 6,
@@ -2069,6 +2129,8 @@ export const FR23: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
 export const FR24: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   cortes_t: {
     encabezado: {
+      rotulos: ['Versión', 'Código', 'Área', 'Fecha Elaboración', 'Fecha de Revisión'],
+      rotuloResponsable: 'RESPONSABLE DE LA INSPECCIÓN',
       logo: 45.3,
       doc: [58.2, 90.4, 116.2, 167.7, 225.7],
       campos: ['fecha', 'lugar', 'hora'],
@@ -2078,6 +2140,7 @@ export const FR24: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
     },
     // Esta hoja no lleva banda lateral: la primera columna es el número.
     rotulo: 0, numero: 5.0, aspecto: 45.3, porElemento: 58.0,
+    datosAlLado: true,
     fraccionMarca: 0.11,
   },
   codigo: 'AVC-FR24',
@@ -2092,12 +2155,12 @@ export const FR24: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   pie_imagen: null,
   pie_titulo: null,
   // La fecha que trae el Excel del formato.
-  fecha_responsable: '2026-03-08',
+  fecha_responsable: '2026-03-09',
   fecha_revision: null,
   orientacion: 'elementos-en-columnas',
   // Tres equipos por hoja: si hay más, se abre otra, como dice el formato.
   filas_elemento: 3,
-  revision: 1,
+  revision: 4,
   columnas_elemento: [
     {
       titulo: null,
@@ -2149,9 +2212,11 @@ export const FR30: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'elementos-en-columnas',
   filas_elemento: 3,
-  revision: 3,
+  revision: 6,
   cortes_t: {
     encabezado: {
+        rotulos: ['Versión', 'Código', 'Área', 'Fecha Elaboración', 'Fecha de Revisión'],
+        rotuloResponsable: 'RESPONSABLE DE LA INSPECCIÓN',
       logo: 45.3,
       doc: [58.2, 90.4, 116.2, 167.7, 225.7],
       campos: ['fecha', 'lugar', 'hora'],
@@ -2161,6 +2226,7 @@ export const FR30: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
     },
     // Esta hoja no lleva banda lateral: la primera columna es el número.
     rotulo: 0, numero: 5.0, aspecto: 45.3, porElemento: 58.0,
+    datosAlLado: true,
     fraccionMarca: 0.11,
   },
   columnas_elemento: [

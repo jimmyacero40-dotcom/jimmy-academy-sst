@@ -102,11 +102,17 @@ export async function GET() {
       parches.cortes_v = base.cortes_v ?? null
       parches.cortes_t = base.cortes_t ?? null
       parches.cortes_f = base.cortes_f ?? null
-    parches.cortes_h = base.cortes_h ?? null
-    parches.criterios_nombrables = base.criterios_nombrables ?? false
+      parches.cortes_h = base.cortes_h ?? null
+      parches.criterios_nombrables = base.criterios_nombrables ?? false
       parches.aplica_por_grupo = base.aplica_por_grupo ?? false
       parches.filas_elemento = base.filas_elemento
       parches.revision = base.revision
+      // Las indicaciones y la periodicidad van tal cual las trae el Excel:
+      // si se corrigieron aquí, tienen que llegar al formato sembrado.
+      parches.indicaciones = base.indicaciones
+      parches.periodicidad = base.periodicidad
+      parches.nombre = base.nombre
+      parches.fecha_responsable = base.fecha_responsable
       // Cómo se responde cada grupo es parte de la forma de la hoja, no del
       // contenido: se pone al día sin tocar los criterios que él escribió.
       const porId = new Map((base.grupos ?? []).map(g => [g.id, g.respuesta]))
