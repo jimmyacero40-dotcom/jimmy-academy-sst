@@ -34,6 +34,8 @@ type Finca = { id: string; nombre: string }
 export default function InspeccionesPage() {
   const [filas, setFilas] = useState<Fila[]>([])
   const [formatos, setFormatos] = useState<FormatoCorto[]>([])
+  /** Los formatos no ocupan la página: se ven cuando se piden. */
+  const [verFormatos, setVerFormatos] = useState(false)
   const [sitios, setSitios] = useState<SitioCorto[]>([])
   const [fincas, setFincas] = useState<Finca[]>([])
   const [puedeEditar, setPuedeEditar] = useState(false)
@@ -217,13 +219,28 @@ export default function InspeccionesPage() {
             En campo solo hay que marcar C, NC o NA.
           </p>
         </div>
-        {puedeEditar && formatos.length > 0 && (
-          <button onClick={abrirDialogo}
-            className="px-4 py-2 rounded-xl text-sm font-bold text-white flex items-center gap-2 shrink-0"
-            style={{ background: 'var(--primary)' }}>
-            <Plus size={15} /> Nueva inspección
-          </button>
-        )}
+        <div className="flex items-center gap-2 shrink-0">
+          {formatos.length > 0 && (
+            <button onClick={() => setVerFormatos(true)}
+              title="Ver los formatos que hay y bajar la hoja en blanco"
+              className="px-3.5 py-2 rounded-xl text-sm font-bold flex items-center gap-2"
+              style={{ background: 'var(--bg-card)',
+                border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+              <FileText size={15} /> Formatos
+              <span className="text-[11px] font-mono px-1.5 py-0.5 rounded-md"
+                style={{ background: 'var(--bg)', color: 'var(--text-faint)' }}>
+                {formatos.length}
+              </span>
+            </button>
+          )}
+          {puedeEditar && formatos.length > 0 && (
+            <button onClick={abrirDialogo}
+              className="px-4 py-2 rounded-xl text-sm font-bold text-white flex items-center gap-2"
+              style={{ background: 'var(--primary)' }}>
+              <Plus size={15} /> Nueva inspección
+            </button>
+          )}
+        </div>
       </div>
 
       {error && (
@@ -236,40 +253,6 @@ export default function InspeccionesPage() {
         <div className="mb-3 rounded-xl p-3 text-sm"
           style={{ background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.3)', color: '#34D399' }}>
           {aviso}
-        </div>
-      )}
-
-      {/* Los formatos que hay */}
-      {formatos.length > 0 && (
-        <div className="mb-5">
-          <p className="text-xs font-black uppercase tracking-wider mb-2 px-1"
-            style={{ color: 'var(--text-faint)' }}>
-            Formatos disponibles
-          </p>
-          <div className="flex gap-2 flex-wrap">
-            {formatos.map(f => (
-              <div key={f.id} className="rounded-xl px-3 py-2 flex items-center gap-2"
-                style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-                <FileText size={14} style={{ color: 'var(--primary)' }} />
-                <div>
-                  <p className="text-xs font-bold font-mono" style={{ color: 'var(--text)' }}>
-                    {f.codigo} <span className="font-sans font-normal" style={{ color: 'var(--text-faint)' }}>
-                      v{f.version}
-                    </span>
-                  </p>
-                  <p className="text-[11px]" style={{ color: 'var(--text-dim)' }}>{f.nombre}</p>
-                </div>
-                <button onClick={() => bajarEnBlanco(f.id)} disabled={!!bajando}
-                  title="Bajar la hoja en blanco, para verla o imprimirla."
-                  className="ml-1 w-7 h-7 rounded-lg grid place-items-center shrink-0 disabled:opacity-40"
-                  style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}>
-                  {bajando === f.id
-                    ? <Loader2 size={13} className="animate-spin" style={{ color: 'var(--text-dim)' }} />
-                    : <Download size={13} style={{ color: 'var(--text-dim)' }} />}
-                </button>
-              </div>
-            ))}
-          </div>
         </div>
       )}
 
@@ -332,6 +315,55 @@ export default function InspeccionesPage() {
               </div>
             </Link>
           ))}
+        </div>
+      )}
+
+      {/* Los formatos, cuando se piden: no estorban la lista de inspecciones.
+          Como los demás, no se cierra al picar el fondo. */}
+      {verFormatos && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ background: 'rgba(0,0,0,0.6)' }}>
+          <div className="w-full max-w-2xl rounded-2xl p-5 max-h-[85vh] overflow-y-auto"
+            style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+            <h3 className="font-black text-lg" style={{ color: 'var(--text)' }}>
+              Formatos disponibles
+            </h3>
+            <p className="text-xs mt-1 mb-4" style={{ color: 'var(--text-dim)' }}>
+              Los quince formatos del sistema. La flecha baja la hoja en blanco,
+              para verla o imprimirla.
+            </p>
+            <div className="flex gap-2 flex-wrap">
+              {formatos.map(f => (
+                <div key={f.id} className="rounded-xl px-3 py-2 flex items-center gap-2"
+                  style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}>
+                  <FileText size={14} style={{ color: 'var(--primary)' }} />
+                  <div>
+                    <p className="text-xs font-bold font-mono" style={{ color: 'var(--text)' }}>
+                      {f.codigo} <span className="font-sans font-normal"
+                        style={{ color: 'var(--text-faint)' }}>v{f.version}</span>
+                    </p>
+                    <p className="text-[11px]" style={{ color: 'var(--text-dim)' }}>{f.nombre}</p>
+                  </div>
+                  <button onClick={() => bajarEnBlanco(f.id)} disabled={!!bajando}
+                    title="Bajar la hoja en blanco, para verla o imprimirla."
+                    className="ml-1 w-7 h-7 rounded-lg grid place-items-center shrink-0 disabled:opacity-40"
+                    style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+                    {bajando === f.id
+                      ? <Loader2 size={13} className="animate-spin" style={{ color: 'var(--text-dim)' }} />
+                      : <Download size={13} style={{ color: 'var(--text-dim)' }} />}
+                  </button>
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-end mt-5">
+              <button onClick={() => setVerFormatos(false)}
+                className="px-4 py-2 rounded-xl text-sm font-bold"
+                style={{ background: 'var(--bg)',
+                  border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+                Cerrar
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
