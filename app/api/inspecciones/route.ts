@@ -70,7 +70,7 @@ async function armar(companyId: string, id: string) {
       .eq('id', (ins as any).formato_id).maybeSingle(),
     supabase.from('inspeccion_items')
       .select('id, recurso_id, orden, respuestas, inventario, notas, plan, '
-        + 'grupos_na, hallazgo, foto')
+        + 'grupos_na, hallazgo, foto, datos')
       .eq('inspeccion_id', id).order('orden'),
   ])
 
@@ -121,7 +121,9 @@ async function armar(companyId: string, id: string) {
         ...i,
         codigo: r?.codigo ?? null,
         ubicacion: r?.ubicacion ?? null,
-        datos: r?.datos ?? {},
+        // Del inventario cuando el renglón es un equipo; cuando no lo es,
+        // lo que se escribió en el renglón, que antes se perdía aquí.
+        datos: r?.datos ?? i?.datos ?? {},
         vence_at: r?.vence_at ?? null,
         sitio_nombre: r?.sitio_id ? nombreSitio.get(r.sitio_id) ?? null : null,
       }
@@ -336,11 +338,41 @@ export async function PATCH(req: Request) {
   if (!ins) return NextResponse.json({ error: 'esa inspección no existe' }, { status: 404 })
 
   const { data: formato } = await supabase.from('inspeccion_formatos')
-    .select('grupos').eq('id', (ins as any).formato_id).maybeSingle()
+    .select('grupos, cortes_f, cortes_h, criterios_nombrables, columnas_elemento, tipo_recurso')
+    .eq('id', (ins as any).formato_id).maybeSingle()
   const criterios = criteriosDe({ grupos: (formato as any)?.grupos ?? [] })
   const idsDeCriterios = new Set(criterios.map(c => c.id))
   // Los que se anotan como inventario van por su propio camino.
   const idsDeInventario = new Set(criterios.filter(esInventario).map(c => c.id))
+
+  // Qué puede llevar «notas», que no es solo lo que se anota en un criterio:
+  // también el nombre que se le pone a una columna en blanco, lo que se
+  // escribe en un formato que es formulario, y lo que se llena en la tabla
+  // que cierra el formato. Sin esto, lo escrito se descartaba al guardar.
+  const clavesDeNotas = new Set<string>(idsDeCriterios)
+  {
+    const F = formato as any
+    if (F?.criterios_nombrables) {
+      for (const id of idsDeCriterios) clavesDeNotas.add('titulo.' + id)
+    }
+    const enTabla = (clave: string, renglones: number, cols: any[]) => {
+      for (let f = 0; f <= renglones; f++) {
+        for (const col of cols ?? []) clavesDeNotas.add(`${clave}.${f}.${col?.clave}`)
+      }
+    }
+    for (const sec of F?.cortes_h?.secciones ?? []) {
+      for (const fila of sec?.filas ?? []) {
+        if (fila?.clase === 'casillas') clavesDeNotas.add(String(fila.clave))
+        else if (fila?.clase === 'campos') {
+          for (const cp of fila.campos ?? []) clavesDeNotas.add(String(cp?.clave))
+        } else if (fila?.clase === 'tabla') {
+          enTabla(String(fila.clave), Number(fila.renglones) || 0, fila.columnas)
+        }
+      }
+    }
+    const TF = F?.cortes_f?.tablaFinal
+    if (TF) enTabla(String(TF.id), Number(TF.renglones) || 0, TF.columnas)
+  }
 
   // ── El encabezado ──────────────────────────────────────────────────
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -382,11 +414,27 @@ export async function PATCH(req: Request) {
         // Solo lo que es de un criterio del formato, y como texto.
         const limpio: Record<string, string> = {}
         for (const [k, v] of Object.entries(it.notas ?? {})) {
-          if (!idsDeCriterios.has(k)) continue
+          if (!clavesDeNotas.has(k)) continue
           const t = String(v ?? '').trim()
           if (t) limpio[k] = t.slice(0, 500)
         }
         cambios.notas = limpio
+      }
+      // Los datos del renglón, cuando no salen del inventario sino que se
+      // escriben: la cédula, el nombre y la labor del trabajador en la hoja
+      // de elementos de protección personal.
+      if (it?.datos !== undefined) {
+        const columnas = ((formato as any)?.columnas_elemento ?? [])
+          .flatMap((b: any) => b?.columnas ?? [])
+          .map((col: any) => String(col?.clave))
+        const permitidas = new Set<string>(columnas)
+        const limpio: Record<string, string> = {}
+        for (const [k, v] of Object.entries(it.datos ?? {})) {
+          if (!permitidas.has(k)) continue
+          const t = String(v ?? '').trim()
+          if (t) limpio[k] = t.slice(0, 200)
+        }
+        cambios.datos = limpio
       }
       if (it?.inventario !== undefined) {
         cambios.inventario = inventarioLimpio(it.inventario, idsDeInventario)

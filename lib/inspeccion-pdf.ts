@@ -68,7 +68,12 @@ const FINO = 0.17, GRUESO = 0.5
  * en lo que queda de hoja, el bloque entero pasa a la siguiente: una firma
  * aplastada contra la tabla no sirve.
  */
-const ALTO_PARA_FIRMAR = 14
+const ALTO_PARA_FIRMAR = 24
+/**
+ * Lo menos con lo que una firma sigue siendo una firma: menos que esto, el
+ * cierre se va a una hoja nueva en vez de aplastarse.
+ */
+const FIRMA_MINIMA = 17
 
 const FILAS_POR_DEFECTO = {
   titulo: 61, rotuloDoc: 38, valorDoc: 29,
@@ -270,13 +275,17 @@ export async function exportarInspeccion(
   // en blanco; lo que no quepa abre hoja nueva con su encabezado.
   const POR_HOJA = Math.max(1, Number(formato.filas_elemento) || POR_HOJA_POR_DEFECTO)
 
-  const [fotoLogo, fotoFirma, fotoPie, fotoIndic] = await Promise.all([
+  // Las dos tablas de colores de las señales van una al lado de la otra,
+  // como en el Excel, no apiladas.
+  const conDibujo = formato.cortes_f?.dibujoIndicaciones != null
+  const [fotoLogo, fotoFirma, fotoPie, fotoIndic, fotoIndic2] = await Promise.all([
     comoDato(logo), comoDato(inspeccion.firma), comoDato(formato.pie_imagen),
-    comoDato(formato.cortes_f?.dibujoIndicaciones != null
-      ? '/formatos/fr23-colores-de-las-senales.png' : null),
+    comoDato(conDibujo ? '/formatos/fr23-senales-arriba.png' : null),
+    comoDato(conDibujo ? '/formatos/fr23-senales-abajo.png' : null),
   ])
-  const [medLogo, medFirma, medPie, medIndic] = await Promise.all([
-    medidas(fotoLogo), medidas(fotoFirma), medidas(fotoPie), medidas(fotoIndic),
+  const [medLogo, medFirma, medPie, medIndic, medIndic2] = await Promise.all([
+    medidas(fotoLogo), medidas(fotoFirma), medidas(fotoPie),
+    medidas(fotoIndic), medidas(fotoIndic2),
   ])
 
   // ── La cuadrícula ───────────────────────────────────────────────────
@@ -656,9 +665,20 @@ export async function exportarInspeccion(
     // La periodicidad: el rótulo a lo alto de las dos filas y las cuatro
     // opciones con su casilla, la X en rojo donde va.
     const hDatos = h1 + h2 * (cuantasDatos - 1)
-    rotulo(xPer, y, M + ex(ENC.periodicidad[1]) - xPer, hDatos,
-      'PERIODICIDAD DE INSPECCIÓN',
-      { size: 4.3, grueso: { left: true, top: true, bottom: true } })
+    // En unas hojas el rótulo va a la izquierda de las dos filas de
+    // opciones y en otras encima, abarcándolas: entonces las opciones bajan
+    // una fila y el de al lado no se dibuja.
+    const rotuloArriba = ENC.rotuloArriba === true
+    if (rotuloArriba) {
+      const xi = M + ex(ENC.periodicidad[0])
+      rotulo(xi, y, M + ex(ENC.periodicidad[5]) - xi, h1,
+        'PERIODICIDAD DE INSPECCIÓN',
+        { size: 5.6, grueso: { top: true, right: true } })
+    } else {
+      rotulo(xPer, y, M + ex(ENC.periodicidad[1]) - xPer, hDatos,
+        'PERIODICIDAD DE INSPECCIÓN',
+        { size: 4.3, grueso: { left: true, top: true, bottom: true } })
+    }
     PERIODICIDADES_FORMATO.forEach((o, i) => {
       const fila = i % 2, col = Math.floor(i / 2)
       const P = ENC.periodicidad
@@ -668,11 +688,14 @@ export async function exportarInspeccion(
       // Las dos filas de periodicidad van en las dos últimas filas de datos:
       // con dos filas, en la primera y la segunda; con tres, en la segunda y
       // la tercera, que es donde las pone el Excel.
-      const yy = cuantasDatos >= 3
+      const yy = cuantasDatos >= 3 || rotuloArriba
         ? (fila === 0 ? yFila2 : yFila3)
         : (fila === 0 ? y : yFila2)
-      const h = cuantasDatos < 3 && fila === 0 ? h1 : h2
-      const bordes = { top: fila === 0 && cuantasDatos < 3, bottom: fila === 1 }
+      const h = cuantasDatos < 3 && fila === 0 && !rotuloArriba ? h1 : h2
+      const bordes = {
+        top: fila === 0 && cuantasDatos < 3 && !rotuloArriba,
+        bottom: fila === 1,
+      }
       const p0 = M + ex(c0), p1 = M + ex(c1), p2 = M + ex(c2)
       rotulo(p0, yy, p1 - p0, h, o.nombre.toUpperCase(),
         { size: 5, grueso: bordes })
@@ -769,8 +792,13 @@ export async function exportarInspeccion(
     if (xDibujo != null && fotoIndic) {
       celda(xDibujo, yIndic, finIndic - xDibujo, hInd, '',
         { grueso: { top: true, right: true } })
-      imagen(fotoIndic, medIndic, xDibujo + 1, yIndic + 1,
-        finIndic - xDibujo - 2, hInd - 2)
+      // Una tabla a cada lado, repartiéndose el ancho por igual.
+      const mitad = (finIndic - xDibujo) / 2
+      imagen(fotoIndic, medIndic, xDibujo + 1.5, yIndic + 1.5, mitad - 3, hInd - 3)
+      if (fotoIndic2) {
+        imagen(fotoIndic2, medIndic2, xDibujo + mitad + 1.5, yIndic + 1.5,
+          mitad - 3, hInd - 3)
+      }
     }
 
     // La columna de observaciones, que en el Excel abarca las tres filas de
@@ -854,14 +882,20 @@ export async function exportarInspeccion(
     // nueve milímetros para la raya, el rótulo y el nombre, y su banda en el
     // Excel es más angosta que eso. Cuadrándola por puntos caía fuera del
     // papel y no se dibujaba. Las observaciones llenan lo que quede.
-    const ALTO_FIRMA = conFirma ? ALTO_PARA_FIRMAR : 0
+    // La firma se queda con lo que necesita y las observaciones con lo que
+    // sobre: él lo pidió así, «si necesitas reducir las observaciones hazlo,
+    // pero deja que la firma se vea».
+    const queda = H - M - y
+    const ALTO_FIRMA = conFirma
+      ? Math.max(FIRMA_MINIMA, Math.min(ALTO_PARA_FIRMAR, queda - 7))
+      : 0
     const hObsIdeal = transpuesta
       ? Math.max(12, H - M - ALTO_FIRMA - y)
       : pt(FILAS.observaciones)
     // Las observaciones se encogen para dejarle su sitio a la firma. Solo
     // cuando ni encogidas caben, el cierre pasa entero a la hoja siguiente:
     // una firma aplastada contra la tabla no sirve para firmar.
-    const MINIMO_OBS = 8
+    const MINIMO_OBS = 7
     let hObs = Math.min(hObsIdeal, H - M - ALTO_FIRMA - y)
     if (hObs < MINIMO_OBS) {
       doc.addPage()
@@ -932,15 +966,18 @@ export async function exportarInspeccion(
     // ── La firma, donde la pone el formato: de la columna E a la S ────
     // El blanco entre las observaciones y la raya de la firma. En la hoja
     // transpuesta ese espacio es la fila de la firma y nada más.
-    const hAntesFirma = transpuesta
-      ? ALTO_FIRMA * 0.42
-      : pt(FILAS.blanco) + pt(FILAS.antesFirma)
+    // El blanco encima de la raya es donde se firma: nunca menos de quince
+    // milímetros, que es lo que ocupa una firma de mano. Si el formato deja
+    // menos, se le quita a las observaciones, no a la firma.
+    const hAntesFirma = Math.max(15, transpuesta
+      ? ALTO_FIRMA * 0.6
+      : pt(FILAS.blanco) + pt(FILAS.antesFirma))
     y += hObs + hAntesFirma
     const x0 = cx(103.6), x1 = cx(228.4)
     if (fotoFirma) {
       // La rúbrica usa el blanco que el formato deja encima de la raya. Con
       // el alto de la fila de la firma salía del tamaño de una uña.
-      const alto = Math.min(13, hAntesFirma * 0.8)
+      const alto = Math.min(16, hAntesFirma * 0.85)
       imagen(fotoFirma, medFirma, x0, y - alto - 0.8, x1 - x0, alto)
     }
     doc.setDrawColor(...C.negro); doc.setLineWidth(0.5)
@@ -1478,11 +1515,13 @@ export async function exportarInspeccion(
     const vx = (chars: number) => M + (W - M * 2) * (chars / COLS_V.total)
     const x0 = vx(42.6), x1 = vx(127.6)
     // Con aire sobre la raya, para que quepa una firma de verdad.
-    const y = Math.min(yDesde + Math.max(ptV(FILAS_V.antesFirma), 11),
-      H - M - 7)
+    // La raya va donde quepa una firma de verdad encima: él avisó que una
+    // firma aplastada no se la pasa el auditor.
+    const y = Math.min(yDesde + Math.max(ptV(FILAS_V.antesFirma), 15),
+      H - M - 8)
 
     if (fotoFirma) {
-      const alto = Math.min(13, ptV(FILAS_V.antesFirma) * 0.9)
+      const alto = Math.min(16, Math.max(11, ptV(FILAS_V.antesFirma)) * 0.9)
       imagen(fotoFirma, medFirma, x0, y - alto - 0.8, x1 - x0, alto)
     }
     doc.setDrawColor(...C.negro); doc.setLineWidth(0.5)

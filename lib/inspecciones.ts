@@ -162,6 +162,11 @@ export interface CortesEncabezado {
    */
   filasDeDatos?: number
   /**
+   * Si el rótulo de la periodicidad va en una fila entera encima de sus
+   * opciones, en vez de a su izquierda. Así está la hoja de señalización.
+   */
+  rotuloArriba?: boolean
+  /**
    * Qué rótulo lleva cada columna de la fila de abajo, en el orden en que
    * van. Casi siempre es el responsable, su cargo y el responsable del
    * lugar; en los de duchas y puntos ecológicos el tercero es el área.
@@ -776,7 +781,7 @@ export const FR20: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
     },
   },
   // Revisión 3: cada formato dice cuántos renglones trae su hoja.
-  revision: 9,
+  revision: 10,
   // Agrupadas como las agrupa la hoja: «INFORMACIÓN ETIQUETA» es una banda
   // sobre tres columnas, no tres columnas sueltas.
   columnas_elemento: [
@@ -926,7 +931,7 @@ export const FR31: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   fecha_revision: null,
   orientacion: 'formulario',
   filas_elemento: 1,
-  revision: 7,
+  revision: 8,
   cortes_h: {
     total: 125.0,
     escala: 79,
@@ -1051,7 +1056,7 @@ export const FR34: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   filas_elemento: 10,
   // Revisión 3: los cortes y los altos salen del Excel, los criterios van
   // derechos y vuelve la columna de observaciones que se había perdido.
-  revision: 9,
+  revision: 10,
   cortes_f: { ...CORTES_CAMILLA_KIT, criterios: CRITERIOS_KIT },
   // Una sola columna de identificación: la hoja pregunta dónde está la
   // camilla y nada más. Los anchos son los del Excel, en caracteres.
@@ -1125,7 +1130,7 @@ export const FR42: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   orientacion: 'elementos-en-columnas',
   filas_elemento: 3,
   // Revisión 3: el bloque del contenido se responde como inventario.
-  revision: 10,
+  revision: 11,
   // Lo único que la hoja pregunta de cada botiquín es dónde está.
   columnas_elemento: [
     {
@@ -1231,7 +1236,7 @@ export const FR116: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'elementos-en-filas',
   filas_elemento: 10,
-  revision: 8,
+  revision: 9,
   cortes_f: {
     ...CORTES_CAMILLA_KIT,
     criterios: CRITERIOS_KIT,
@@ -1295,7 +1300,7 @@ export const FR21: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   codigo: 'AVC-FR21',
   version: '1',
   nombre: 'Inspección a reservorios',
-  tipo_recurso: 'reservorio',
+  tipo_recurso: null,   // no sale del inventario: se llena a mano
   periodicidad: 'trimestral',   // es la que viene marcada con X en el Excel
   indicaciones: 'Para evaluar un numeral en una inspección, primero determine si es '
     + 'Aplicable (X) o No Aplicable (X). 1. Si Aplica, evalúe si Cumple (C), '
@@ -1308,7 +1313,7 @@ export const FR21: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   cortes_v: { ...CORTES_FR21 },
   // Un reservorio por hoja: la hoja entera es de uno solo.
   filas_elemento: 1,
-  revision: 7,
+  revision: 8,
   columnas_elemento: [
     {
       titulo: null,
@@ -1439,7 +1444,7 @@ export const FR25: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   fecha_revision: null,
   orientacion: 'elementos-en-filas',
   filas_elemento: 14,
-  revision: 7,
+  revision: 8,
   criterios_nombrables: true,
   cortes_f: {
     total: 279.3,
@@ -1538,13 +1543,13 @@ export const FR26: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   codigo: 'AVC-FR26',
   version: '1',
   nombre: 'Inspección integral de almacén',
-  tipo_recurso: 'almacen',
+  tipo_recurso: null,   // no sale del inventario: se llena a mano
   periodicidad: 'mensual',
   indicaciones: INDICACIONES_INTEGRAL,
   campos_elemento: [],
   orientacion: 'un-elemento-por-hoja',
   filas_elemento: 1,
-  revision: 7,
+  revision: 8,
   aplica_por_grupo: true,
   cortes_v: CORTES_INTEGRAL,
   columnas_elemento: [
@@ -1663,13 +1668,13 @@ export const FR27: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   codigo: 'AVC-FR27',
   version: '1',
   nombre: 'Inspección integral de casetas de riego y fumigación',
-  tipo_recurso: 'caseta',
+  tipo_recurso: null,   // no sale del inventario: se llena a mano
   periodicidad: 'mensual',
   indicaciones: INDICACIONES_INTEGRAL,
   campos_elemento: [],
   orientacion: 'un-elemento-por-hoja',
   filas_elemento: 1,
-  revision: 8,
+  revision: 9,
   aplica_por_grupo: true,
   cortes_v: CORTES_INTEGRAL,
   columnas_elemento: [
@@ -1773,13 +1778,13 @@ export const FR28: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   codigo: 'AVC-FR28',
   version: '1',
   nombre: 'Inspección integral de seguridad en invernaderos',
-  tipo_recurso: 'invernadero',
+  tipo_recurso: null,   // no sale del inventario: se llena a mano
   periodicidad: 'mensual',
   indicaciones: INDICACIONES_INTEGRAL,
   campos_elemento: [],
   orientacion: 'un-elemento-por-hoja',
   filas_elemento: 1,
-  revision: 7,
+  revision: 8,
   aplica_por_grupo: true,
   cortes_v: CORTES_INTEGRAL,
   columnas_elemento: [
@@ -1882,13 +1887,13 @@ export const FR29: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   codigo: 'AVC-FR29',
   version: '1',
   nombre: 'Inspección integral de oficinas y zonas comunes',
-  tipo_recurso: 'oficina',
+  tipo_recurso: null,   // no sale del inventario: se llena a mano
   periodicidad: 'mensual',
   indicaciones: INDICACIONES_INTEGRAL,
   campos_elemento: [],
   orientacion: 'un-elemento-por-hoja',
   filas_elemento: 1,
-  revision: 7,
+  revision: 8,
   aplica_por_grupo: true,
   cortes_v: CORTES_INTEGRAL,
   columnas_elemento: [
@@ -1997,7 +2002,7 @@ export const FR22: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   codigo: 'AVC-FR22',
   version: '1',
   nombre: 'Inspección de tijeras de podar',
-  tipo_recurso: 'tijera_podar',
+  tipo_recurso: null,   // no sale del inventario: se llena a mano
   periodicidad: 'trimestral',   // es la que viene marcada con X en el Excel
   indicaciones: 'Registre toda la información en el formato sin dejar campos '
     + 'en blanco. Evalúe cada ítem y marque con una X solo una opción: Cumple '
@@ -2010,7 +2015,7 @@ export const FR22: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   fecha_revision: null,
   orientacion: 'elementos-en-filas',
   filas_elemento: 10,
-  revision: 7,
+  revision: 8,
   cortes_f: {
     total: 323.6,
     // N°, código de la tijera y nombre del usuario responsable.
@@ -2104,7 +2109,7 @@ export const FR23: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   codigo: 'AVC-FR23',
   version: '1',
   nombre: 'Inspección a señalización',
-  tipo_recurso: 'senalizacion',
+  tipo_recurso: null,   // no sale del inventario: se llena a mano
   periodicidad: 'semestral',   // es la que viene marcada con X en el Excel
   indicaciones: 'Marque con una X según corresponda, tanto para la columna '
     + 'tipo de señal (prohibición, obligación, advertencia, informativa-haga '
@@ -2117,7 +2122,7 @@ export const FR23: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   fecha_revision: null,
   orientacion: 'elementos-en-filas',
   filas_elemento: 18,
-  revision: 7,
+  revision: 8,
   cortes_f: {
     total: 149.3,
     dePie: true,
@@ -2140,6 +2145,7 @@ export const FR23: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
       filasDeDatos: 3,
       datos: [[0, 27.0, 59.5], [59.5, 81.2, 108.7], [0, 27.0, 59.5]],
       periodicidad: [108.2, 108.2, 117.0, 127.8, 138.5, 149.3],
+      rotuloArriba: true,
     },
     filas: {
       titulo: 40, rotuloDoc: 23, valorDoc: 23, respiro: 6,
@@ -2222,7 +2228,7 @@ export const FR24: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   orientacion: 'elementos-en-columnas',
   // Tres equipos por hoja: si hay más, se abre otra, como dice el formato.
   filas_elemento: 3,
-  revision: 7,
+  revision: 8,
   columnas_elemento: [
     {
       titulo: null,
@@ -2274,7 +2280,7 @@ export const FR30: Omit<Formato, 'id' | 'company_id' | 'created_at'> = {
   campos_elemento: [],
   orientacion: 'elementos-en-columnas',
   filas_elemento: 3,
-  revision: 9,
+  revision: 10,
   cortes_t: {
     encabezado: {
         rotulos: ['Versión', 'Código', 'Área', 'Fecha Elaboración', 'Fecha de Revisión'],

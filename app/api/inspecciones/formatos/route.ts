@@ -113,6 +113,10 @@ export async function GET() {
       parches.periodicidad = base.periodicidad
       parches.nombre = base.nombre
       parches.fecha_responsable = base.fecha_responsable
+      // De qué sale cada renglón: unos formatos salen del inventario y
+      // otros se llenan a mano, y eso es parte del formato.
+      parches.tipo_recurso = base.tipo_recurso ?? null
+      parches.columnas_elemento = base.columnas_elemento ?? []
       // Cómo se responde cada grupo es parte de la forma de la hoja, no del
       // contenido: se pone al día sin tocar los criterios que él escribió.
       const porId = new Map((base.grupos ?? []).map(g => [g.id, g.respuesta]))

@@ -112,7 +112,18 @@ export default function DiligenciarPage() {
 
   const criterios = useMemo(
     () => criteriosDe({ grupos: ins?.formato?.grupos ?? [] }), [ins])
+  /** Si una columna en blanco todavía no tiene nombre, no se pregunta. */
+  const sinNombrar = useCallback((cr: { id: string }) =>
+    ins?.formato?.criterios_nombrables === true
+    && !String(((ins?.items ?? [])[0]?.notas ?? {})['titulo.' + cr.id] ?? '').trim(),
+    [ins])
   const cerrada = ins?.estado === 'cerrada'
+  // Cuando el formato no se arma del inventario, lo que describe cada
+  // renglón se escribe: la cédula, el nombre y la labor del trabajador.
+  const [desplegados, setDesplegados] = useState<Set<string>>(new Set())
+  const columnasEscritas = (ins?.formato?.tipo_recurso ? [] :
+    (ins?.formato?.columnas_elemento ?? []).flatMap(b => b.columnas ?? []))
+    .filter(col => col?.clave && col?.etiqueta)
   const editable = puedeEditar && !cerrada
 
   /**
@@ -623,7 +634,7 @@ export default function DiligenciarPage() {
 
       {/* ── Una tarjeta por elemento ────────────────────────────────── */}
       <div className="space-y-3">
-        {(ins.formato?.cortes_h ? [] : items).map(it => {
+        {(ins.formato?.cortes_h ? [] : items).map((it, i) => {
           const p = contar(it.respuestas,
             criteriosVigentes(criterios, it.grupos_na), it.inventario)
           const pFirme = cumplimientoFirme(p)
@@ -632,19 +643,56 @@ export default function DiligenciarPage() {
           // sobró. Al cerrar la inspección queda cerrado con una línea, como
           // se raya en papel, y no estorba para cerrar.
           const noUsado = sinUsar(it, criterios)
+          // Un renglón en blanco no necesita ocupar toda la pantalla: se
+          // muestra plegado hasta que alguien lo abra o escriba en él.
+          const enBlanco = noUsado
+            && !Object.values(it.datos ?? {}).some(v => String(v ?? '').trim())
+          const plegado = enBlanco && !desplegados.has(it.id)
+            && items.filter(x => sinUsar(x, criterios)
+              && !Object.values(x.datos ?? {}).some(v => String(v ?? '').trim()))
+              .findIndex(x => x.id === it.id) > 0
           return (
             <div key={it.id} className="rounded-2xl overflow-hidden"
               style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
               {/* Quién es este elemento: todo sale del inventario */}
               <div className="p-3 flex items-start justify-between gap-3 flex-wrap"
                 style={{ borderBottom: '1px solid var(--border)', background: 'var(--bg-card-hover)' }}>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
+                  {columnasEscritas.length > 0 ? (
+                    // Lo que describe el renglón no sale del inventario: se
+                    // escribe, como la cédula y el nombre del trabajador en
+                    // la hoja de elementos de protección personal.
+                    <div className="flex flex-wrap gap-2">
+                      <span className="font-black font-mono text-sm self-center"
+                        style={{ color: 'var(--text-faint)' }}>{i + 1}</span>
+                      {columnasEscritas.map(col => (
+                        <label key={col.clave} className="min-w-[8rem]">
+                          <span className="block text-[10px] mb-0.5"
+                            style={{ color: 'var(--text-dim)' }}>{col.etiqueta}</span>
+                          <input
+                            defaultValue={String((it.datos ?? {})[col.clave] ?? '')}
+                            disabled={!editable}
+                            onBlur={e => {
+                              const antes = String((it.datos ?? {})[col.clave] ?? '')
+                              if (e.target.value === antes) return
+                              const datos = { ...(it.datos ?? {}), [col.clave]: e.target.value }
+                              setIns(prev => prev && ({ ...prev, items: (prev.items ?? []).map(x =>
+                                x.id === it.id ? { ...x, datos } : x) }))
+                              guardarItem(it.id, { datos })
+                            }}
+                            className="w-full h-8 rounded-lg px-2 text-xs disabled:opacity-60"
+                            style={{ background: 'var(--surface-2)',
+                              border: '1px solid var(--border)', color: 'var(--text)' }} />
+                        </label>
+                      ))}
+                    </div>
+                  ) : (<>
                   <p className="font-black font-mono text-sm" style={{ color: 'var(--text)' }}>
                     {it.codigo ?? '(sin código)'}
                   </p>
                   <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-dim)' }}>
                     {[it.sitio_nombre, it.ubicacion].filter(Boolean).join(' · ') || 'sin ubicación'}
-                  </p>
+                  </p></>)}
                   {camposInfo.length > 0 && (
                     <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-faint)' }}>
                       {camposInfo.map(c => {
@@ -673,7 +721,14 @@ export default function DiligenciarPage() {
                       {noUsado ? 'sin usar' : p.faltan ? `faltan ${p.faltan}` : `${p.nc} NC`}
                     </p>
                   </div>
-                  {editable && p.faltan > 0 && (
+                  {plegado ? (
+                    <button
+                      onClick={() => setDesplegados(prev => new Set(prev).add(it.id))}
+                      className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold"
+                      style={{ background: 'var(--surface-2)', color: 'var(--text-dim)' }}>
+                      Abrir
+                    </button>
+                  ) : editable && p.faltan > 0 && (
                     <button onClick={() => todoC(it)}
                       title="Marcar en C todo lo que falte de este elemento. Lo que ya marcó no se toca."
                       className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1"
@@ -684,7 +739,9 @@ export default function DiligenciarPage() {
                 </div>
               </div>
 
-              {/* Los criterios, por grupo */}
+              {/* Los criterios, por grupo. Un renglón en blanco va plegado:
+                  la hoja no tiene por qué ser un montón de espacios vacíos. */}
+              {!plegado && (<>
               <div className="p-3 space-y-3">
                 {(ins.formato?.grupos ?? []).map(g => {
                   // Un bloque entero se puede dar por no aplicable cuando el
@@ -727,7 +784,14 @@ export default function DiligenciarPage() {
                       )}
                     </div>
                     <div className="space-y-1" hidden={fuera}>
-                      {g.criterios.map(cr => {
+                      {g.criterios.map(crudo => {
+                        // El criterio tal como lo cuenta el formato: el del
+                        // grupo no sabe si se responde con dos casillas —B o
+                        // M en los elementos de protección— ni con cuáles.
+                        const cr = criterios.find(x => x.id === crudo.id) ?? crudo
+                        // Una columna sin nombre no se pregunta: en el
+                        // papel tampoco está. Se llena escribiéndolo arriba.
+                        if (sinNombrar(cr)) return null
                         const m = it.respuestas?.[cr.id]
 
                         // De los insumos no se dice si «cumplen»: se anota
@@ -906,6 +970,7 @@ export default function DiligenciarPage() {
                   )}
                 </div>
               </div>
+              </>)}
             </div>
           )
         })}
