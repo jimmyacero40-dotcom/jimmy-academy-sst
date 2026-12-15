@@ -13,12 +13,15 @@ export default function TuCuentasPage() {
   const [periodo, setPeriodo] = useState(new Date().getFullYear())
   // Los módulos que la empresa armó y están abiertos para esta persona.
   const [modulos, setModulos] = useState<(Modulo & { mi_estado: MioEstado })[]>([])
+  // Lo decide la empresa al abrir o cerrar la participación: cerrada, la tarjeta no aparece.
+  const [periodoAbierto, setPeriodoAbierto] = useState(false)
 
   useEffect(() => {
     fetch('/api/participacion-peligros')
       .then(r => r.json())
       .then(d => {
         setPeriodo(d.periodo)
+        setPeriodoAbierto((d.periodoEstado?.estado ?? 'abierto') === 'abierto')
         setEstado(d.participacion?.estado === 'enviado' ? 'enviado'
           : d.participacion ? 'borrador' : 'sin empezar')
       })
@@ -41,6 +44,7 @@ export default function TuCuentasPage() {
         </p>
       </div>
 
+      {periodoAbierto && (
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
         <Link href="/dashboard/tu-cuentas/peligros" className="terra-card p-5 flex items-start gap-4 block">
           <div className="w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0"
@@ -87,6 +91,7 @@ export default function TuCuentasPage() {
           <ChevronRight size={18} className="flex-shrink-0 mt-1" style={{ color: 'var(--text-faint)' }} />
         </Link>
       </motion.div>
+      )}
 
       {/* Lo que la empresa haya abierto además de la identificación de peligros. */}
       {modulos.map((m, i) => (
