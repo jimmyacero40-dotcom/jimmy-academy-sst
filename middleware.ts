@@ -132,6 +132,8 @@ export default withAuth(
       '/dashboard/settings', '/dashboard/configuracion',
       // Lo que le entregaron, para confirmarlo.
       '/dashboard/mis-entregas',
+      // Las políticas y el reglamento del SG-SST, para consulta permanente.
+      '/dashboard/documentos-sst',
     ]
 
     // El trabajador tiene que poder abrir la capacitación que le asignaron.
