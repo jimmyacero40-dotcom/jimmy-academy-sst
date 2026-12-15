@@ -54,7 +54,10 @@ function fmtTime24(iso: string | null) {
 
 function motivoSalida(reason: string | null) {
   if (reason === 'ingreso_otra_porteria') return 'Cerrada automáticamente: la persona ingresó por otra portería'
-  if (reason === 'fin_jornada') return 'Cerrada automáticamente al terminar la jornada'
+  // Esta ya no se hace: los turnos que entran en la tarde y salen en la
+  // mañana no se cierran solos a medianoche. Se sigue leyendo porque los
+  // registros de antes la tienen escrita.
+  if (reason === 'fin_jornada') return 'Cerrada automáticamente a medianoche, cuando esa regla existía'
   if (reason === 'normalizacion_duplicados') return 'Cerrada al normalizar ingresos duplicados'
   return 'Salida registrada automáticamente por el sistema'
 }

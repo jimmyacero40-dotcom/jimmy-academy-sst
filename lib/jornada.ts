@@ -12,11 +12,6 @@ export function inicioJornada(ref: Date = new Date()): Date {
   return new Date(Date.UTC(cot.getUTCFullYear(), cot.getUTCMonth(), cot.getUTCDate(), COT_OFFSET_HORAS, 0, 0))
 }
 
-/** Instante UTC correspondiente a las 23:59:59 en Colombia del día que contiene `ref`. */
-export function finJornada(ref: Date = new Date()): Date {
-  return new Date(inicioJornada(ref).getTime() + MS_DIA - 1000)
-}
-
 /** Instante UTC de las 00:00 en Colombia para una fecha 'YYYY-MM-DD' del calendario local. */
 export function inicioJornadaDeFecha(fecha: string): Date {
   const [y, m, d] = fecha.split('-').map(Number)
@@ -35,4 +30,6 @@ export function horaColombia(iso: string | Date): string {
 }
 
 export const MOTIVO_OTRA_PORTERIA = 'ingreso_otra_porteria'
-export const MOTIVO_FIN_JORNADA = 'fin_jornada'
+// El motivo 'fin_jornada' ya no se escribe: los ingresos no se cierran solos
+// a medianoche, porque hay turnos que entran en la tarde y salen en la
+// mañana. Los registros de antes lo conservan y la pantalla los explica.

@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { requierePermiso, porteriasPermitidas, porteriasQuePuedeConsultar } from '@/lib/get-company'
 import {
-  inicioJornada, inicioJornadaDeFecha, siguienteJornada, finJornada, horaColombia,
-  MOTIVO_OTRA_PORTERIA, MOTIVO_FIN_JORNADA,
+  inicioJornada, inicioJornadaDeFecha, siguienteJornada, horaColombia,
+  MOTIVO_OTRA_PORTERIA,
 } from '@/lib/jornada'
 
 export async function GET(req: NextRequest) {
@@ -183,18 +183,25 @@ export async function POST(req: NextRequest) {
     .eq('user_id', user_id)
     .is('exit_time', null)
 
-  const deHoy   = (abiertos ?? []).filter(a => new Date(a.entry_time) >= jornada)
-  const deAyer  = (abiertos ?? []).filter(a => new Date(a.entry_time) <  jornada)
-
-  const mismaPorteria = deHoy.find(a => (a.gatehouse_id || null) === porteriaNueva)
+  // Un ingreso abierto sigue abierto aunque haya pasado la medianoche: hay
+  // turnos que entran en la tarde y salen en la mañana, y esa salida la
+  // registra la portería, no el reloj.
+  const mismaPorteria = (abiertos ?? [])
+    .find(a => (a.gatehouse_id || null) === porteriaNueva)
   if (mismaPorteria) {
+    const cuando = new Date(mismaPorteria.entry_time) >= jornada
+      ? `las ${horaColombia(mismaPorteria.entry_time)}`
+      : `el ${new Date(mismaPorteria.entry_time).toLocaleDateString('es-CO',
+          { day: 'numeric', month: 'long', timeZone: 'America/Bogota' })}`
+        + ` a las ${horaColombia(mismaPorteria.entry_time)}`
     return NextResponse.json({
-      error: `Ya tiene un ingreso abierto en esta portería desde las ${horaColombia(mismaPorteria.entry_time)}. Registre la salida antes de un nuevo ingreso.`,
+      error: `Ya tiene un ingreso abierto en esta portería desde ${cuando}. Registre la salida antes de un nuevo ingreso.`,
     }, { status: 409 })
   }
 
   // Entrar por otra portería prueba que ya salió de la anterior.
-  const enOtraPorteria = deHoy.filter(a => (a.gatehouse_id || null) !== porteriaNueva)
+  const enOtraPorteria = (abiertos ?? [])
+    .filter(a => (a.gatehouse_id || null) !== porteriaNueva)
   if (enOtraPorteria.length) {
     await supabaseAdmin
       .from('access_logs')
@@ -205,18 +212,6 @@ export async function POST(req: NextRequest) {
         auto_exit_reason: MOTIVO_OTRA_PORTERIA,
       })
       .in('id', enOtraPorteria.map(a => a.id))
-  }
-
-  // Ingresos que quedaron abiertos de días anteriores: se cierran al final de su jornada.
-  for (const a of deAyer) {
-    await supabaseAdmin
-      .from('access_logs')
-      .update({
-        exit_time: finJornada(new Date(a.entry_time)).toISOString(),
-        auto_exit: true,
-        auto_exit_reason: MOTIVO_FIN_JORNADA,
-      })
-      .eq('id', a.id)
   }
 
   const { data, error } = await supabaseAdmin

@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { requierePermiso, porteriasQuePuedeConsultar } from '@/lib/get-company'
-import { inicioJornada } from '@/lib/jornada'
 
 export async function GET(req: NextRequest) {
   const { authorized, user, companyId, isAdmin } = await requierePermiso('accesos.ver', 'accesos.ingreso', 'accesos.salida')
@@ -15,9 +14,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'No tiene acceso a esa portería' }, { status: 403 })
   }
 
-  // Inicio de la jornada en hora de Colombia: medianoche UTC son las 7 p.m. aquí,
-  // y con ese corte los ingresos de la tarde desaparecían del tablero.
-  const todayStart = inicioJornada()
+  // Quien está dentro, está dentro, aunque haya entrado ayer: hay turnos que
+  // entran en la tarde y salen en la mañana. El tablero mostraba solo los
+  // ingresos del día, y al pasar la medianoche el turno de noche se borraba
+  // de la pantalla aunque su gente siguiera en la finca.
 
   let query = supabaseAdmin
     .from('access_logs')
@@ -29,7 +29,6 @@ export async function GET(req: NextRequest) {
       registered_by_user:users!access_logs_registered_by_fkey(id, name)
     `)
     .eq('company_id', companyId)
-    .gte('entry_time', todayStart.toISOString())
     .is('exit_time', null)
     .order('entry_time', { ascending: false })
 
