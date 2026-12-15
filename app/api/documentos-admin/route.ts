@@ -6,7 +6,7 @@ import { isAdminOrSuper } from '@/lib/get-company'
 // no se editan aquí: son el documento controlado tal cual, y se cargan desde
 // su fuente. Lo que sí se administra es qué se muestra, cómo se resume, y si
 // está publicado.
-const CAMPOS = ['titulo', 'version', 'fecha_elaboracion', 'fecha_documento', 'resumen', 'activo', 'orden'] as const
+const CAMPOS = ['titulo', 'version', 'fecha_elaboracion', 'fecha_documento', 'firma_fecha', 'resumen', 'activo', 'orden'] as const
 
 export async function GET() {
   const { authorized, companyId } = await isAdminOrSuper()

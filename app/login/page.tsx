@@ -81,7 +81,11 @@ export default function LoginPage() {
       setAuthError('Documento/correo o contraseña incorrectos')
     } else {
       document.cookie = 'x-active-company=; path=/; max-age=0'
-      router.push('/dashboard')
+      // Si llegó desde un enlace del portal (p. ej. el QR de Documentos SST),
+      // vuelve ahí. Solo se aceptan rutas internas dentro de /dashboard.
+      const destino = new URLSearchParams(window.location.search).get('callbackUrl')
+      const seguro = destino && destino.startsWith('/dashboard') && !destino.startsWith('//') ? destino : '/dashboard'
+      router.push(seguro)
       router.refresh()
     }
   }
