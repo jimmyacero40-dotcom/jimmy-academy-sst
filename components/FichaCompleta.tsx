@@ -1,32 +1,22 @@
 'use client'
 
 // ─── Ficha sociodemográfica completa ──────────────────────────────────
-// Muestra TODO lo que la encuesta pregunta, sección por sección, no un
-// resumen escogido a mano. Las vistas de antes listaban una docena de
-// campos fijos, así que lo que el trabajador respondía en el resto de la
-// encuesta no se podía consultar desde ninguna parte.
-//
-// Como se arma desde `lib/ficha-campos`, agregar una pregunta a la
-// encuesta la hace aparecer aquí sola, y lo pendiente que se marca es
-// exactamente lo que cuenta para el porcentaje de avance.
+// Muestra TODO lo que la encuesta pregunta, sección por sección. Quien puede
+// editar al trabajador (el superadministrador y los administradores con
+// «personal.editar») cambia cada respuesta con el control que le corresponde,
+// tomado de `lib/ficha-controles`. Los consentimientos y la firma no se editan.
 // ──────────────────────────────────────────────────────────────────────
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useMemo, useState } from 'react'
-import { Check, AlertCircle, Copy, ListChecks, FileText, Download, Loader2 } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Check, AlertCircle, Copy, ListChecks, FileText, Download, Loader2, X } from 'lucide-react'
 import { FICHA, type CampoFicha } from '@/lib/ficha-campos'
+import { CONTROL_FICHA, LISTAS_EXTERNAS, type Control } from '@/lib/ficha-controles'
+import { DEPARTAMENTOS, municipiosDe } from '@/lib/divipola'
 import { calcPct, faltantes } from '@/lib/perfil-completitud'
 import { useSession } from 'next-auth/react'
 import { tienePermiso } from '@/lib/permisos'
-import { EPS_COLOMBIA, ARL_COLOMBIA, FONDOS_PENSION_COLOMBIA, CAJAS_COMPENSACION_COLOMBIA, opcionesConActual } from '@/lib/seguridad-social'
-
-/** Lo que se puede corregir desde la ficha: las afiliaciones, con su lista oficial. */
-const LISTAS_EDITABLES: Record<string, string[]> = {
-  eps: EPS_COLOMBIA,
-  arl: ARL_COLOMBIA,
-  fondo_pension: FONDOS_PENSION_COLOMBIA,
-  caja_compensacion: CAJAS_COMPENSACION_COLOMBIA,
-}
+import { opcionesConActual } from '@/lib/seguridad-social'
 
 /** Cómo se lee cada respuesta. Lo que está vacío se decide fuera. */
 function mostrar(campo: string, v: any): string | null {
@@ -44,6 +34,140 @@ function mostrar(campo: string, v: any): string | null {
 }
 
 const esImagen = (c: string) => c === 'photo_url' || c === 'firma_electronica'
+const UP = (s: string) => s.toUpperCase()
+const vacio = (v: any) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0)
+const iguales = (a: any, b: any) => (vacio(a) && vacio(b)) || JSON.stringify(a) === JSON.stringify(b)
+/** Opciones que excluyen a las demás: «ninguna», «nunca», «no recuerda». Igual que en la encuesta. */
+const esExcluyente = (o: string) => /^(NINGUN[AO]|NUNCA .*|NO RECUERDA)$/.test(o.trim())
+
+/** Convierte lo que se escribió o se eligió en el tipo que guarda la ficha. */
+function aValor(control: Control, campo: string, texto: string): any {
+  switch (control.tipo) {
+    case 'numero':
+    case 'lista_numero':
+      return texto.trim() === '' ? null : Number(texto)
+    case 'fecha':
+      return texto || null
+    case 'texto':
+    case 'largo':
+      return campo.includes('email') ? texto : UP(texto)
+    default:
+      return texto
+  }
+}
+
+type Listas = { cargos: string[]; areas: string[]; centros: string[] }
+
+/** El control de edición de una respuesta. */
+function Editor({ campo, control, valor, onChange, listas, d }: {
+  campo: string; control: Control; valor: any; onChange: (v: any) => void; listas: Listas; d: Record<string, any>
+}) {
+  const [otro, setOtro] = useState(false)
+  const cls = 'w-full max-w-[260px] text-xs font-semibold rounded-md px-1.5 py-1 outline-none'
+  const estilo = { background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text)' }
+  const txt = valor === null || valor === undefined ? '' : String(valor)
+
+  if (control.tipo === 'si_no') {
+    return (
+      <div className="flex gap-1.5 justify-end">
+        {[{ v: true, l: 'SÍ' }, { v: false, l: 'NO' }].map(({ v, l }) => (
+          <button key={l} type="button" onClick={() => onChange(v)}
+            className="text-[11px] font-bold px-2.5 py-1 rounded-md"
+            style={valor === v
+              ? { background: v ? 'rgba(16,185,129,0.15)' : 'rgba(239,68,68,0.12)', color: v ? '#34D399' : '#F87171', border: `1px solid ${v ? 'rgba(16,185,129,0.4)' : 'rgba(239,68,68,0.35)'}` }
+              : { background: 'var(--bg-card)', color: 'var(--text-faint)', border: '1px solid var(--border)' }}>
+            {l}
+          </button>
+        ))}
+      </div>
+    )
+  }
+
+  if (control.tipo === 'multiple') {
+    const lista: string[] = Array.isArray(valor) ? valor : []
+    const opciones = control.opciones ?? []
+    const toggle = (opt: string) => {
+      if (lista.includes(opt)) return onChange(lista.filter(x => x !== opt))
+      if (esExcluyente(opt)) return onChange([opt])
+      onChange([...lista.filter(x => !esExcluyente(x)), opt])
+    }
+    return (
+      <div className="flex flex-wrap gap-1.5 justify-end">
+        {opciones.map(opt => (
+          <button key={opt} type="button" onClick={() => toggle(opt)}
+            className="text-[11px] px-2 py-1 rounded-md font-semibold"
+            style={lista.includes(opt)
+              ? { background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.4)', color: '#60A5FA' }
+              : { background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+            {lista.includes(opt) ? '✓ ' : ''}{opt}
+          </button>
+        ))}
+      </div>
+    )
+  }
+
+  if (control.tipo === 'largo') {
+    return (
+      <textarea value={txt} rows={2} onChange={e => onChange(aValor(control, campo, e.target.value))}
+        className="w-full text-xs rounded-md px-2 py-1.5 outline-none" style={estilo} />
+    )
+  }
+
+  if (control.tipo === 'texto') {
+    return (
+      <input value={txt} onChange={e => onChange(aValor(control, campo, e.target.value))}
+        className="w-full max-w-[260px] text-right text-xs font-semibold rounded-md px-1.5 py-1 outline-none" style={estilo} />
+    )
+  }
+
+  if (control.tipo === 'fecha') {
+    return <input type="date" value={txt} onChange={e => onChange(aValor(control, campo, e.target.value))} className={cls} style={estilo} />
+  }
+
+  if (control.tipo === 'numero') {
+    return <input type="number" value={txt} onChange={e => onChange(aValor(control, campo, e.target.value))} className={cls} style={estilo} />
+  }
+
+  // Listas: se arman con sus opciones y, si el valor guardado no está en ellas, se conserva visible.
+  let opciones: string[] = []
+  if (control.tipo === 'lista' || control.tipo === 'lista_numero') {
+    opciones = control.fuente ? (LISTAS_EXTERNAS[control.fuente] ?? []) : (control.opciones ?? [])
+  } else if (control.tipo === 'catalogo' || control.tipo === 'catalogo_estricto') {
+    opciones = listas[control.fuente] ?? []
+  } else if (control.tipo === 'municipio') {
+    const deptoElegido = d[control.porDepto]
+    opciones = deptoElegido ? municipiosDe(deptoElegido) : DEPARTAMENTOS.flatMap(x => x.municipios).sort((a, b) => a.localeCompare(b, 'es'))
+  } else if (control.tipo === 'departamento') {
+    opciones = DEPARTAMENTOS.map(x => x.nombre)
+  }
+
+  if (control.tipo === 'catalogo' && (otro || (txt && !opciones.includes(txt)))) {
+    return (
+      <div className="flex gap-1.5 justify-end">
+        <input value={txt} onChange={e => onChange(UP(e.target.value))}
+          className="w-full max-w-[200px] text-xs font-semibold rounded-md px-1.5 py-1 outline-none" style={estilo}
+          placeholder="ESCRIBE EL CARGO O LA SEDE" spellCheck={false} />
+        <button type="button" onClick={() => { setOtro(false); onChange('') }}
+          className="text-[11px] px-2 rounded-md" style={{ color: 'var(--text-dim)', border: '1px solid var(--border)' }}>
+          Ver la lista
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <select value={txt}
+      onChange={e => {
+        if (e.target.value === '__otro__') { setOtro(true); onChange(''); return }
+        onChange(control.tipo === 'lista_numero' ? aValor(control, campo, e.target.value) : e.target.value)
+      }}
+      className={cls} style={estilo}>
+      <option value="">— Seleccionar —</option>
+      {opcionesConActual(opciones, txt).map(o => <option key={o} value={o}>{o}</option>)}
+      {control.tipo === 'catalogo' && <option value="__otro__">Otro (escribir)…</option>}
+    </select>
+  )
+}
 
 export default function FichaCompleta({
   ficha,
@@ -67,16 +191,26 @@ export default function FichaCompleta({
   /** La foto, en grande, cuando se toca. */
   const [ampliada, setAmpliada] = useState<string | null>(null)
   const { data: session } = useSession()
-  // El superadmin tiene todos los permisos por rol, no por lista: por eso se usa permisosEfectivos.
+  // El superadmin tiene todos los permisos por rol, no por lista: por eso se usa tienePermiso con el rol.
   const puedeEditar = tienePermiso(
     (session?.user as any)?.role ?? '',
     (session?.user as any)?.permissions ?? null,
     'personal.editar',
   )
-  /** Lo elegido en los desplegables y que todavía no se ha guardado. */
-  const [cambios, setCambios] = useState<Record<string, string>>({})
+  /** Lo que se cambió en la ficha y todavía no se ha guardado. */
+  const [cambios, setCambios] = useState<Record<string, any>>({})
   const [guardando, setGuardando] = useState(false)
   const [errorGuardar, setErrorGuardar] = useState<string | null>(null)
+  const [listas, setListas] = useState<Listas>({ cargos: [], areas: [], centros: [] })
+
+  // Las listas de cargo, área y sede son las que ya existen en la empresa.
+  useEffect(() => {
+    if (!puedeEditar) return
+    fetch('/api/pre-registro?opciones=1')
+      .then(r => (r.ok ? r.json() : null))
+      .then(j => { if (j) setListas({ cargos: j.cargos ?? [], areas: j.areas ?? [], centros: j.centros ?? [] }) })
+      .catch(() => { /* sin listas, los campos quedan en texto */ })
+  }, [puedeEditar])
 
   async function descargar() {
     if (!d) return
@@ -103,9 +237,10 @@ export default function FichaCompleta({
 
   // Solo cuentan los cambios que de verdad modifican lo guardado.
   const cambiosReales = Object.fromEntries(
-    Object.entries(cambios).filter(([k, v]) => (d[k] ?? '') !== v)
-  ) as Record<string, string>
+    Object.entries(cambios).filter(([k, v]) => !iguales(d[k], v))
+  ) as Record<string, any>
   const hayCambios = Object.keys(cambiosReales).length > 0
+  const valorDe = (k: string) => (k in cambios ? cambios[k] : d[k])
 
   async function guardarCambios() {
     // Sin trabajador de destino no se guarda nada: si no, el cambio caería en la cuenta de quien edita.
@@ -164,8 +299,7 @@ export default function FichaCompleta({
             : `${totalPendientes} ${totalPendientes === 1 ? 'dato pendiente' : 'datos pendientes'} en ${pendientes.length} ${pendientes.length === 1 ? 'sección' : 'secciones'}`}
         </span>
 
-        {/* La hoja de vida, para la carpeta del trabajador o para una
-            auditoría. Se podía consultar en pantalla pero no sacar. */}
+        {/* La hoja de vida, para la carpeta del trabajador o para una auditoría. */}
         <button onClick={descargar} disabled={bajando}
           className="text-xs px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 font-semibold transition-all disabled:opacity-60"
           style={{ background: '#243C2C', color: '#fff' }}>
@@ -192,7 +326,7 @@ export default function FichaCompleta({
         )}
       </div>
 
-      {/* Correcciones de afiliaciones: solo para quien puede editar al trabajador. */}
+      {/* Cambios de la ficha: solo para quien puede editar al trabajador. */}
       {puedeEditar && (hayCambios || errorGuardar) && (
         <div className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-lg text-xs"
           style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.35)' }}>
@@ -212,7 +346,7 @@ export default function FichaCompleta({
         </div>
       )}
 
-      {/* ── Las 15 secciones ── */}
+      {/* ── Las secciones de la encuesta ── */}
       {/* `items-start` evita que una sección corta, como la foto, se estire
           hasta la altura de la que tiene al lado y deje un hueco vacío. */}
       <div className="grid gap-3 lg:grid-cols-2 items-start">
@@ -241,25 +375,37 @@ export default function FichaCompleta({
 
               <div className="divide-y" style={{ borderColor: 'var(--border)' }}>
                 {visibles.map((c: CampoFicha) => {
-                  const valor = mostrar(c.campo, d[c.campo])
                   const pendiente = faltanAqui?.has(c.campo) ?? false
+                  const control = CONTROL_FICHA[c.campo]
+                  const editable = puedeEditar && !!control && control.tipo !== 'bloqueado'
+                  const etiqueta = (
+                    <span className="flex-1 min-w-0" style={{ color: 'var(--text-faint)' }}>
+                      {c.etiqueta}
+                      {c.opcional && <span className="ml-1 text-[9px] opacity-60">(opcional)</span>}
+                    </span>
+                  )
+
+                  if (editable) {
+                    const apilado = control.tipo === 'multiple' || control.tipo === 'largo'
+                    return (
+                      <div key={c.campo} className={`px-3 py-1.5 text-xs ${apilado ? 'space-y-1.5' : 'flex items-start gap-3'}`}>
+                        {etiqueta}
+                        <div className={apilado ? '' : 'flex-1 min-w-0 flex justify-end'}>
+                          <Editor campo={c.campo} control={control} valor={valorDe(c.campo)}
+                            onChange={v => setCambios(prev => ({ ...prev, [c.campo]: v }))}
+                            listas={listas} d={{ ...d, ...cambios }} />
+                        </div>
+                      </div>
+                    )
+                  }
+
+                  const valor = mostrar(c.campo, d[c.campo])
                   return (
                     <div key={c.campo} className="px-3 py-1.5 flex items-start gap-3 text-xs">
-                      <span className="flex-1 min-w-0" style={{ color: 'var(--text-faint)' }}>
-                        {c.etiqueta}
-                        {c.opcional && <span className="ml-1 text-[9px] opacity-60">(opcional)</span>}
-                      </span>
+                      {etiqueta}
                       <span className="flex-1 min-w-0 text-right font-semibold break-words"
                         style={{ color: pendiente ? '#F59E0B' : valor ? 'var(--text)' : 'var(--text-faint)' }}>
-                        {puedeEditar && LISTAS_EDITABLES[c.campo]
-                          ? <select value={cambios[c.campo] ?? d[c.campo] ?? ''}
-                              onChange={e => setCambios(prev => ({ ...prev, [c.campo]: e.target.value }))}
-                              className="w-full max-w-[220px] text-right text-xs font-semibold rounded-md px-1.5 py-1 outline-none"
-                              style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text)' }}>
-                              <option value="">— Seleccionar —</option>
-                              {opcionesConActual(LISTAS_EDITABLES[c.campo], d[c.campo]).map(o => <option key={o} value={o}>{o}</option>)}
-                            </select>
-                          : valor
+                        {valor
                           ? (esImagen(c.campo)
                               ? <img src={d[c.campo]} alt={c.etiqueta}
                                   onClick={() => c.campo === 'photo_url' && setAmpliada(d[c.campo])}
@@ -283,14 +429,19 @@ export default function FichaCompleta({
         })}
       </div>
 
-      {/* La foto en grande. Se cierra tocando el fondo: aquí no hay nada
-          que se pueda perder por cerrarla sin querer. */}
+      {/* La foto en grande. Se cierra con su botón, no al tocar el fondo. */}
       {ampliada && (
-        <div onClick={() => setAmpliada(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-6 cursor-zoom-out"
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-6"
           style={{ background: 'rgba(0,0,0,0.8)' }}>
-          <img src={ampliada} alt={nombre ?? 'Foto'} className="rounded-xl"
-            style={{ maxHeight: '88vh', maxWidth: '88vw', objectFit: 'contain' }} />
+          <div className="relative">
+            <img src={ampliada} alt={nombre ?? 'Foto'} className="rounded-xl"
+              style={{ maxHeight: '88vh', maxWidth: '88vw', objectFit: 'contain' }} />
+            <button type="button" onClick={() => setAmpliada(null)}
+              className="absolute top-2 right-2 p-1.5 rounded-full"
+              style={{ background: 'rgba(0,0,0,0.6)', color: '#fff' }} aria-label="Cerrar">
+              <X size={16} />
+            </button>
+          </div>
         </div>
       )}
     </div>

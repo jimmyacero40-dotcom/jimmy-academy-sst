@@ -137,11 +137,23 @@ function Tip({ text }: { text: string }) {
  * filtros y los reportes los contaban como Ã¡reas diferentes. Queda el escape
  * de "No estÃ¡ en la lista" para el caso de verdad nuevo.
  */
-function CampoDeLista({ valor, opciones, onChange, ejemplo }: {
-  valor: string; opciones: string[]; onChange: (v: string) => void; ejemplo: string
+function CampoDeLista({ valor, opciones, onChange, ejemplo, soloLista }: {
+  valor: string; opciones: string[]; onChange: (v: string) => void; ejemplo: string; soloLista?: boolean
 }) {
   const fuera = !!valor && !opciones.includes(valor)
-  const [aMano, setAMano] = useState(fuera)
+  const [aMano, setAMano] = useState(fuera && !soloLista)
+
+  // Con soloLista (el área) no se escribe nada a mano: el área sale del catálogo.
+  if (soloLista) {
+    const lista = fuera ? [valor, ...opciones] : opciones
+    return (
+      <select className={inp} value={valor}
+        onChange={e => onChange(e.target.value)}>
+        <option value="">— Seleccionar —</option>
+        {lista.map(o => <option key={o} value={o}>{o}</option>)}
+      </select>
+    )
+  }
 
   if (!opciones.length || aMano) {
     return (
@@ -932,7 +944,7 @@ export default function MyProfilePage() {
                       onChange={v => set('cargo_confirmado', v)} ejemplo="EJ: OPERARIO DE CAMPO" />
                   </Field>
                   <Field label="ÁREA O DEPARTAMENTO">
-                    <CampoDeLista valor={data.area_confirmada ?? ''} opciones={listas.areas}
+                    <CampoDeLista valor={data.area_confirmada ?? ''} opciones={listas.areas} soloLista
                       onChange={v => set('area_confirmada', v)} ejemplo="EJ: LABORES CULTURALES" />
                   </Field>
                   <Field label="SEDE / CENTRO DE TRABAJO">

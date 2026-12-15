@@ -77,7 +77,13 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     certificates: certificates ?? [],
     groups,
     workerProfile: workerProfile
-      ? { ...workerProfile, firma_electronica: firma?.signature_data ?? null }
+      ? {
+          ...workerProfile,
+          // El área y el cargo son los de la cuenta (lo que muestra Personas).
+          area_confirmada: user?.area ?? '',
+          cargo_confirmado: user?.cargo ?? '',
+          firma_electronica: firma?.signature_data ?? null,
+        }
       : null,
   })
 }

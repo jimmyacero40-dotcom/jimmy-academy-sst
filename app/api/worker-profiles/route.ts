@@ -15,7 +15,7 @@ export async function GET() {
   // retiro sí se aplique en vez de dejar pasar las fichas sueltas.
   let q = supabase
     .from('worker_profiles')
-    .select('*, users!inner(name, cedula, email, area, retired_at)')
+    .select('*, users!inner(name, cedula, email, area, cargo, retired_at)')
     .is('users.retired_at', null)
     .order('updated_at', { ascending: false })
 
@@ -35,8 +35,11 @@ export async function GET() {
     for (const f of firmas ?? []) if (f.signature_data) firmaDe[f.user_id] = f.signature_data
   }
 
+  // El área y el cargo son los de la cuenta: la ficha no guarda su propia copia.
   return NextResponse.json((data ?? []).map((p: any) => ({
     ...p,
+    area_confirmada: p.users?.area ?? '',
+    cargo_confirmado: p.users?.cargo ?? '',
     firma_electronica: firmaDe[p.user_id] ?? null,
   })))
 }

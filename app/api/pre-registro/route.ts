@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { normalizarUsuario, normalizarPerfil } from '@/lib/mayusculas'
 import { asignarInduccion } from '@/lib/induccion'
-import { sincronizarArea } from '@/lib/areas'
+import { sincronizarArea, idDeArea } from '@/lib/areas'
 
 /**
  * Pre-registro público de trabajadores.
@@ -131,6 +131,11 @@ export async function POST(req: NextRequest) {
   // El área se guarda también como llave, no solo como texto: si se queda
   // sin area_id, la persona aparece con su área en la lista pero como "sin
   // área" en los ingresos, los filtros y los reportes.
+  if (basicos.area && !(await idDeArea(basicos.area, companyId))) {
+    return NextResponse.json({
+      error: `El área «${basicos.area}» no existe. Escógela de la lista.`,
+    }, { status: 400 })
+  }
   const campoArea: Record<string, any> = { area: basicos.area }
   await sincronizarArea(campoArea, companyId)
 

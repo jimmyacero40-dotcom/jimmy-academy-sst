@@ -6,6 +6,7 @@ import { calcPct } from '@/lib/perfil-completitud'
 import { estaturaEnCm } from '@/lib/antropometria'
 import { normalizarPerfil } from '@/lib/mayusculas'
 import { partirNombre } from '@/lib/correccion-nombres'
+import { idDeArea, nombreDeArea } from '@/lib/areas'
 
 export async function GET() {
   const user = await getCurrentUser()
@@ -52,8 +53,10 @@ export async function GET() {
     llenar('nombres', partes.nombres)
   }
 
-  llenar('cargo_confirmado', (user as any).cargo)
-  llenar('area_confirmada', (user as any).area)
+  // El cargo y el área son los de la cuenta: es lo que usan Personas, los
+  // filtros y los reportes. La ficha muestra esos, no una copia suya.
+  ficha.cargo_confirmado = (user as any).cargo ?? ''
+  ficha.area_confirmada = (user as any).area ?? ''
   llenar('email_personal', (user as any).correo)
 
   return NextResponse.json(ficha)
@@ -118,11 +121,44 @@ export async function PUT(req: NextRequest) {
     targetUserId = target.id
   }
 
+  // La empresa de la cuenta que se edita (la del trabajador, no la del que edita).
+  const { data: cuenta } = await supabase
+    .from('users').select('company_id, area').eq('id', targetUserId).maybeSingle()
+  const empresaCuenta = cuenta?.company_id ?? companyId
+
   // Strip any client-side-only fields that don't exist as DB columns
   const sanitized: Record<string, any> = {}
   for (const [k, v] of Object.entries(body)) {
     if (ALLOWED_COLS.has(k)) sanitized[k] = v
   }
+
+  // El área se escoge del catálogo y queda igual en la ficha y en la cuenta.
+  // Antes la ficha guardaba el texto escrito a mano y la cuenta se quedaba con
+  // la anterior: Personas y los filtros mostraban una cosa y la ficha otra.
+  // Si el área ya era la de la cuenta, no se vuelve a validar.
+  let areaCuenta: { area: string; area_id: string | null } | null = null
+  if (sanitized.area_confirmada !== undefined) {
+    const texto = String(sanitized.area_confirmada ?? '').trim()
+    if (texto === (cuenta?.area ?? '').trim()) {
+      sanitized.area_confirmada = texto
+    } else if (!texto) {
+      sanitized.area_confirmada = ''
+      areaCuenta = { area: '', area_id: null }
+    } else {
+      const id = await idDeArea(texto, empresaCuenta)
+      if (!id) {
+        return NextResponse.json({
+          error: `El área «${texto}» no existe. Escógela de la lista o pide que se cree en Áreas.`,
+        }, { status: 400 })
+      }
+      const nombre = await nombreDeArea(id)
+      sanitized.area_confirmada = nombre
+      areaCuenta = { area: nombre, area_id: id }
+    }
+  }
+  const cargoCuenta = sanitized.cargo_confirmado !== undefined
+    ? (String(sanitized.cargo_confirmado ?? '').trim() || null)
+    : undefined
 
   // Una edición parcial (por ejemplo solo la sede desde administración) no puede
   // recalcular el avance sobre lo recibido: hay que medirlo sobre el perfil completo.
@@ -156,21 +192,14 @@ export async function PUT(req: NextRequest) {
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  // El cargo que confirma el trabajador se copia a users.cargo, que es lo que
-  // leen las listas de asistencia, los certificados y la pantalla de Personas.
-  //
-  // Solo se copia cuando trae valor. Antes se escribía `cargo_confirmado ||
-  // null`, y como la encuesta envía todo el perfil en cada guardado, un
-  // trabajador que no hubiera diligenciado ese campo mandaba null y borraba el
-  // cargo que el responsable de SST había escrito en Personas. Si hay que
-  // dejarlo en blanco, se hace desde Personas, que es donde se administra.
-  const cargoConfirmado = typeof sanitized.cargo_confirmado === 'string'
-    ? sanitized.cargo_confirmado.trim() : ''
-  if (cargoConfirmado) {
-    await supabase
-      .from('users')
-      .update({ cargo: cargoConfirmado })
-      .eq('id', targetUserId)
+  // El área y el cargo se copian a la cuenta, que es lo que leen Personas, los
+  // filtros, las listas de asistencia y los reportes. Así la ficha y la cuenta
+  // no pueden quedar con valores distintos.
+  if (areaCuenta) {
+    await supabase.from('users').update(areaCuenta).eq('id', targetUserId)
+  }
+  if (cargoCuenta !== undefined) {
+    await supabase.from('users').update({ cargo: cargoCuenta }).eq('id', targetUserId)
   }
 
   return NextResponse.json(data)
