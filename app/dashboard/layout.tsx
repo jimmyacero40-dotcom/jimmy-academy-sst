@@ -58,6 +58,7 @@ const ALL_NAV_HREFS = [
   '/dashboard/reportal/nuevo',
   '/dashboard/tu-cuentas',
   '/dashboard/reportal',
+  '/dashboard/documentos-sst',
   '/dashboard/inicio',
   '/dashboard',
 ]
@@ -250,6 +251,7 @@ const WORKER_NAV = [
   { href: '/dashboard/my-plan',    icon: GraduationCap,  label: 'SSTudio' },
   { href: '/dashboard/tu-cuentas', icon: MessageSquare,  label: 'Tú Cuentas' },
   { href: '/dashboard/reportal',   icon: FileText,       label: 'RePortal' },
+  { href: '/dashboard/documentos-sst', icon: BookOpen, label: 'Documentos SST' },
   // Lo que le entregaron. Sin esto la trazabilidad era a medias: quedaba
   // dicho que se entregó, pero no que él lo recibió.
   { href: '/dashboard/mis-entregas', icon: HardHat,      label: 'Mis Entregas' },
