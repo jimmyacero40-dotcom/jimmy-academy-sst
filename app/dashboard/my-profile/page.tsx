@@ -6,6 +6,7 @@ import { useSession } from 'next-auth/react'
 import { estaturaEnCm, imc as calcularImc, clasificarImc } from '@/lib/antropometria'
 import SelectorUbicacion from '@/components/SelectorUbicacion'
 import { DEPARTAMENTOS, municipiosDe } from '@/lib/divipola'
+import { EPS_COLOMBIA, ARL_COLOMBIA, FONDOS_PENSION_COLOMBIA, CAJAS_COMPENSACION_COLOMBIA, opcionesConActual } from '@/lib/seguridad-social'
 import {
   User, Camera, CheckCircle, Clock, Loader2, Save,
   Heart, Briefcase, GraduationCap, Activity, Shield, Award,
@@ -954,20 +955,32 @@ export default function MyProfilePage() {
 
                   <p className="col-span-2 text-[11px] font-bold uppercase tracking-wider pt-2" style={{ color: 'var(--text-faint)' }}>🏥 Afiliaciones a seguridad social</p>
                   <Field label="EPS (SALUD)">
-                    <input className={inp} value={data.eps ?? ''}
-                      onChange={e => set('eps', UP(e.target.value))} placeholder="EJ: SURA" spellCheck={false} />
+                    <select className={inp} value={data.eps ?? ''}
+                      onChange={e => set('eps', e.target.value)}>
+                      <option value="">— Seleccionar —</option>
+                      {opcionesConActual(EPS_COLOMBIA, data.eps).map(o => <option key={o} value={o}>{o}</option>)}
+                    </select>
                   </Field>
                   <Field label="ARL (RIESGOS LABORALES)">
-                    <input className={inp} value={data.arl ?? ''}
-                      onChange={e => set('arl', UP(e.target.value))} placeholder="EJ: POSITIVA" spellCheck={false} />
+                    <select className={inp} value={data.arl ?? ''}
+                      onChange={e => set('arl', e.target.value)}>
+                      <option value="">— Seleccionar —</option>
+                      {opcionesConActual(ARL_COLOMBIA, data.arl).map(o => <option key={o} value={o}>{o}</option>)}
+                    </select>
                   </Field>
                   <Field label="FONDO DE PENSIONES">
-                    <input className={inp} value={data.fondo_pension ?? ''}
-                      onChange={e => set('fondo_pension', UP(e.target.value))} placeholder="EJ: PORVENIR" spellCheck={false} />
+                    <select className={inp} value={data.fondo_pension ?? ''}
+                      onChange={e => set('fondo_pension', e.target.value)}>
+                      <option value="">— Seleccionar —</option>
+                      {opcionesConActual(FONDOS_PENSION_COLOMBIA, data.fondo_pension).map(o => <option key={o} value={o}>{o}</option>)}
+                    </select>
                   </Field>
                   <Field label="CAJA DE COMPENSACIÓN">
-                    <input className={inp} value={data.caja_compensacion ?? ''}
-                      onChange={e => set('caja_compensacion', UP(e.target.value))} placeholder="EJ: COMFENALCO" spellCheck={false} />
+                    <select className={inp} value={data.caja_compensacion ?? ''}
+                      onChange={e => set('caja_compensacion', e.target.value)}>
+                      <option value="">— Seleccionar —</option>
+                      {opcionesConActual(CAJAS_COMPENSACION_COLOMBIA, data.caja_compensacion).map(o => <option key={o} value={o}>{o}</option>)}
+                    </select>
                   </Field>
                 </div>
               </SectionCard>
