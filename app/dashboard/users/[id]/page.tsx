@@ -447,7 +447,8 @@ export default function UserDetailPage() {
       {/* Perfil Sociodemográfico tab */}
       {tab === 'perfil' && (
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-          <FichaCompleta ficha={workerProfile} nombre={user?.name} empresa={empresa} />
+          <FichaCompleta key={user?.id} ficha={workerProfile} nombre={user?.name} empresa={empresa} userId={user?.id}
+            onGuardado={nuevo => setData(d => d && { ...d, workerProfile: { ...(d.workerProfile ?? {}), ...nuevo } })} />
         </motion.div>
       )}
 

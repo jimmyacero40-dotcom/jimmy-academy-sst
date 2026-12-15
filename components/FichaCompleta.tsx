@@ -16,6 +16,16 @@ import { useMemo, useState } from 'react'
 import { Check, AlertCircle, Copy, ListChecks, FileText, Download, Loader2 } from 'lucide-react'
 import { FICHA, type CampoFicha } from '@/lib/ficha-campos'
 import { calcPct, faltantes } from '@/lib/perfil-completitud'
+import { useSession } from 'next-auth/react'
+import { EPS_COLOMBIA, ARL_COLOMBIA, FONDOS_PENSION_COLOMBIA, CAJAS_COMPENSACION_COLOMBIA, opcionesConActual } from '@/lib/seguridad-social'
+
+/** Lo que se puede corregir desde la ficha: las afiliaciones, con su lista oficial. */
+const LISTAS_EDITABLES: Record<string, string[]> = {
+  eps: EPS_COLOMBIA,
+  arl: ARL_COLOMBIA,
+  fondo_pension: FONDOS_PENSION_COLOMBIA,
+  caja_compensacion: CAJAS_COMPENSACION_COLOMBIA,
+}
 
 /** Cómo se lee cada respuesta. Lo que está vacío se decide fuera. */
 function mostrar(campo: string, v: any): string | null {
@@ -38,17 +48,29 @@ export default function FichaCompleta({
   ficha,
   nombre,
   empresa,
+  userId,
+  onGuardado,
 }: {
   ficha: Record<string, any> | null | undefined
   nombre?: string
   /** Para el encabezado del PDF. */
   empresa?: string
+  /** Trabajador dueño de la ficha. Hace falta si todavía no tiene ficha guardada. */
+  userId?: string
+  /** Recibe lo guardado, para que la pantalla que muestra la ficha se actualice. */
+  onGuardado?: (perfil: Record<string, any>) => void
 }) {
   const [soloPendientes, setSoloPendientes] = useState(false)
   const [copiado, setCopiado] = useState(false)
   const [bajando, setBajando] = useState(false)
   /** La foto, en grande, cuando se toca. */
   const [ampliada, setAmpliada] = useState<string | null>(null)
+  const { data: session } = useSession()
+  const puedeEditar = (((session?.user as any)?.permissions ?? []) as string[]).includes('personal.editar')
+  /** Lo elegido en los desplegables y que todavía no se ha guardado. */
+  const [cambios, setCambios] = useState<Record<string, string>>({})
+  const [guardando, setGuardando] = useState(false)
+  const [errorGuardar, setErrorGuardar] = useState<string | null>(null)
 
   async function descargar() {
     if (!d) return
@@ -72,6 +94,35 @@ export default function FichaCompleta({
     return m
   }, [pendientes])
   const totalPendientes = pendientes.reduce((n, s) => n + s.campos.length, 0)
+
+  // Solo cuentan los cambios que de verdad modifican lo guardado.
+  const cambiosReales = Object.fromEntries(
+    Object.entries(cambios).filter(([k, v]) => (d[k] ?? '') !== v)
+  ) as Record<string, string>
+  const hayCambios = Object.keys(cambiosReales).length > 0
+
+  async function guardarCambios() {
+    // Sin trabajador de destino no se guarda nada: si no, el cambio caería en la cuenta de quien edita.
+    const destino = userId ?? d.user_id
+    if (!destino) { setErrorGuardar('No se sabe a qué trabajador corresponde esta ficha'); return }
+    setGuardando(true)
+    setErrorGuardar(null)
+    try {
+      const r = await fetch('/api/profile', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...cambiosReales, user_id: destino }),
+      })
+      const json = await r.json()
+      if (!r.ok) throw new Error(json.error ?? 'No se pudo guardar')
+      setCambios({})
+      onGuardado?.(json)
+    } catch (e: any) {
+      setErrorGuardar(e?.message ?? 'No se pudo guardar')
+    } finally {
+      setGuardando(false)
+    }
+  }
 
   /** El texto que el responsable de SST le pasa al trabajador. */
   const copiarPendientes = async () => {
@@ -135,6 +186,26 @@ export default function FichaCompleta({
         )}
       </div>
 
+      {/* Correcciones de afiliaciones: solo para quien puede editar al trabajador. */}
+      {puedeEditar && (hayCambios || errorGuardar) && (
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-lg text-xs"
+          style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.35)' }}>
+          <span className="flex-1 min-w-0" style={{ color: errorGuardar ? '#EF4444' : 'var(--text)' }}>
+            {errorGuardar ?? `${Object.keys(cambiosReales).length} ${Object.keys(cambiosReales).length === 1 ? 'cambio' : 'cambios'} sin guardar`}
+          </span>
+          <button onClick={() => { setCambios({}); setErrorGuardar(null) }} disabled={guardando}
+            className="text-xs px-2.5 py-1.5 rounded-lg font-semibold disabled:opacity-60"
+            style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+            Descartar
+          </button>
+          <button onClick={guardarCambios} disabled={guardando || !hayCambios}
+            className="text-xs px-2.5 py-1.5 rounded-lg font-semibold disabled:opacity-60"
+            style={{ background: '#243C2C', color: '#fff' }}>
+            {guardando ? 'Guardando…' : 'Guardar cambios'}
+          </button>
+        </div>
+      )}
+
       {/* ── Las 15 secciones ── */}
       {/* `items-start` evita que una sección corta, como la foto, se estire
           hasta la altura de la que tiene al lado y deje un hueco vacío. */}
@@ -174,7 +245,15 @@ export default function FichaCompleta({
                       </span>
                       <span className="flex-1 min-w-0 text-right font-semibold break-words"
                         style={{ color: pendiente ? '#F59E0B' : valor ? 'var(--text)' : 'var(--text-faint)' }}>
-                        {valor
+                        {puedeEditar && LISTAS_EDITABLES[c.campo]
+                          ? <select value={cambios[c.campo] ?? d[c.campo] ?? ''}
+                              onChange={e => setCambios(prev => ({ ...prev, [c.campo]: e.target.value }))}
+                              className="w-full max-w-[220px] text-right text-xs font-semibold rounded-md px-1.5 py-1 outline-none"
+                              style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text)' }}>
+                              <option value="">— Seleccionar —</option>
+                              {opcionesConActual(LISTAS_EDITABLES[c.campo], d[c.campo]).map(o => <option key={o} value={o}>{o}</option>)}
+                            </select>
+                          : valor
                           ? (esImagen(c.campo)
                               ? <img src={d[c.campo]} alt={c.etiqueta}
                                   onClick={() => c.campo === 'photo_url' && setAmpliada(d[c.campo])}

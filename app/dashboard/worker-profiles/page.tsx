@@ -782,7 +782,8 @@ export default function WorkerProfilesPage() {
                       </div>
                     </div>
                     <div className="p-4">
-                      <FichaCompleta ficha={selected} nombre={selected.users?.name ?? `${selected.nombres ?? ''} ${selected.apellidos ?? ''}`.trim()} />
+                      <FichaCompleta key={selected.id} ficha={selected} userId={selected.user_id}
+                        onGuardado={nuevo => setProfiles(ps => ps.map(p => p.id === selected.id ? { ...p, ...nuevo, completion_pct: calcPct({ ...p, ...nuevo }) } : p))} nombre={selected.users?.name ?? `${selected.nombres ?? ''} ${selected.apellidos ?? ''}`.trim()} />
                     </div>
                   </motion.div>
                 )}
