@@ -53,6 +53,7 @@ const ALL_NAV_HREFS = [
   '/dashboard/emergencias/sitios',
   '/dashboard/gestion-sst/radar',
   '/dashboard/gestion-sst/reportal',
+  '/dashboard/gestion-sst/documentos',
   '/dashboard/gestion-sst/contratistas',
   '/dashboard/tu-cuentas/peligros',
   '/dashboard/reportal/nuevo',
@@ -148,6 +149,7 @@ const ADMIN_NAV: NavEntry[] = [
       // El seguimiento de lo que sale de los reportes y de la matriz de
       // mejoras. Es la pantalla donde se ve quién no ha hecho lo suyo, así
       // que la maneja el superadministrador antes de enseñarla.
+      { href: '/dashboard/gestion-sst/documentos',    icon: BookOpen,      label: 'Documentos SST' },
       { href: '/dashboard/gestion-sst/radar',         icon: RadarIcon,     label: 'Radar', superadminOnly: true },
       // La matriz de mejoras, con los mismos campos del Excel: es de donde se
       // alimenta el Radar.
