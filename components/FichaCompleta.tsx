@@ -17,6 +17,7 @@ import { Check, AlertCircle, Copy, ListChecks, FileText, Download, Loader2 } fro
 import { FICHA, type CampoFicha } from '@/lib/ficha-campos'
 import { calcPct, faltantes } from '@/lib/perfil-completitud'
 import { useSession } from 'next-auth/react'
+import { tienePermiso } from '@/lib/permisos'
 import { EPS_COLOMBIA, ARL_COLOMBIA, FONDOS_PENSION_COLOMBIA, CAJAS_COMPENSACION_COLOMBIA, opcionesConActual } from '@/lib/seguridad-social'
 
 /** Lo que se puede corregir desde la ficha: las afiliaciones, con su lista oficial. */
@@ -66,7 +67,12 @@ export default function FichaCompleta({
   /** La foto, en grande, cuando se toca. */
   const [ampliada, setAmpliada] = useState<string | null>(null)
   const { data: session } = useSession()
-  const puedeEditar = (((session?.user as any)?.permissions ?? []) as string[]).includes('personal.editar')
+  // El superadmin tiene todos los permisos por rol, no por lista: por eso se usa permisosEfectivos.
+  const puedeEditar = tienePermiso(
+    (session?.user as any)?.role ?? '',
+    (session?.user as any)?.permissions ?? null,
+    'personal.editar',
+  )
   /** Lo elegido en los desplegables y que todavía no se ha guardado. */
   const [cambios, setCambios] = useState<Record<string, string>>({})
   const [guardando, setGuardando] = useState(false)
