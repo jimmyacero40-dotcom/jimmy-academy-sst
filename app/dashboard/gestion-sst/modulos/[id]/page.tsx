@@ -19,6 +19,8 @@ import FiltroEstado from '@/components/FiltroEstado'
 import PlazoDialog from '@/components/PlazoDialog'
 import { estadoVigente, enLetras } from '@/lib/modulo-ventana'
 import { exportarRespuestaPDF } from './export-pdf'
+import { exportarModuloExcel } from './export-excel'
+import { exportarInformeModuloPDF } from './export-informe-pdf'
 
 type FilaResp = FilaModulo
 
@@ -156,58 +158,8 @@ export default function ModuloPage({ params }: { params: { id: string } }) {
     } finally { setTrabajando(false) }
   }
 
-  const exportar = async () => {
-    const _mod = await import('xlsx')
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const XLSX = (_mod as any).default ?? _mod
-    const libro = XLSX.utils.book_new()
-
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(
-      visibles.map(f => {
-        const fila: Record<string, any> = {
-          'TRABAJADOR': f.nombre, 'CÉDULA': f.cedula,
-          'CARGO': f.cargo ?? '', 'ÁREA': f.area ?? '', 'FINCA / CENTRO': f.centro_trabajo ?? '',
-          'ESTADO': f.estado,
-          'RESPONDIÓ EL': f.enviado_at ? new Date(f.enviado_at).toLocaleDateString('es-CO') : '',
-        }
-        for (const p of preguntas) {
-          fila[p.titulo.slice(0, 80).toUpperCase()] = f.respuestas ? textoCompleto(p, f.respuestas) : ''
-        }
-        return fila
-      }),
-    ), 'Respuestas')
-
-    // La tabulación ya calculada, para no rehacerla a mano en el Excel.
-    const conteos: Record<string, any>[] = []
-    for (const r of t.preguntas) {
-      for (const c of r.conteos) {
-        conteos.push({
-          'PREGUNTA': r.pregunta.titulo,
-          'TIPO': NOMBRE_TIPO[r.pregunta.tipo],
-          'OPCIÓN': c.etiqueta,
-          'TRABAJADORES': c.n,
-          '% DE LOS QUE RESPONDIERON': c.pct,
-        })
-      }
-      if (r.promedio !== null) {
-        conteos.push({
-          'PREGUNTA': r.pregunta.titulo, 'TIPO': NOMBRE_TIPO[r.pregunta.tipo],
-          'OPCIÓN': 'PROMEDIO', 'TRABAJADORES': r.promedio, '% DE LOS QUE RESPONDIERON': '',
-        })
-      }
-    }
-    if (conteos.length) {
-      XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(conteos), 'Tabulación')
-    }
-
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet([
-      ...t.porArea.map(c => ({ 'CORTE': 'ÁREA', 'VALOR': c.etiqueta, 'RESPONDIERON': c.n, '%': c.pct })),
-      ...t.porCentro.map(c => ({ 'CORTE': 'FINCA / CENTRO', 'VALOR': c.etiqueta, 'RESPONDIERON': c.n, '%': c.pct })),
-      ...t.porCargo.map(c => ({ 'CORTE': 'CARGO', 'VALOR': c.etiqueta, 'RESPONDIERON': c.n, '%': c.pct })),
-    ]), 'Participación')
-
-    XLSX.writeFile(libro, `${modulo?.nombre ?? 'MÓDULO'} ${modulo?.periodo ?? ''}.xlsx`)
-  }
+  const exportar = () => exportarModuloExcel(modulo, preguntas, visibles)
+  const exportarPDF = () => { if (modulo) exportarInformeModuloPDF(modulo, preguntas, visibles, empresa, hayFiltro) }
 
   if (cargando) return (
     <div className="flex flex-col items-center justify-center py-32 gap-3">
@@ -369,6 +321,10 @@ export default function ModuloPage({ params }: { params: { id: string } }) {
           <button onClick={exportar} className="terra-btn-outline flex items-center gap-1.5"
             style={{ padding: '8px 14px', fontSize: 12 }}>
             <Download size={13} /> Excel
+          </button>
+          <button onClick={exportarPDF} className="terra-btn-outline flex items-center gap-1.5"
+            style={{ padding: '8px 14px', fontSize: 12 }}>
+            <FileText size={13} /> Informe PDF
           </button>
           {puedeGestionar && !!visibles.filter(f => f.respuestas).length && (
             <button onClick={() => setPorBorrar(visibles.filter(f => f.respuestas))}

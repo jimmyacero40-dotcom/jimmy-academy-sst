@@ -1,146 +1,136 @@
-import { CAMPO_MEJORAS } from '@/lib/peligros'
-import type { Resumen, RespuestasDePregunta } from '@/lib/peligros-tabulacion'
+import { tabular, porPregunta, type Fila } from '@/lib/peligros-tabulacion'
+import { analizarRespuesta, cruceAreaPeligro, peligrosConControlInsuficiente, recomendacionDe, respuestasDe, temasEn } from '@/lib/peligros-analisis'
+import { Informe, PAL } from '@/lib/pdf-flujo'
 import { logoAgrosafeBlanco, marcaEnFranja } from '@/lib/pdf-marca'
 
 /**
- * El consolidado en PDF: lo que se adjunta a la matriz de peligros y lo que
- * pide un auditor como evidencia de la participación.
+ * El consolidado de la identificación de peligros: lo que se adjunta a la
+ * matriz y lo que pide un auditor como evidencia de la participación.
  *
- * El Excel sirve para seguir calculando; esto sirve para firmar y archivar.
- * Por eso aquí van los números y las respuestas escritas, no las tablas
- * crudas: un auditor lee el documento, no una hoja de cálculo.
- *
- * Misma identidad visual que el formulario individual.
+ * Orden: resumen, peligros, clases, medidas que no alcanzan, cruce por área,
+ * cada pregunta con su análisis, y al final una hoja por trabajador con todas
+ * sus respuestas (el «formulario» de cada uno, como en Google Forms).
  */
-const C = {
-  navy:  [15, 36, 86]    as [number, number, number],
-  blue:  [37, 99, 235]   as [number, number, number],
-  teal:  [20, 184, 166]  as [number, number, number],
-  white: [255, 255, 255] as [number, number, number],
-  light: [241, 245, 249] as [number, number, number],
-  gray:  [100, 116, 139] as [number, number, number],
-  dark:  [15, 23, 42]    as [number, number, number],
-}
-
-const W = 210, H = 297, ML = 18, MR = 18, CW = W - ML - MR
-const TOPE = H - 18
-
-export async function exportarResultadosPDF(
-  t: Resumen,
-  preguntas: RespuestasDePregunta[],
-  mejoras: { texto: string; nombre: string }[],
-  periodo: number,
-  empresa = 'Organización',
-) {
+export async function exportarResultadosPDF(filas: Fila[], periodo: number, empresa = 'Organización') {
   const { default: jsPDF } = await import('jspdf')
   const doc = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' })
   const marca = await logoAgrosafeBlanco()
-  let pagina = 0
-  let y = 0
+  const t = tabular(filas)
+  const preguntas = porPregunta(filas)
+  const participantes = t.participantes
+  const hoy = new Date()
+  const fecha = hoy.toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' })
 
-  const texto = (s: string, x: number, yy: number, size: number, color: [number, number, number],
-                 bold = false, align: 'left' | 'center' | 'right' = 'left') => {
-    doc.setFontSize(size); doc.setFont('helvetica', bold ? 'bold' : 'normal')
-    doc.setTextColor(...color); doc.text(s, x, yy, { align })
-  }
-  const caja = (x: number, yy: number, w: number, h: number, color: [number, number, number]) => {
-    doc.setFillColor(...color); doc.rect(x, yy, w, h, 'F')
-  }
-
-  function cabecera() {
-    caja(0, 0, W, 18, C.navy)
-    const xt = marcaEnFranja(doc, marca, ML, 4.5, 9)
-    texto(empresa, xt, 8, 7, C.teal, true)
-    texto('CONSOLIDADO DE LA IDENTIFICACIÓN DE PELIGROS', xt, 13.5, 8, C.white, true)
-    pagina++
-    texto(`Pág. ${pagina}`, W - MR, H - 6, 7, C.gray, false, 'right')
-    texto(`Periodo ${periodo}  ·  Generado el ${new Date().toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' })}`,
-      ML, H - 6, 7, C.gray)
-    y = 26
-  }
-
-  /** Pide sitio; si no cabe, abre página. Evita cortar un bloque por la mitad. */
-  const sitio = (alto: number) => { if (y + alto > TOPE) cabecera() }
-
-  cabecera()
-
-  // ── Los cuatro números de arriba ──
-  const tarjetas: [string, string][] = [
-    ['Total de trabajadores', String(t.totalTrabajadores)],
-    ['Participaron', String(t.participantes)],
-    ['Pendientes', String(t.pendientes)],
-    ['% de participación', `${t.pctParticipacion}%`],
-  ]
-  const ancho = (CW - 9) / 4
-  tarjetas.forEach(([rotulo, valor], i) => {
-    const x = ML + i * (ancho + 3)
-    caja(x, y, ancho, 17, C.light)
-    texto(rotulo.toUpperCase(), x + 3, y + 6, 5.5, C.gray, true)
-    texto(valor, x + 3, y + 13.5, 12, C.navy, true)
+  const I = new Informe(doc, {
+    marca, marcaEnFranja, empresa, titulo: 'Consolidado de la identificación de peligros',
+    pie: `${empresa} · Consolidado de peligros · Periodo ${periodo} · ${fecha}`,
   })
-  y += 24
 
-  const titulo = (s: string) => {
-    sitio(14)
-    caja(ML, y, CW, 7, C.navy)
-    texto(s.toUpperCase(), ML + 3, y + 4.8, 7.5, C.white, true)
-    y += 11
+  // ── Portada ────────────────────────────────────────────────────────
+  doc.setFillColor(...PAL.navy); doc.rect(0, 0, 210, 297, 'F')
+  doc.setFillColor(...PAL.teal); doc.rect(18, 96, 40, 1.2, 'F')
+  marcaEnFranja(doc, marca, 18, 18, 14)
+  doc.setTextColor(...PAL.teal); doc.setFont('helvetica', 'bold'); doc.setFontSize(10)
+  doc.text(`PERIODO ${periodo}`, 18, 80)
+  doc.setTextColor(...PAL.white); doc.setFontSize(26)
+  doc.text('Identificación', 18, 92)
+  doc.text('de peligros', 18, 104)
+  doc.setFontSize(12); doc.setFont('helvetica', 'normal')
+  doc.text(empresa, 18, 116)
+  doc.setFontSize(9); doc.setTextColor(203, 213, 225)
+  doc.text(`${participantes} de ${t.totalTrabajadores} trabajadores participaron (${t.pctParticipacion}%) · ${fecha}`, 18, 124)
+  I.portadaHecha()
+
+  // ── Resumen ────────────────────────────────────────────────────────
+  I.nueva()
+  I.seccion('Resumen')
+  I.kpis([
+    { rot: 'Trabajadores', val: String(t.totalTrabajadores), color: PAL.navy },
+    { rot: 'Participaron', val: String(participantes), color: PAL.green },
+    { rot: 'Pendientes', val: String(t.pendientes), color: t.pendientes ? PAL.amber : PAL.gray },
+    { rot: 'Peligros por persona', val: String(t.promedioPeligros), color: PAL.blue },
+  ])
+  if (!participantes) I.parrafo('Todavía nadie ha enviado su participación en este periodo.', { color: PAL.gray })
+  else {
+    const top = t.peligros[0]
+    if (top) I.parrafo(`El peligro más señalado es «${top.etiqueta}» (${top.pct}% de los participantes). Cada trabajador marcó en promedio ${t.promedioPeligros} peligros.`, { size: 8.5, espacio: 2 })
+    const gTop = [...t.porGrupoPeligro].sort((a, b) => b.n - a.n)[0]
+    if (gTop && gTop.n > 0) I.parrafo(`La clase de peligro que más se repite es «${gTop.etiqueta}» (${gTop.pct}%). Recomendación: ${recomendacionDe(gTop.etiqueta)}`, { size: 8.5, espacio: 2 })
+    const sinControl = peligrosConControlInsuficiente(filas)
+    if (sinControl.length) I.parrafo(`Donde las medidas no alcanzan, el peligro que más aparece es «${sinControl[0].peligro}» (${sinControl[0].pct}% de quienes dijeron que no son suficientes).`, { size: 8.5, espacio: 2 })
+  }
+  if (t.pendientes > 0) {
+    const nombres = filas.filter(f => f.estado === 'Pendiente').map(f => f.nombre ?? 'Sin nombre')
+    I.seccion(`Pendientes (${nombres.length})`)
+    I.parrafo(nombres.join(' · '), { size: 7.6 })
   }
 
-  const barras = (filas: { etiqueta: string; n: number; pct: number }[], base: string) => {
-    if (!filas.length) { texto('Sin datos.', ML, y, 8, C.gray); y += 7; return }
-    const max = Math.max(1, ...filas.map(f => f.n))
-    for (const f of filas) {
-      sitio(9)
-      const etiqueta = doc.splitTextToSize(f.etiqueta, CW - 34)[0]
-      texto(etiqueta, ML, y + 3, 8, C.dark)
-      texto(`${f.n} · ${f.pct}%`, W - MR, y + 3, 8, C.blue, true, 'right')
-      caja(ML, y + 4.5, CW, 1.6, C.light)
-      caja(ML, y + 4.5, Math.max(0.5, (f.n / max) * CW), 1.6, C.blue)
-      y += 9
-    }
-    texto(base, ML, y + 2, 6.5, C.gray)
-    y += 7
+  // ── Peligros ───────────────────────────────────────────────────────
+  I.nueva()
+  I.seccion('Peligros identificados')
+  I.parrafo(`Base: ${participantes} participantes. Cada trabajador puede marcar varios peligros, así que los porcentajes no suman 100.`, { size: 6.6, color: PAL.gray, espacio: 2 })
+  I.barras(t.peligros.map(c => ({ etiqueta: c.etiqueta, n: c.n, pct: c.pct })), { limite: 30 })
+  I.caja(analizarRespuesta(preguntas.find(r => r.pregunta.campo === 'peligros')!, participantes, t.porGrupoPeligro), PAL.blue)
+
+  I.seccion('Clases de peligro (GTC 45)')
+  I.parrafo('Un trabajador cuenta una sola vez por clase, aunque haya marcado varios peligros de la misma.', { size: 6.6, color: PAL.gray, espacio: 2 })
+  I.barras(t.porGrupoPeligro.map(g => ({ etiqueta: g.etiqueta, n: g.n, pct: g.pct })))
+  const clasesTop = t.porGrupoPeligro.filter(g => g.n > 0).slice(0, 3)
+  for (const g of clasesTop) I.caja([`${g.etiqueta} (${g.pct}%). ${recomendacionDe(g.etiqueta)}`], PAL.teal)
+
+  I.seccion('Donde las medidas no alcanzan')
+  const sinControl = peligrosConControlInsuficiente(filas)
+  if (!sinControl.length) I.parrafo('Nadie dijo que las medidas actuales no son suficientes, o no hay respuestas todavía.', { color: PAL.gray })
+  else {
+    I.parrafo('Peligros marcados por quienes dijeron que las medidas no son suficientes o lo son solo en parte. Son el punto a corregir primero.', { size: 6.6, color: PAL.gray, espacio: 2 })
+    I.barras(sinControl.map(s => ({ etiqueta: s.peligro, n: s.n, pct: s.pct })), { color: PAL.red })
   }
 
-  const respuestas = (lista: { texto: string; nombre: string }[]) => {
-    if (!lista.length) { texto('Nadie la respondió.', ML, y, 8, C.gray); y += 7; return }
-    for (const r of lista) {
-      const lineas = doc.splitTextToSize(r.texto, CW - 6) as string[]
-      sitio(lineas.length * 4 + 8)
-      caja(ML, y, CW, lineas.length * 4 + 6, C.light)
-      texto(lineas.join('\n'), ML + 3, y + 4.5, 7.5, C.dark)
-      texto(r.nombre, ML + 3, y + lineas.length * 4 + 4, 6, C.gray)
-      y += lineas.length * 4 + 9
-    }
+  I.seccion('Cruce por área')
+  const cruce = cruceAreaPeligro(filas)
+  if (!cruce.length) I.parrafo('Sin participaciones para cruzar.', { color: PAL.gray })
+  else {
+    I.parrafo('Para cada área: cuántos participaron y el peligro que más señalan.', { size: 6.6, color: PAL.gray, espacio: 2 })
+    I.tabla(['Área', 'Participaron', 'Peligro más señalado', '%', 'Clase'],
+      cruce.map(c => [c.area, String(c.participantes), c.masSenalado, `${c.pct}%`, c.grupo]),
+      [40, 20, 66, 12, 36])
   }
 
-  // ── Participación por segmento ──
-  titulo('Participación por área')
-  barras(t.porArea, 'El porcentaje es sobre el total de cada área.')
-  titulo('Participación por finca o centro')
-  barras(t.porCentro, 'El porcentaje es sobre el total de cada centro.')
-
-  // ── Pregunta por pregunta ──
+  // ── Cada pregunta ──────────────────────────────────────────────────
+  I.nueva()
+  I.seccion('Respuestas pregunta por pregunta')
+  I.parrafo('Lo que contestó el personal, tabulado y con su análisis. Las respuestas escritas completas, trabajador por trabajador, están en el anexo.', { size: 6.6, color: PAL.gray, espacio: 2 })
   for (const r of preguntas) {
-    titulo(`${r.pregunta.n}. ${r.pregunta.titulo}`)
-    if (r.conteos.length) {
-      barras(r.conteos, `${r.respondieron} de ${t.participantes} la respondieron. El porcentaje es sobre los que participaron.`)
+    if (r.pregunta.tipo === 'peligros') continue
+    I.subtitulo(`${r.pregunta.n}. ${r.pregunta.titulo}`)
+    I.parrafo(`Base: ${r.respondieron} de ${participantes}`, { size: 6.6, color: PAL.gray, espacio: 1.4 })
+    if (r.pregunta.tipo === 'texto') {
+      const temas = temasEn(r.textos.map(x => x.texto))
+      if (temas.length) I.barras(temas.map(x => ({ etiqueta: x.grupo, n: x.n, pct: x.pct })), { color: PAL.violet })
+      else I.parrafo('Sin temas repetidos: las respuestas son particulares. Léalas en el anexo.', { size: 7.4, color: PAL.gray })
+    } else if (r.conteos.length) {
+      I.barras(r.conteos.map(c => ({ etiqueta: c.etiqueta, n: c.n, pct: c.pct })))
     }
-    if (r.textos.length) {
-      respuestas(r.textos)
-      texto(`${r.respondieron} de ${t.participantes} la respondieron.`, ML, y, 6.5, C.gray)
-      y += 7
-    }
-    if (!r.conteos.length && !r.textos.length) { texto('Nadie la respondió.', ML, y, 8, C.gray); y += 8 }
-
-    // Lo que se podría mejorar va pegado a su pregunta, que es donde se
-    // preguntó; suelto al final no se sabría de qué está hablando.
-    if (r.pregunta.campo === CAMPO_MEJORAS.campo || (r.pregunta.campo === 'controles_suficientes' && mejoras.length)) {
-      titulo(CAMPO_MEJORAS.titulo)
-      respuestas(mejoras)
-    }
+    I.caja(analizarRespuesta(r, participantes), PAL.blue)
   }
 
+  // ── Anexo: un formulario por trabajador ────────────────────────────
+  I.nueva()
+  I.seccion('Anexo · Respuestas trabajador por trabajador')
+  I.parrafo('Cada trabajador que envió su participación, con sus respuestas en el orden del formulario.', { size: 6.6, color: PAL.gray, espacio: 2 })
+  const enviados = filas
+    .filter(f => f.estado === 'Participó' && f.participacion)
+    .sort((a, b) => (a.nombre ?? '').localeCompare(b.nombre ?? ''))
+  for (const f of enviados) {
+    I.hueco(30)
+    I.subtitulo(f.nombre ?? 'Sin nombre')
+    const enviado = f.enviado_at ? new Date(f.enviado_at).toLocaleDateString('es-CO') : '—'
+    I.parrafo(`Cédula ${f.cedula ?? '—'} · ${f.area ?? '—'} · ${f.cargo ?? '—'} · ${f.centro_trabajo ?? '—'} · Enviado: ${enviado}`,
+      { size: 6.6, color: PAL.gray, espacio: 1.4 })
+    I.caja(respuestasDe(f).map(x => `${x.n}. ${x.pregunta} ${x.respuesta}`), PAL.teal)
+  }
+  if (!enviados.length) I.parrafo('No hay participaciones enviadas.', { color: PAL.gray })
+
+  I.finalizar(true)
   doc.save(`consolidado-peligros-${periodo}.pdf`)
 }

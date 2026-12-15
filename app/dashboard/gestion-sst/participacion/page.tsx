@@ -7,10 +7,11 @@ import Link from 'next/link'
 import {
   ShieldAlert, Loader2, Search, Download, FileText, Eye, X,
   CheckCircle, Clock, BarChart2, Users, Table2, Trash2, AlertTriangle,
-  Lock, Unlock, ArrowLeft, HelpCircle, Mail, CalendarRange,
+  Lock, Unlock, ArrowLeft, HelpCircle, Mail, CalendarRange, ClipboardList,
 } from 'lucide-react'
 import { tienePermiso } from '@/lib/permisos'
 import { RespuestasPeligros } from '@/components/RespuestasPeligros'
+import { RespuestasTrabajadores } from '@/components/RespuestasTrabajadores'
 import {
   tabular, porPregunta, mejoras,
   type Fila, type Conteo, type RespuestasDePregunta,
@@ -48,7 +49,7 @@ export default function ParticipacionAdminPage() {
   const [periodo, setPeriodo] = useState(new Date().getFullYear())
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [vista, setVista] = useState<'resumen' | 'trabajadores' | 'preguntas' | 'resultados'>('resumen')
+  const [vista, setVista] = useState<'resumen' | 'trabajadores' | 'preguntas' | 'respuestas' | 'resultados'>('resumen')
   const [detalle, setDetalle] = useState<Fila | null>(null)
   const [empresa, setEmpresa] = useState('Empresa')
   const [porBorrar, setPorBorrar] = useState<Fila[] | null>(null)
@@ -226,7 +227,7 @@ export default function ParticipacionAdminPage() {
           </button>
           {/* El Excel sirve para seguir calculando; el PDF, para firmar y
               archivar. Un auditor pide el documento, no la hoja de cálculo. */}
-          <button onClick={() => exportarResultadosPDF(t, preguntas, listaMejoras, periodo, empresa)}
+          <button onClick={() => exportarResultadosPDF(visibles, periodo, empresa)}
             className="terra-btn-outline flex items-center gap-1.5" style={{ padding: '8px 14px', fontSize: 12 }}>
             <FileText size={13} /> PDF
           </button>
@@ -460,6 +461,7 @@ export default function ParticipacionAdminPage() {
           ['resumen', 'Resumen', BarChart2],
           ['trabajadores', 'Trabajadores', Users],
           ['preguntas', 'Preguntas', HelpCircle],
+          ['respuestas', 'Respuestas', ClipboardList],
           ['resultados', 'Peligros', Table2],
         ] as const).map(([id, label, Icono]) => (
           <button key={id} onClick={() => setVista(id)}
@@ -571,6 +573,8 @@ export default function ParticipacionAdminPage() {
           </div>
         </div>
       )}
+
+      {vista === 'respuestas' && <RespuestasTrabajadores filas={visibles} periodo={periodo} empresa={empresa} />}
 
       {vista === 'resultados' && (
         <div className="space-y-4">

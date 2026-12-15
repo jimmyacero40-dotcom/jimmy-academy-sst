@@ -254,7 +254,7 @@ export default function WorkerProfilesPage() {
   }
   const doPdfExport = async () => {
     setExporting('pdf')
-    await exportToPDF(a, company).finally(() => setExporting(null))
+    await exportToPDF(profiles, company).finally(() => setExporting(null))
   }
 
   // ── Table ──────────────────────────────────────────────────────────
