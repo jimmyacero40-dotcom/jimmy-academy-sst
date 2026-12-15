@@ -3,6 +3,7 @@
 import { QrPreRegistro } from '@/components/QrPreRegistro'
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import CorreccionRapida from '@/components/CorreccionRapida'
+import { proponer } from '@/lib/correccion-nombres'
 import { useAnchosColumnas, ManijaColumna, type ColumnaAncho } from '@/components/anchos-columnas'
 import { useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
@@ -14,6 +15,7 @@ import {
   Building2, X, Edit2, Trash2, Download, ChevronDown,
   UserPlus, FileSpreadsheet, AlertCircle, Loader2,
   Layers, UserCheck, Tag, Eye, BookOpen, UserX, QrCode, Check, GraduationCap, Wand2, Columns3, Briefcase, CalendarDays,
+  ArrowRightLeft,
 } from 'lucide-react'
 
 type UserStatus = 'activo' | 'inactivo' | 'pendiente' | 'rechazado'
@@ -995,6 +997,13 @@ export default function UsersPage() {
     setImportResumen({ creadas: hechas, total: cambios.length, fallas, accion: 'corregidos' })
   }
 
+    /** Intercambia nombres y apellidos de una persona, sin pasar por la corrección masiva. */
+const voltear = async (u: any) => {
+    const p = proponer({ name: u.name, cargo: u.cargo || null, nombres: u.nombres || null, apellidos: u.apellidos || null }, ['intercambiar'])
+    if (p.name === u.name) return
+    await aplicarCorrecciones([{ id: u.id, name: p.name, cargo: p.cargo ?? null, nombres: p.nombres ?? null, apellidos: p.apellidos ?? null }])
+  }
+
   const autoSaveGroups = async (userId: string, groupIds: string[]) => {
     setCellSaving(userId)
     await fetch(`/api/users/${userId}/groups`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ group_ids: groupIds }) })
@@ -1464,6 +1473,13 @@ export default function UsersPage() {
                             style={{ color: 'var(--text)' }}
                             title={`Ver la hoja de vida de ${u.name}`}>
                             {u.name}
+                          </button>
+                          {/* Intercambia nombres y apellidos cuando la base los cargó al revés. */}
+                          <button onClick={() => voltear(u)} disabled={!!importando}
+                            className="p-1 rounded-md flex-shrink-0 hover:bg-white/10 disabled:opacity-50"
+                            style={{ color: 'var(--text-faint)' }}
+                            title="Intercambiar nombres y apellidos">
+                            <ArrowRightLeft size={13} />
                           </button>
                         </div>
                       </td>
