@@ -31,6 +31,7 @@ export const TIPOS_RECOMENDACION: { id: string; label: string }[] = [
 export const ESTADOS_RECOMENDACION: Record<string, { label: string; color: string }> = {
   borrador: { label: 'Borrador', color: '#94A3B8' },
   por_firmar: { label: 'Por firmar', color: '#F59E0B' },
+  divulgada: { label: 'Divulgada (sin firma)', color: '#8B5CF6' },
   firmada: { label: 'Firmada', color: '#3B82F6' },
   cumplida: { label: 'Cumplida', color: '#10B981' },
   no_aplica: { label: 'No aplica', color: '#64748B' },

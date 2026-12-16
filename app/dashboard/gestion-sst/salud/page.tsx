@@ -28,7 +28,7 @@ interface Trabajador { id: string; name: string; cedula: string | null; cargo: s
 interface Examen {
   id: string; user_id: string; tipo: string; nombre: string; estado: string
   fecha_realizado: string | null; vence: string | null; prestador: string | null
-  concepto: string | null; observacion: string | null
+  concepto: string | null; observacion: string | null; requiere_firma?: boolean | null
   cargo: string | null; recomendaciones: string | null; accion: string | null; seguimiento: string | null
 }
 interface Recomendacion {
@@ -139,8 +139,21 @@ function ModalExamen({ trabajadores, examen, userId, onCerrar, onGuardado }: {
   const [accion, setAccion] = useState(examen?.accion ?? '')
   const [seguimiento, setSeguimiento] = useState(examen?.seguimiento ?? '')
   const [observacion, setObservacion] = useState(examen?.observacion ?? '')
+  const [requiereFirma, setRequiereFirma] = useState(examen?.requiere_firma !== false)
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  async function bajarFormato() {
+    if (!examen) return
+    setError(null)
+    const r = await fetch(`/api/salud/fr45?examen_id=${examen.id}`)
+    if (!r.ok) { const d = await r.json().catch(() => ({})); setError(d?.error ?? 'No se pudo generar el formato'); return }
+    const nombre = r.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'AVC-FR45.docx'
+    const url = URL.createObjectURL(await r.blob())
+    const a = document.createElement('a')
+    a.href = url; a.download = nombre; a.click()
+    URL.revokeObjectURL(url)
+  }
 
   async function guardar() {
     setGuardando(true); setError(null)
@@ -153,6 +166,7 @@ function ModalExamen({ trabajadores, examen, userId, onCerrar, onGuardado }: {
       concepto: concepto || null,
       prestador: prestador || null,
       recomendaciones: recomendaciones || null,
+      requiere_firma: requiereFirma,
       accion: accion || null,
       seguimiento: seguimiento || null,
       observacion: observacion || null,
@@ -215,6 +229,10 @@ function ModalExamen({ trabajadores, examen, userId, onCerrar, onGuardado }: {
       <Campo etiqueta="Recomendaciones (lo que pegue aquí llega al trabajador para verificar y firmar)">
         <textarea className={campo} rows={5} value={recomendaciones} onChange={e => setRecomendaciones(e.target.value)} />
       </Campo>
+      <label className="flex items-start gap-2 text-sm mb-3" style={{ color: 'var(--text)' }}>
+        <input type="checkbox" className="mt-1" checked={requiereFirma} onChange={e => setRequiereFirma(e.target.checked)} />
+        <span>Requiere firma del trabajador (sale en el formato AVC-FR45 para firmar). Si no lo marca, la recomendación queda divulgada: el trabajador la ve, sin firma.</span>
+      </label>
       <Campo etiqueta="Acción">
         <input className={campo} value={accion} onChange={e => setAccion(e.target.value)} />
       </Campo>
@@ -224,6 +242,10 @@ function ModalExamen({ trabajadores, examen, userId, onCerrar, onGuardado }: {
       <Campo etiqueta="Observación interna (sin diagnósticos)">
         <textarea className={campo} rows={2} value={observacion} maxLength={1000} onChange={e => setObservacion(e.target.value)} />
       </Campo>
+      {examen && recomendaciones && (
+        <button type="button" onClick={bajarFormato} className="px-3 py-2 rounded-md text-sm font-semibold mb-2 inline-flex items-center gap-2"
+          style={{ border: '1px solid var(--border)', color: 'var(--text)' }}><Download size={14} /> Bajar formato AVC-FR45 (Word)</button>
+      )}
       {error && <p className="text-xs mt-1" style={{ color: '#EF4444' }}>{error}</p>}
       <Botones onCancelar={onCerrar} onGuardar={guardar} guardando={guardando} etiqueta="Guardar" />
     </Dialogo>
@@ -1035,7 +1057,7 @@ export default function MatrizExamenesMedicosPage() {
                             className="px-2 py-1 rounded-md font-semibold ml-1" style={{ border: '1px solid var(--border)', color: 'var(--text)' }}>Seguimiento</button>
                         </>
                       )}
-                      {(r.estado === 'firmada' || r.estado === 'cumplida' || r.estado === 'no_aplica') && (
+                      {(r.estado === 'firmada' || r.estado === 'cumplida' || r.estado === 'no_aplica' || r.estado === 'divulgada') && (
                         <button onClick={() => setVentana({ tipo: 'seguimiento', recomendacion: r })}
                           className="px-2 py-1 rounded-md font-semibold" style={{ border: '1px solid var(--border)', color: 'var(--text)' }}>Seguimiento</button>
                       )}

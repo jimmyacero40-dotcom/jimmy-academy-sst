@@ -58,7 +58,7 @@ function Seccion({ titulo, ayuda, children }: { titulo: string; ayuda?: string; 
 }
 
 function TarjetaRecomendacion({ rec, onFirmada }: { rec: Recomendacion; onFirmada: () => void }) {
-  const [abierta, setAbierta] = useState(rec.estado === 'por_firmar')
+  const [abierta, setAbierta] = useState(rec.estado === 'por_firmar' || rec.estado === 'divulgada')
   const [leida, setLeida] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
@@ -100,6 +100,9 @@ function TarjetaRecomendacion({ rec, onFirmada }: { rec: Recomendacion; onFirmad
         <p className="text-xs mt-3 flex items-center gap-1" style={{ color: '#10B981' }}>
           <CheckCircle2 size={13} /> Firmada por {rec.firmada_nombre ?? 'usted'} el {fmtFechaHora(rec.firmada_at)}
         </p>
+      )}
+      {rec.estado === 'divulgada' && (
+        <p className="text-xs mt-3" style={{ color: 'var(--text-dim)' }}>SST le compartió esta recomendación. No requiere su firma.</p>
       )}
       {(rec.estado === 'cumplida' || rec.estado === 'no_aplica') && (
         <p className="text-xs mt-3" style={{ color: 'var(--text-dim)' }}>Cerrada por SST.</p>

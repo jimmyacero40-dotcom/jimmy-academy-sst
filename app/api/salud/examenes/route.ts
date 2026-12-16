@@ -11,7 +11,7 @@ import { publicarRecomendacionDelExamen } from '@/lib/salud-recomendacion-sync'
  */
 
 const ESTADOS = ['programado', 'realizado', 'cancelado']
-const CAMPOS = ['tipo', 'nombre', 'estado', 'fecha_realizado', 'vence', 'prestador', 'concepto', 'observacion', 'cargo', 'recomendaciones', 'accion', 'seguimiento']
+const CAMPOS = ['tipo', 'nombre', 'estado', 'fecha_realizado', 'vence', 'prestador', 'concepto', 'observacion', 'cargo', 'recomendaciones', 'accion', 'seguimiento', 'requiere_firma']
 const FECHA = /^\d{4}-\d{2}-\d{2}$/
 
 /** Lo que llegó en el cuerpo, con vacío convertido en nulo. Solo los campos permitidos. */
@@ -54,6 +54,7 @@ export async function POST(req: NextRequest) {
   if (!b.tipo) return NextResponse.json({ error: 'Falta el tipo de examen' }, { status: 400 })
 
   const campos: Record<string, any> = { ...limpia(b), estado: b.estado ?? 'programado' }
+  if ('requiere_firma' in campos) campos.requiere_firma = campos.requiere_firma !== false
   const error = validar(campos)
   if (error) return NextResponse.json({ error }, { status: 400 })
   if (faltaFecha(campos)) return NextResponse.json({ error: 'Un examen realizado necesita la fecha en que se hizo' }, { status: 400 })
@@ -99,13 +100,14 @@ export async function PATCH(req: NextRequest) {
   if (faltaFecha(cambios, actual)) return NextResponse.json({ error: 'Un examen realizado necesita la fecha en que se hizo' }, { status: 400 })
   // Un nombre vacío no borra el que ya tiene: se queda como estaba.
   if ('nombre' in cambios && !cambios.nombre) delete cambios.nombre
+  if ('requiere_firma' in cambios) cambios.requiere_firma = cambios.requiere_firma !== false
   if (Object.keys(cambios).length === 0) return NextResponse.json({ error: 'Nada que cambiar' }, { status: 400 })
 
   const { data, error: err } = await supabase.from('salud_examenes')
     .update({ ...cambios, updated_at: new Date().toISOString() })
     .eq('id', id).eq('company_id', companyId).select().single()
   if (err) return NextResponse.json({ error: err.message }, { status: 500 })
-  if ('recomendaciones' in cambios && data.recomendaciones) {
+  if (('recomendaciones' in cambios || 'requiere_firma' in cambios) && data.recomendaciones) {
     try {
       await publicarRecomendacionDelExamen({ companyId, userId: data.user_id, examenId: id, texto: data.recomendaciones })
     } catch (e: any) {
