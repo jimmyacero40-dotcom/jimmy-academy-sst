@@ -16,7 +16,7 @@ export async function PATCH(req: NextRequest) {
   if (!userId) return NextResponse.json({ error: 'Falta la persona' }, { status: 400 })
 
   const { data: persona } = await supabase.from('users').select('id')
-    .eq('id', userId).eq('company_id', companyId).maybeSingle()
+    .eq('id', userId).eq('company_id', companyId).eq('role', 'worker').maybeSingle()
   if (!persona) return NextResponse.json({ error: 'Persona no encontrada en esta empresa' }, { status: 404 })
 
   if (b.cargo_id === null || b.cargo_id === '') {

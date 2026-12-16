@@ -21,7 +21,7 @@ export async function GET() {
 
   const [usuarios, examenes] = await Promise.all([
     supabase.from('users').select('id, name, cedula, cargo, cargo_id')
-      .eq('company_id', companyId).eq('active', true).is('retired_at', null),
+      .eq('company_id', companyId).eq('role', 'worker').eq('active', true).is('retired_at', null),
     supabase.from('salud_examenes')
       .select('user_id, tipo, nombre, fecha_realizado, vence, cargo, recomendaciones, accion, seguimiento')
       .eq('company_id', companyId).eq('estado', 'realizado').not('fecha_realizado', 'is', null),
@@ -88,7 +88,7 @@ export async function POST(req: NextRequest) {
   }
 
   const [usuarios, existentes] = await Promise.all([
-    supabase.from('users').select('id, cedula').eq('company_id', companyId),
+    supabase.from('users').select('id, cedula').eq('company_id', companyId).eq('role', 'worker'),
     supabase.from('salud_examenes').select('id, user_id, tipo, fecha_realizado').eq('company_id', companyId),
   ])
   if (usuarios.error || existentes.error) {

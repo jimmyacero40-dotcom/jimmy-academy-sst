@@ -63,7 +63,7 @@ export async function GET() {
       .eq('company_id', companyId).order('orden'),
     supabase.from('salud_cargo_examenes').select('cargo_id, bloque, examen'),
     supabase.from('users').select('cargo_id')
-      .eq('company_id', companyId).eq('active', true).is('retired_at', null).not('cargo_id', 'is', null),
+      .eq('company_id', companyId).eq('role', 'worker').eq('active', true).is('retired_at', null).not('cargo_id', 'is', null),
   ])
   const error = cargos.error || examenes.error || personas.error
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
@@ -186,7 +186,7 @@ export async function DELETE(req: NextRequest) {
   if (!id) return NextResponse.json({ error: 'Falta el cargo' }, { status: 400 })
 
   const { count } = await supabase.from('users').select('id', { count: 'exact', head: true })
-    .eq('cargo_id', id).eq('company_id', companyId)
+    .eq('cargo_id', id).eq('company_id', companyId).eq('role', 'worker')
   if ((count ?? 0) > 0) {
     return NextResponse.json({
       error: `Este cargo tiene ${count} persona(s) asignada(s). Cámbielas de cargo antes de borrarlo, o desactívelo.`,

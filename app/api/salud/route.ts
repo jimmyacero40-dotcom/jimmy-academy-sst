@@ -17,7 +17,7 @@ export async function GET() {
   const [usuarios, examenes, recomendaciones, citas] = await Promise.all([
     supabase.from('users')
       .select('id, name, cedula, cargo, area, cargo_id')
-      .eq('company_id', companyId).eq('active', true).is('retired_at', null)
+      .eq('company_id', companyId).eq('role', 'worker').eq('active', true).is('retired_at', null)
       .order('name'),
     supabase.from('salud_examenes')
       .select('id, user_id, tipo, nombre, estado, fecha_realizado, vence, prestador, concepto, observacion, cargo, recomendaciones, accion, seguimiento')

@@ -58,8 +58,9 @@ export async function POST(req: NextRequest) {
   if (faltaFecha(campos)) return NextResponse.json({ error: 'Un examen realizado necesita la fecha en que se hizo' }, { status: 400 })
 
   // El trabajador tiene que ser de esta empresa: no se le puede colgar un examen a otra.
+  // Solo trabajadores: las cuentas de oficio (portería, consulta, comité…) no tienen exámenes.
   const { data: persona } = await supabase.from('users').select('id')
-    .eq('id', b.user_id).eq('company_id', companyId).maybeSingle()
+    .eq('id', b.user_id).eq('company_id', companyId).eq('role', 'worker').maybeSingle()
   if (!persona) return NextResponse.json({ error: 'Ese trabajador no existe en la empresa' }, { status: 404 })
 
   const nombre = (campos.nombre ?? '').toString().trim()

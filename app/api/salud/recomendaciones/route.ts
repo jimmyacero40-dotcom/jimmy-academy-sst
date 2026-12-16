@@ -18,7 +18,7 @@ const FECHA = /^\d{4}-\d{2}-\d{2}$/
 
 async function trabajadorDeLaEmpresa(userId: string, companyId: string) {
   const { data } = await supabase.from('users').select('id')
-    .eq('id', userId).eq('company_id', companyId).maybeSingle()
+    .eq('id', userId).eq('company_id', companyId).eq('role', 'worker').maybeSingle()
   return Boolean(data)
 }
 
