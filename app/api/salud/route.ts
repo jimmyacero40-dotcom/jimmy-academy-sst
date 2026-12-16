@@ -1,0 +1,45 @@
+import { NextResponse } from 'next/server'
+import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
+import { requierePermiso } from '@/lib/get-company'
+
+/**
+ * La matriz de salud ocupacional de la empresa: los trabajadores activos, sus
+ * exámenes, sus recomendaciones y las citas que ellos registraron. La pantalla
+ * arma la matriz con esto; no se guarda nada aquí.
+ *
+ * Los datos de salud son solo para quien tenga el permiso: el superadministrador
+ * los concede a mano, no vienen con el rol de administrador.
+ */
+export async function GET() {
+  const { authorized, companyId } = await requierePermiso('sst.salud.ver', 'sst.salud.gestionar')
+  if (!authorized || !companyId) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+
+  const [usuarios, examenes, recomendaciones, citas] = await Promise.all([
+    supabase.from('users')
+      .select('id, name, cedula, cargo, area')
+      .eq('company_id', companyId).eq('active', true).is('retired_at', null)
+      .order('name'),
+    supabase.from('salud_examenes')
+      .select('id, user_id, tipo, nombre, estado, fecha_realizado, vence, prestador, concepto, observacion')
+      .eq('company_id', companyId)
+      .order('fecha_realizado', { ascending: false, nullsFirst: false }),
+    supabase.from('salud_recomendaciones')
+      .select('id, user_id, examen_id, tipo, texto, fecha_emision, fecha_limite, estado, publicada_at, firmada_at, firmada_nombre, cumplida_at, seguimiento, created_at')
+      .eq('company_id', companyId)
+      .order('created_at', { ascending: false }),
+    supabase.from('salud_citas')
+      .select('id, user_id, recomendacion_id, fecha, hora, lugar, motivo, estado, created_at')
+      .eq('company_id', companyId)
+      .order('fecha', { ascending: true }),
+  ])
+
+  const error = usuarios.error || examenes.error || recomendaciones.error || citas.error
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+  return NextResponse.json({
+    trabajadores: usuarios.data ?? [],
+    examenes: examenes.data ?? [],
+    recomendaciones: recomendaciones.data ?? [],
+    citas: citas.data ?? [],
+  })
+}

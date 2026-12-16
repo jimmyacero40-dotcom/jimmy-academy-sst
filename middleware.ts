@@ -132,6 +132,8 @@ export default withAuth(
       '/dashboard/settings', '/dashboard/configuracion',
       // Lo que le entregaron, para confirmarlo.
       '/dashboard/mis-entregas',
+      // Sus exámenes, recomendaciones médicas y citas.
+      '/dashboard/mi-salud',
       // Las políticas y el reglamento del SG-SST, para consulta permanente.
       '/dashboard/documentos-sst',
     ]

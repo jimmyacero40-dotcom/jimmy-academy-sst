@@ -61,6 +61,8 @@ export const CATALOGO_PERMISOS: GrupoPermisos[] = [
       { id: 'sst.reportes.responder',     label: 'Responder acciones asignadas', descripcion: 'Ver únicamente los reportes que se le asignaron y dejar constancia de lo que se hizo. No cierra el reporte: eso lo verifica SST' },
       { id: 'sst.reportes.corregir',      label: 'Corregir reportes HSE',     descripcion: 'Enmendar lo que escribió el trabajador cuando quedó mal diligenciado' },
       { id: 'sst.reportes.eliminar',      label: 'Eliminar reportes HSE',     descripcion: 'Borrar reportes. Sirve para limpiar pruebas y no tiene vuelta atrás' },
+      { id: 'sst.salud.ver',       label: 'Consultar salud ocupacional', descripcion: 'Ver la matriz de exámenes médicos, las recomendaciones de cada trabajador y sus citas' },
+      { id: 'sst.salud.gestionar', label: 'Gestionar salud ocupacional', descripcion: 'Registrar exámenes, cargar recomendaciones, publicarlas al trabajador y hacerles seguimiento. Lo que el trabajador firmó no se edita' },
       { id: 'sst.entregas.ver',       label: 'Consultar entregas',  descripcion: 'Ver qué se le ha entregado a cada trabajador y descargar el soporte' },
       { id: 'sst.entregas.registrar', label: 'Registrar entregas',  descripcion: 'Anotar la entrega de bebida hidratante, EPP o dotación, y definir qué se entrega' },
     ],
@@ -86,6 +88,9 @@ const SOLO_SUPERADMIN = [
   'sst.participacion.eliminar',
   'sst.reportes.corregir',
   'sst.reportes.eliminar',
+  // Datos de salud del trabajador: el superadministrador los concede a mano.
+  'sst.salud.ver',
+  'sst.salud.gestionar',
 ]
 
 export const PERMISOS_POR_ROL: Record<string, string[]> = {

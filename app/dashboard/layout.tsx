@@ -13,7 +13,7 @@ import {
   Home, Activity, FileCheck2,
   HardHat, FileText, ArrowLeftRight, AlertTriangle, MessageSquare, Package,
   Bell, Shield, Leaf, LogIn, DoorOpen, UserX, MapPin, Wrench, Radar as RadarIcon, Table2,
-  ClipboardCheck
+  ClipboardCheck, HeartPulse
 } from 'lucide-react'
 import { CommandPalette } from '@/components/CommandPalette'
 import { BarraInferior, type EnlaceTrabajador } from '@/components/nav/BarraInferior'
@@ -60,6 +60,8 @@ const ALL_NAV_HREFS = [
   '/dashboard/reportal/nuevo',
   '/dashboard/tu-cuentas',
   '/dashboard/reportal',
+  '/dashboard/gestion-sst/salud',
+  '/dashboard/mi-salud',
   '/dashboard/documentos-sst',
   '/dashboard/inicio',
   '/dashboard',
@@ -164,6 +166,9 @@ const ADMIN_NAV: NavEntry[] = [
       // respirador, la dotación. Es la misma forma, y quien entrega define
       // qué entrega.
       { href: '/dashboard/gestion-sst/entregas',      icon: HardHat,       label: 'Entregas' },
+      // Exámenes médicos y recomendaciones de salud ocupacional. Son datos de salud:
+      // el superadministrador los concede a mano y no vienen con el rol de administrador.
+      { href: '/dashboard/gestion-sst/salud', icon: HeartPulse, label: 'Exámenes médicos', superadminOnly: true },
       // Los cuatro comités en un solo módulo: comparten el formato de acta
       // AVC-FR46, así que no tiene sentido una pantalla para cada uno.
       { href: '/dashboard/comites',                   icon: Users,         label: 'Comités' },
@@ -258,6 +263,8 @@ const WORKER_NAV = [
   // Lo que le entregaron. Sin esto la trazabilidad era a medias: quedaba
   // dicho que se entregó, pero no que él lo recibió.
   { href: '/dashboard/mis-entregas', icon: HardHat,      label: 'Mis Entregas' },
+  // Lo que el médico le recomendó y sus citas. Lo firma aquí mismo.
+  { href: '/dashboard/mi-salud', icon: HeartPulse, label: 'Mi Salud' },
 ]
 
 // Hrefs per module — used to auto-expand on load
