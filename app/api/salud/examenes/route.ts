@@ -10,7 +10,7 @@ import { TIPOS_EXAMEN, CONCEPTOS } from '@/lib/salud'
  */
 
 const ESTADOS = ['programado', 'realizado', 'cancelado']
-const CAMPOS = ['tipo', 'nombre', 'estado', 'fecha_realizado', 'vence', 'prestador', 'concepto', 'observacion']
+const CAMPOS = ['tipo', 'nombre', 'estado', 'fecha_realizado', 'vence', 'prestador', 'concepto', 'observacion', 'cargo', 'recomendaciones', 'accion', 'seguimiento']
 const FECHA = /^\d{4}-\d{2}-\d{2}$/
 
 /** Lo que llegó en el cuerpo, con vacío convertido en nulo. Solo los campos permitidos. */
@@ -30,6 +30,10 @@ function validar(o: Record<string, any>): string | null {
   }
   if ('nombre' in o && o.nombre !== null && String(o.nombre).trim().length > 120) return 'El nombre del examen es muy largo'
   if ('observacion' in o && o.observacion !== null && String(o.observacion).length > 1000) return 'La observación es muy larga'
+  if ('cargo' in o && o.cargo !== null && String(o.cargo).length > 120) return 'El cargo es muy largo'
+  for (const c of ['recomendaciones', 'accion', 'seguimiento']) {
+    if (c in o && o[c] !== null && String(o[c]).length > 8000) return 'El texto de ' + c + ' es muy largo'
+  }
   return null
 }
 

@@ -1,27 +1,34 @@
 'use client'
 
 /**
- * Exámenes médicos y recomendaciones ocupacionales.
+ * Matriz de exámenes médicos.
  *
- * Tres vistas de una misma información: la matriz (un renglón por trabajador,
- * con su examen vigente), las recomendaciones que salieron de los exámenes y
- * sus firmas, y las citas que registraron los trabajadores.
+ * Es la misma hoja de siempre, en pantalla: una fila por examen, con sus
+ * recomendaciones y su seguimiento al lado. El histórico no se corta ni se
+ * pega en otra parte: cada examen queda como fila, y «último examen» es solo
+ * un filtro. La matriz se baja en Excel con el mismo formato y se sube de vuelta
+ * cuando se actualiza.
  *
- * La firma del trabajador no se edita aquí: se muestra con quién y cuándo.
+ * Las otras dos pestañas —recomendaciones para firma y citas— son lo que el
+ * trabajador firma y registra desde Mi Salud.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { HeartPulse, Plus, Search, X, Loader2, Pencil, Trash2, Send, FileCheck2 } from 'lucide-react'
+import { HeartPulse, Plus, Search, X, Loader2, Pencil, Trash2, Send, FileCheck2, Download, Upload } from 'lucide-react'
 import {
-  TIPOS_EXAMEN, CONCEPTOS, TIPOS_RECOMENDACION, ESTADOS_RECOMENDACION, ESTADOS_CITA, VIGENCIA,
-  vigencia, fmtFecha, fmtFechaHora, type Vigencia,
+  TIPOS_EXAMEN, CONCEPTOS, TIPOS_RECOMENDACION, ESTADOS_RECOMENDACION, ESTADOS_CITA,
+  proximoExamen, alertaExamen, hoyBogota, fmtFecha, fmtFechaHora, ddmmyyyy, type Alerta, type NivelAlerta,
 } from '@/lib/salud'
+
+/** La fecha como se escribe en el Excel: dd/mm/aaaa. */
+const dmy = (iso: string | null | undefined) => (iso ? ddmmyyyy(iso) : '—')
 
 interface Trabajador { id: string; name: string; cedula: string | null; cargo: string | null; area: string | null }
 interface Examen {
   id: string; user_id: string; tipo: string; nombre: string; estado: string
   fecha_realizado: string | null; vence: string | null; prestador: string | null
   concepto: string | null; observacion: string | null
+  cargo: string | null; recomendaciones: string | null; accion: string | null; seguimiento: string | null
 }
 interface Recomendacion {
   id: string; user_id: string; examen_id: string | null; tipo: string; texto: string
@@ -33,9 +40,10 @@ interface Cita {
   lugar: string | null; motivo: string; estado: string
 }
 interface Datos { trabajadores: Trabajador[]; examenes: Examen[]; recomendaciones: Recomendacion[]; citas: Cita[] }
+interface ResultadoSubida { creados: number; actualizados: number; leidas: number; omitidos: { fila: number; motivo: string }[] }
 
 type Pestana = 'matriz' | 'recomendaciones' | 'citas'
-type Filtro = 'todos' | Vigencia
+type Filtro = 'todos' | NivelAlerta
 type Ventana =
   | { tipo: 'examen'; examen?: Examen; userId?: string }
   | { tipo: 'recomendacion'; recomendacion?: Recomendacion; userId?: string }
@@ -44,10 +52,19 @@ type Ventana =
 const FILTROS: { id: Filtro; label: string }[] = [
   { id: 'todos', label: 'Todos' },
   { id: 'vencido', label: 'Vencidos' },
-  { id: 'por_vencer', label: 'Por vencer' },
-  { id: 'sin_examen', label: 'Sin examen' },
+  { id: 'programar', label: 'Programar ya' },
+  { id: 'proximo', label: 'Próximos (60 días)' },
   { id: 'vigente', label: 'Vigentes' },
 ]
+
+/** Color de la columna ALERTA según su nivel. */
+const COLOR_ALERTA: Record<NivelAlerta, string> = {
+  vencido: '#EF4444',
+  programar: '#D97706',
+  proximo: '#2563EB',
+  vigente: '#059669',
+  sin_fecha: '#64748B',
+}
 
 async function pedir(metodo: string, url: string, cuerpo?: unknown): Promise<{ ok: boolean; data: any; error?: string }> {
   const r = await fetch(url, {
@@ -69,10 +86,10 @@ function Pastilla({ texto, color }: { texto: string; color: string }) {
 }
 
 /** Sin clic en el fondo: solo se cierra con Cancelar, como todos los diálogos del sistema. */
-function Dialogo({ titulo, children }: { titulo: string; children: React.ReactNode }) {
+function Dialogo({ titulo, children, ancho = 'max-w-lg' }: { titulo: string; children: React.ReactNode; ancho?: string }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.55)' }}>
-      <div className="w-full max-w-lg rounded-2xl p-6 max-h-[90vh] overflow-y-auto"
+      <div className={`w-full ${ancho} rounded-2xl p-6 max-h-[90vh] overflow-y-auto`}
         style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
         <h3 className="text-base font-bold mb-4" style={{ color: 'var(--text)' }}>{titulo}</h3>
         {children}
@@ -81,11 +98,12 @@ function Dialogo({ titulo, children }: { titulo: string; children: React.ReactNo
   )
 }
 
-function Campo({ etiqueta, children }: { etiqueta: string; children: React.ReactNode }) {
+function Campo({ etiqueta, children, ayuda }: { etiqueta: string; children: React.ReactNode; ayuda?: string }) {
   return (
     <label className="block mb-3">
       <span className="block text-xs font-semibold mb-1" style={{ color: 'var(--text-dim)' }}>{etiqueta}</span>
       {children}
+      {ayuda && <span className="block text-[11px] mt-1" style={{ color: 'var(--text-faint)' }}>{ayuda}</span>}
     </label>
   )
 }
@@ -110,11 +128,15 @@ function ModalExamen({ trabajadores, examen, userId, onCerrar, onGuardado }: {
   const [persona, setPersona] = useState(examen?.user_id ?? userId ?? '')
   const [tipo, setTipo] = useState(examen?.tipo ?? 'periodico')
   const [nombre, setNombre] = useState(examen?.nombre ?? '')
-  const [estado, setEstado] = useState(examen?.estado ?? 'programado')
+  const [estado, setEstado] = useState(examen?.estado ?? 'realizado')
   const [fechaRealizado, setFechaRealizado] = useState(examen?.fecha_realizado ?? '')
   const [vence, setVence] = useState(examen?.vence ?? '')
-  const [prestador, setPrestador] = useState(examen?.prestador ?? '')
+  const [cargo, setCargo] = useState(examen?.cargo ?? '')
   const [concepto, setConcepto] = useState(examen?.concepto ?? '')
+  const [prestador, setPrestador] = useState(examen?.prestador ?? '')
+  const [recomendaciones, setRecomendaciones] = useState(examen?.recomendaciones ?? '')
+  const [accion, setAccion] = useState(examen?.accion ?? '')
+  const [seguimiento, setSeguimiento] = useState(examen?.seguimiento ?? '')
   const [observacion, setObservacion] = useState(examen?.observacion ?? '')
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -126,8 +148,12 @@ function ModalExamen({ trabajadores, examen, userId, onCerrar, onGuardado }: {
       tipo, nombre, estado,
       fecha_realizado: fechaRealizado || null,
       vence: vence || null,
-      prestador: prestador || null,
+      cargo: cargo || null,
       concepto: concepto || null,
+      prestador: prestador || null,
+      recomendaciones: recomendaciones || null,
+      accion: accion || null,
+      seguimiento: seguimiento || null,
       observacion: observacion || null,
     }
     const r = examen
@@ -139,15 +165,21 @@ function ModalExamen({ trabajadores, examen, userId, onCerrar, onGuardado }: {
   }
 
   const campo = 'terra-input w-full py-2 text-sm'
+  const vencePrevisto = !vence && fechaRealizado
+    ? `Si lo deja vacío, el próximo examen es un año después (${fechaRealizado.split('-').reverse().join('/')}).`
+    : undefined
   return (
-    <Dialogo titulo={examen ? 'Editar examen médico' : 'Registrar examen médico'}>
-      <Campo etiqueta="Trabajador">
-        <select className={campo} value={persona} disabled={Boolean(examen)} onChange={e => setPersona(e.target.value)}>
-          <option value="">Seleccione…</option>
-          {trabajadores.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
-      </Campo>
-      <div className="grid grid-cols-2 gap-3">
+    <Dialogo titulo={examen ? 'Editar examen' : 'Registrar examen'} ancho="max-w-2xl">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4">
+        <Campo etiqueta="Trabajador">
+          <select className={campo} value={persona} disabled={Boolean(examen)} onChange={e => setPersona(e.target.value)}>
+            <option value="">Seleccione…</option>
+            {trabajadores.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        </Campo>
+        <Campo etiqueta="Cargo (como estaba en el examen)">
+          <input className={campo} value={cargo} maxLength={120} onChange={e => setCargo(e.target.value)} />
+        </Campo>
         <Campo etiqueta="Tipo de examen">
           <select className={campo} value={tipo} onChange={e => setTipo(e.target.value)}>
             {TIPOS_EXAMEN.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
@@ -155,24 +187,17 @@ function ModalExamen({ trabajadores, examen, userId, onCerrar, onGuardado }: {
         </Campo>
         <Campo etiqueta="Estado">
           <select className={campo} value={estado} onChange={e => setEstado(e.target.value)}>
-            <option value="programado">Programado</option>
             <option value="realizado">Realizado</option>
+            <option value="programado">Programado</option>
             <option value="cancelado">Cancelado</option>
           </select>
         </Campo>
-      </div>
-      <Campo etiqueta="Nombre (opcional, p. ej. audiometría)">
-        <input className={campo} value={nombre} maxLength={120} onChange={e => setNombre(e.target.value)} />
-      </Campo>
-      <div className="grid grid-cols-2 gap-3">
-        <Campo etiqueta="Fecha en que se realizó">
+        <Campo etiqueta="Fecha de examen">
           <input type="date" className={campo} value={fechaRealizado} onChange={e => setFechaRealizado(e.target.value)} />
         </Campo>
-        <Campo etiqueta="Vence el">
+        <Campo etiqueta="Próximo examen" ayuda={vencePrevisto}>
           <input type="date" className={campo} value={vence} onChange={e => setVence(e.target.value)} />
         </Campo>
-      </div>
-      <div className="grid grid-cols-2 gap-3">
         <Campo etiqueta="Concepto de aptitud">
           <select className={campo} value={concepto} onChange={e => setConcepto(e.target.value)}>
             <option value="">Sin concepto</option>
@@ -182,8 +207,20 @@ function ModalExamen({ trabajadores, examen, userId, onCerrar, onGuardado }: {
         <Campo etiqueta="Prestador (IPS)">
           <input className={campo} value={prestador} maxLength={120} onChange={e => setPrestador(e.target.value)} />
         </Campo>
+        <Campo etiqueta="Nombre del examen (solo si el tipo es Otro)">
+          <input className={campo} value={nombre} maxLength={120} onChange={e => setNombre(e.target.value)} />
+        </Campo>
       </div>
-      <Campo etiqueta="Observación para SST (sin diagnósticos)">
+      <Campo etiqueta="Recomendaciones (las que salieron de este examen)">
+        <textarea className={campo} rows={5} value={recomendaciones} onChange={e => setRecomendaciones(e.target.value)} />
+      </Campo>
+      <Campo etiqueta="Acción">
+        <input className={campo} value={accion} onChange={e => setAccion(e.target.value)} />
+      </Campo>
+      <Campo etiqueta="Seguimiento (qué se hizo después)">
+        <textarea className={campo} rows={3} value={seguimiento} onChange={e => setSeguimiento(e.target.value)} />
+      </Campo>
+      <Campo etiqueta="Observación interna (sin diagnósticos)">
         <textarea className={campo} rows={2} value={observacion} maxLength={1000} onChange={e => setObservacion(e.target.value)} />
       </Campo>
       {error && <p className="text-xs mt-1" style={{ color: '#EF4444' }}>{error}</p>}
@@ -224,7 +261,7 @@ function ModalRecomendacion({ trabajadores, examenes, recomendacion, userId, onC
 
   const campo = 'terra-input w-full py-2 text-sm'
   return (
-    <Dialogo titulo={recomendacion ? 'Editar recomendación' : 'Nueva recomendación médica'}>
+    <Dialogo titulo={recomendacion ? 'Editar recomendación' : 'Nueva recomendación para firma'}>
       <Campo etiqueta="Trabajador">
         <select className={campo} value={persona} disabled={Boolean(recomendacion)}
           onChange={e => { setPersona(e.target.value); setExamenId('') }}>
@@ -312,7 +349,7 @@ function ModalSeguimiento({ recomendacion, onCerrar, onGuardado }: {
   )
 }
 
-export default function SaludOcupacionalPage() {
+export default function MatrizExamenesMedicosPage() {
   const [datos, setDatos] = useState<Datos | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [cargando, setCargando] = useState(true)
@@ -320,8 +357,11 @@ export default function SaludOcupacionalPage() {
   const [busqueda, setBusqueda] = useState('')
   const [area, setArea] = useState('todas')
   const [filtro, setFiltro] = useState<Filtro>('todos')
+  const [historico, setHistorico] = useState(false)
   const [ventana, setVentana] = useState<Ventana | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
+  const [subiendo, setSubiendo] = useState(false)
+  const [resultado, setResultado] = useState<ResultadoSubida | null>(null)
 
   const cargar = useCallback(async () => {
     const r = await fetch('/api/salud')
@@ -344,52 +384,73 @@ export default function SaludOcupacionalPage() {
     return (id: string) => m.get(id) ?? 'Trabajador retirado'
   }, [datos])
 
-  /** Un renglón por trabajador: su examen realizado más reciente y cómo está. */
+  const hoy = hoyBogota()
+
+  /** Los exámenes realizados, con su próximo examen y su alerta. */
+  const examenesRealizados = useMemo(() => {
+    if (!datos) return []
+    const activos = new Set(datos.trabajadores.map(t => t.id))
+    return datos.examenes
+      .filter(e => e.estado === 'realizado' && e.fecha_realizado && activos.has(e.user_id))
+      .map(e => {
+        const prox = proximoExamen(e.fecha_realizado, e.vence)
+        return { examen: e, prox, alerta: alertaExamen(prox, hoy) as Alerta }
+      })
+  }, [datos, hoy])
+
+  /** Último examen de cada persona: lo que vale hoy. */
+  const ultimoPorPersona = useMemo(() => {
+    const m = new Map<string, (typeof examenesRealizados)[number]>()
+    for (const f of [...examenesRealizados].sort((a, b) => (b.examen.fecha_realizado ?? '').localeCompare(a.examen.fecha_realizado ?? ''))) {
+      if (!m.has(f.examen.user_id)) m.set(f.examen.user_id, f)
+    }
+    return m
+  }, [examenesRealizados])
+
+  /** Las filas que se ven: un examen por fila, histórico o solo el último. */
   const filas = useMemo(() => {
     if (!datos) return []
-    return datos.trabajadores.map(t => {
-      const exs = datos.examenes.filter(e => e.user_id === t.id)
-      const realizados = exs
-        .filter(e => e.estado === 'realizado' && e.fecha_realizado)
-        .sort((a, b) => (b.fecha_realizado ?? '').localeCompare(a.fecha_realizado ?? ''))
-      const ultimo = realizados[0] ?? null
-      const recs = datos.recomendaciones.filter(r => r.user_id === t.id)
-      return {
-        trabajador: t,
-        ultimo,
-        vig: (ultimo ? vigencia(ultimo.vence) : 'sin_examen') as Vigencia,
-        programados: exs.filter(e => e.estado === 'programado').length,
-        porFirmar: recs.filter(r => r.estado === 'por_firmar').length,
-        firmadas: recs.filter(r => r.estado === 'firmada').length,
-        cumplidas: recs.filter(r => r.estado === 'cumplida' || r.estado === 'no_aplica').length,
-      }
-    })
-  }, [datos])
-
-  const areas = useMemo(() => {
-    const s = new Set((datos?.trabajadores ?? []).map(t => t.area).filter(Boolean) as string[])
-    return [...s].sort((a, b) => a.localeCompare(b, 'es'))
-  }, [datos])
+    const base = historico ? examenesRealizados : [...ultimoPorPersona.values()]
+    const trabajador = new Map(datos.trabajadores.map(t => [t.id, t]))
+    return base
+      .map(f => ({ ...f, trabajador: trabajador.get(f.examen.user_id)! }))
+      .filter(f => f.trabajador)
+      .sort((a, b) => a.trabajador.name.localeCompare(b.trabajador.name, 'es')
+        || (a.examen.fecha_realizado ?? '').localeCompare(b.examen.fecha_realizado ?? ''))
+  }, [datos, historico, examenesRealizados, ultimoPorPersona])
 
   const filasFiltradas = useMemo(() => {
     const q = busqueda.trim().toLowerCase()
     return filas.filter(f => {
-      if (filtro !== 'todos' && f.vig !== filtro) return false
+      if (filtro !== 'todos' && f.alerta.nivel !== filtro) return false
       if (area !== 'todas' && f.trabajador.area !== area) return false
       if (q && !(`${f.trabajador.name} ${f.trabajador.cedula ?? ''}`.toLowerCase().includes(q))) return false
       return true
     })
   }, [filas, filtro, area, busqueda])
 
-  const conteo = useMemo(() => ({
-    total: filas.length,
-    vigente: filas.filter(f => f.vig === 'vigente').length,
-    porVencer: filas.filter(f => f.vig === 'por_vencer').length,
-    vencido: filas.filter(f => f.vig === 'vencido').length,
-    sinExamen: filas.filter(f => f.vig === 'sin_examen').length,
-    porFirmar: datos?.recomendaciones.filter(r => r.estado === 'por_firmar').length ?? 0,
-    citasProgramadas: datos?.citas.filter(c => c.estado === 'programada').length ?? 0,
-  }), [filas, datos])
+  const areas = useMemo(() => {
+    const s = new Set((datos?.trabajadores ?? []).map(t => t.area).filter(Boolean) as string[])
+    return [...s].sort((a, b) => a.localeCompare(b, 'es'))
+  }, [datos])
+
+  const sinExamen = useMemo(() => {
+    if (!datos) return []
+    return datos.trabajadores.filter(t => !ultimoPorPersona.has(t.id))
+  }, [datos, ultimoPorPersona])
+
+  const conteo = useMemo(() => {
+    const ultimos = [...ultimoPorPersona.values()]
+    return {
+      total: datos?.trabajadores.length ?? 0,
+      vigente: ultimos.filter(f => f.alerta.nivel === 'vigente').length,
+      porProgramar: ultimos.filter(f => f.alerta.nivel === 'programar' || f.alerta.nivel === 'proximo').length,
+      vencido: ultimos.filter(f => f.alerta.nivel === 'vencido').length,
+      sinExamen: sinExamen.length,
+      porFirmar: datos?.recomendaciones.filter(r => r.estado === 'por_firmar').length ?? 0,
+      citasProgramadas: datos?.citas.filter(c => c.estado === 'programada').length ?? 0,
+    }
+  }, [ultimoPorPersona, datos, sinExamen])
 
   async function cambiarCita(id: string, estado: string) {
     const r = await pedir('PATCH', `/api/salud/citas?id=${id}`, { estado })
@@ -412,10 +473,22 @@ export default function SaludOcupacionalPage() {
   }
 
   async function eliminarExamen(e: Examen) {
-    if (!confirm(`¿Eliminar el examen «${e.nombre}» de ${nombreDe(e.user_id)}? No tiene vuelta atrás. Las recomendaciones que salieron de él se conservan.`)) return
+    if (!confirm(`¿Eliminar el examen de ${nombreDe(e.user_id)} del ${fmtFecha(e.fecha_realizado)}? No tiene vuelta atrás. Las recomendaciones que salieron de él se conservan.`)) return
     const r = await pedir('DELETE', `/api/salud/examenes?id=${e.id}`)
     if (!r.ok) setAviso(r.error ?? 'No se pudo eliminar')
     else cargar()
+  }
+
+  async function subirMatriz(archivo: File) {
+    setSubiendo(true)
+    const fd = new FormData()
+    fd.append('archivo', archivo)
+    const r = await fetch('/api/salud/matriz', { method: 'POST', body: fd })
+    const d = await r.json().catch(() => ({}))
+    setSubiendo(false)
+    if (!r.ok) { setAviso(d?.error ?? 'No se pudo subir la matriz'); return }
+    setResultado(d)
+    cargar()
   }
 
   if (cargando) {
@@ -427,10 +500,10 @@ export default function SaludOcupacionalPage() {
 
   const tarjetas = [
     { etiqueta: 'Trabajadores', valor: conteo.total, color: 'var(--text)' },
-    { etiqueta: 'Vigentes', valor: conteo.vigente, color: VIGENCIA.vigente.color },
-    { etiqueta: 'Por vencer', valor: conteo.porVencer, color: VIGENCIA.por_vencer.color },
-    { etiqueta: 'Vencidos', valor: conteo.vencido, color: VIGENCIA.vencido.color },
-    { etiqueta: 'Sin examen', valor: conteo.sinExamen, color: VIGENCIA.sin_examen.color },
+    { etiqueta: 'Vigentes', valor: conteo.vigente, color: COLOR_ALERTA.vigente },
+    { etiqueta: 'Por programar (60 días)', valor: conteo.porProgramar, color: COLOR_ALERTA.programar },
+    { etiqueta: 'Vencidos', valor: conteo.vencido, color: COLOR_ALERTA.vencido },
+    { etiqueta: 'Sin examen', valor: conteo.sinExamen, color: '#64748B' },
     { etiqueta: 'Recomendaciones por firmar', valor: conteo.porFirmar, color: ESTADOS_RECOMENDACION.por_firmar.color },
   ]
 
@@ -441,18 +514,23 @@ export default function SaludOcupacionalPage() {
           <HeartPulse size={20} style={{ color: '#EF4444' }} />
         </div>
         <div className="flex-1">
-          <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>Exámenes médicos</h1>
+          <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>Matriz de exámenes médicos</h1>
           <p className="text-xs" style={{ color: 'var(--text-dim)' }}>
-            Quién tiene el examen al día, qué recomendaciones salieron y si el trabajador ya las firmó.
+            Una fila por examen, con sus recomendaciones y su seguimiento. Se baja en Excel y se sube de vuelta.
           </p>
         </div>
+        <a href="/api/salud/matriz" download className="px-3 py-2 text-xs rounded-lg font-semibold flex items-center gap-1"
+          style={{ border: '1px solid var(--border)', color: 'var(--text)' }}>
+          <Download size={14} /> Bajar matriz (Excel)
+        </a>
+        <label className={`px-3 py-2 text-xs rounded-lg font-semibold flex items-center gap-1 cursor-pointer ${subiendo ? 'opacity-60 pointer-events-none' : ''}`}
+          style={{ border: '1px solid var(--border)', color: 'var(--text)' }}>
+          {subiendo ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} Subir matriz (Excel)
+          <input type="file" accept=".xlsx" className="hidden"
+            onChange={e => { const f = e.target.files?.[0]; if (f) subirMatriz(f); e.target.value = '' }} />
+        </label>
         <button onClick={() => setVentana({ tipo: 'examen' })} className="terra-btn px-3 py-2 text-xs">
           <Plus size={14} /> Registrar examen
-        </button>
-        <button onClick={() => setVentana({ tipo: 'recomendacion' })}
-          className="px-3 py-2 text-xs rounded-lg font-semibold flex items-center gap-1"
-          style={{ border: '1px solid var(--border)', color: 'var(--text)' }}>
-          <FileCheck2 size={14} /> Nueva recomendación
         </button>
       </div>
 
@@ -476,7 +554,7 @@ export default function SaludOcupacionalPage() {
       <div className="flex gap-1 p-1 rounded-xl mb-4 w-fit" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
         {([
           ['matriz', 'Matriz de exámenes'],
-          ['recomendaciones', `Recomendaciones (${datos.recomendaciones.length})`],
+          ['recomendaciones', `Recomendaciones para firma (${datos.recomendaciones.length})`],
           ['citas', `Citas de los trabajadores (${datos.citas.length})`],
         ] as [Pestana, string][]).map(([id, label]) => (
           <button key={id} onClick={() => setPestana(id)} className="px-3 py-1.5 rounded-lg text-xs font-semibold"
@@ -494,94 +572,78 @@ export default function SaludOcupacionalPage() {
               <input type="text" placeholder="Buscar por nombre o cédula…" value={busqueda}
                 onChange={e => setBusqueda(e.target.value)} className="terra-input pl-8 py-2 text-sm w-full" />
             </div>
-            <select value={area} onChange={e => setArea(e.target.value)} className="terra-input py-2 text-sm" style={{ minWidth: 200 }}>
+            <select value={area} onChange={e => setArea(e.target.value)} className="terra-input py-2 text-sm" style={{ minWidth: 180 }}>
               <option value="todas">Todas las áreas</option>
               {areas.map(a => <option key={a} value={a}>{a}</option>)}
             </select>
             <div className="flex gap-1 p-1 rounded-xl" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
               {FILTROS.map(f => (
-                <button key={f.id} onClick={() => setFiltro(f.id)} className="px-3 py-1.5 rounded-lg text-xs font-semibold"
+                <button key={f.id} onClick={() => setFiltro(f.id)} className="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap"
                   style={{ background: filtro === f.id ? 'var(--primary)' : 'transparent', color: filtro === f.id ? '#fff' : 'var(--text-dim)' }}>
                   {f.label}
                 </button>
               ))}
             </div>
+            <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer" style={{ color: 'var(--text-dim)' }}>
+              <input type="checkbox" checked={historico} onChange={e => setHistorico(e.target.checked)} />
+              Ver el histórico completo
+            </label>
           </div>
 
           <div className="rounded-xl overflow-x-auto" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
             <table className="w-full text-xs">
               <thead>
-                <tr style={{ color: 'var(--text-faint)', borderBottom: '1px solid var(--border)' }}>
-                  {['Trabajador', 'Área', 'Último examen', 'Concepto', 'Vence', 'Estado', 'Recomendaciones', ''].map(h => (
-                    <th key={h} className="text-left font-semibold px-3 py-3 whitespace-nowrap">{h}</th>
+                <tr style={{ background: '#1B3D2A', color: '#fff' }}>
+                  {['N°', 'Fecha de examen', 'Nombres y apellidos', 'Cédula', 'Cargo', 'Tipo de examen', 'Próximo examen',
+                    'Estado en días', 'Alerta', 'Recomendaciones', 'Acción', 'Seguimiento', ''].map(h => (
+                    <th key={h} className="text-left font-bold px-3 py-2.5 whitespace-nowrap">{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {filasFiltradas.map(f => {
-                  const concepto = CONCEPTOS.find(c => c.id === f.ultimo?.concepto)
-                  const tipo = TIPOS_EXAMEN.find(t => t.id === f.ultimo?.tipo)
+                {filasFiltradas.map((f, i) => {
+                  const tipo = TIPOS_EXAMEN.find(t => t.id === f.examen.tipo)
+                  const etiquetaTipo = f.examen.tipo === 'otro' ? (f.examen.nombre || 'Otro') : (tipo?.label ?? f.examen.tipo)
                   return (
-                    <tr key={f.trabajador.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                      <td className="px-3 py-2.5">
-                        <p className="font-semibold" style={{ color: 'var(--text)' }}>{f.trabajador.name}</p>
-                        <p style={{ color: 'var(--text-faint)' }}>{f.trabajador.cedula ?? ''}</p>
-                      </td>
-                      <td className="px-3 py-2.5" style={{ color: 'var(--text-dim)' }}>{f.trabajador.area ?? '—'}</td>
-                      <td className="px-3 py-2.5" style={{ color: 'var(--text-dim)' }}>
-                        {f.ultimo ? `${tipo?.label ?? ''} · ${fmtFecha(f.ultimo.fecha_realizado)}` : '—'}
-                        {f.programados > 0 && <p style={{ color: 'var(--text-faint)' }}>{f.programados} programado(s)</p>}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        {concepto ? <Pastilla texto={concepto.label} color={concepto.color} /> : '—'}
-                      </td>
-                      <td className="px-3 py-2.5 whitespace-nowrap" style={{ color: 'var(--text-dim)' }}>{fmtFecha(f.ultimo?.vence)}</td>
-                      <td className="px-3 py-2.5"><Pastilla texto={VIGENCIA[f.vig].label} color={VIGENCIA[f.vig].color} /></td>
-                      <td className="px-3 py-2.5" style={{ color: 'var(--text-dim)' }}>
-                        {f.porFirmar > 0 && <p style={{ color: ESTADOS_RECOMENDACION.por_firmar.color }}>{f.porFirmar} por firmar</p>}
-                        <p>{f.firmadas} firmada(s) · {f.cumplidas} cerrada(s)</p>
-                      </td>
+                    <tr key={f.examen.id} style={{ borderBottom: '1px solid var(--border)', verticalAlign: 'top' }}>
+                      <td className="px-3 py-2.5" style={{ color: 'var(--text-faint)' }}>{i + 1}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap" style={{ color: 'var(--text-dim)' }}>{dmy(f.examen.fecha_realizado)}</td>
+                      <td className="px-3 py-2.5 font-semibold whitespace-nowrap" style={{ color: 'var(--text)' }}>{f.trabajador.name}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap" style={{ color: 'var(--text-dim)' }}>{f.trabajador.cedula ?? '—'}</td>
+                      <td className="px-3 py-2.5" style={{ color: 'var(--text-dim)' }}>{f.examen.cargo ?? f.trabajador.cargo ?? '—'}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap" style={{ color: 'var(--text-dim)' }}>{etiquetaTipo}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap" style={{ color: 'var(--text-dim)' }}>{dmy(f.prox)}</td>
+                      <td className="px-3 py-2.5 text-right" style={{ color: 'var(--text-dim)' }}>{f.alerta.dias ?? ''}</td>
+                      <td className="px-3 py-2.5 font-semibold" style={{ color: COLOR_ALERTA[f.alerta.nivel], minWidth: 200 }}>{f.alerta.texto}</td>
+                      <td className="px-3 py-2.5 whitespace-pre-line" style={{ color: 'var(--text-dim)', minWidth: 260, maxWidth: 360 }}>{f.examen.recomendaciones ?? ''}</td>
+                      <td className="px-3 py-2.5" style={{ color: 'var(--text-dim)', minWidth: 140 }}>{f.examen.accion ?? ''}</td>
+                      <td className="px-3 py-2.5 whitespace-pre-line" style={{ color: 'var(--text-dim)', minWidth: 200 }}>{f.examen.seguimiento ?? ''}</td>
                       <td className="px-3 py-2.5 whitespace-nowrap">
-                        <button onClick={() => setVentana({ tipo: 'examen', userId: f.trabajador.id })}
-                          className="px-2 py-1 rounded-md font-semibold mr-1" style={{ border: '1px solid var(--border)', color: 'var(--text)' }}>
-                          + Examen
-                        </button>
-                        <button onClick={() => setVentana({ tipo: 'recomendacion', userId: f.trabajador.id })}
-                          className="px-2 py-1 rounded-md font-semibold" style={{ border: '1px solid var(--border)', color: 'var(--text)' }}>
-                          + Recomendación
-                        </button>
+                        <button onClick={() => setVentana({ tipo: 'examen', examen: f.examen })} className="p-1" title="Editar"><Pencil size={13} /></button>
+                        <button onClick={() => eliminarExamen(f.examen)} className="p-1" title="Eliminar" style={{ color: '#EF4444' }}><Trash2 size={13} /></button>
                       </td>
                     </tr>
                   )
                 })}
                 {filasFiltradas.length === 0 && (
-                  <tr><td colSpan={8} className="px-3 py-8 text-center" style={{ color: 'var(--text-dim)' }}>No hay trabajadores con ese filtro.</td></tr>
+                  <tr><td colSpan={13} className="px-3 py-8 text-center" style={{ color: 'var(--text-dim)' }}>No hay exámenes con ese filtro.</td></tr>
                 )}
               </tbody>
             </table>
           </div>
 
-          {datos.examenes.length > 0 && (
+          {sinExamen.length > 0 && (
             <details className="mt-4 rounded-xl p-4" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
               <summary className="text-xs font-semibold cursor-pointer" style={{ color: 'var(--text-dim)' }}>
-                Todos los exámenes registrados ({datos.examenes.length}): para corregir o eliminar uno
+                {sinExamen.length} trabajador(es) activo(s) sin examen registrado
               </summary>
-              <div className="mt-3 overflow-x-auto">
-                <table className="w-full text-xs">
-                  <tbody>
-                    {[...datos.examenes].sort((a, b) => nombreDe(a.user_id).localeCompare(nombreDe(b.user_id), 'es')).map(e => (
-                      <tr key={e.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                        <td className="py-2 pr-3" style={{ color: 'var(--text)' }}>{nombreDe(e.user_id)}</td>
-                        <td className="py-2 pr-3" style={{ color: 'var(--text-dim)' }}>{e.nombre}</td>
-                        <td className="py-2 pr-3" style={{ color: 'var(--text-dim)' }}>{e.estado} · {fmtFecha(e.fecha_realizado)}</td>
-                        <td className="py-2 text-right whitespace-nowrap">
-                          <button onClick={() => setVentana({ tipo: 'examen', examen: e })} className="p-1" title="Editar"><Pencil size={13} /></button>
-                          <button onClick={() => eliminarExamen(e)} className="p-1" title="Eliminar" style={{ color: '#EF4444' }}><Trash2 size={13} /></button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {sinExamen.map(t => (
+                  <button key={t.id} onClick={() => setVentana({ tipo: 'examen', userId: t.id })}
+                    className="px-2 py-1 rounded-md text-xs" style={{ border: '1px solid var(--border)', color: 'var(--text)' }}>
+                    + {t.name}
+                  </button>
+                ))}
               </div>
             </details>
           )}
@@ -590,6 +652,13 @@ export default function SaludOcupacionalPage() {
 
       {pestana === 'recomendaciones' && (
         <div className="rounded-xl overflow-x-auto" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+          <div className="flex justify-end p-3">
+            <button onClick={() => setVentana({ tipo: 'recomendacion' })}
+              className="px-3 py-2 text-xs rounded-lg font-semibold flex items-center gap-1"
+              style={{ border: '1px solid var(--border)', color: 'var(--text)' }}>
+              <FileCheck2 size={14} /> Nueva recomendación
+            </button>
+          </div>
           <table className="w-full text-xs">
             <thead>
               <tr style={{ color: 'var(--text-faint)', borderBottom: '1px solid var(--border)' }}>
@@ -641,7 +710,7 @@ export default function SaludOcupacionalPage() {
                 )
               })}
               {datos.recomendaciones.length === 0 && (
-                <tr><td colSpan={8} className="px-3 py-8 text-center" style={{ color: 'var(--text-dim)' }}>Todavía no hay recomendaciones.</td></tr>
+                <tr><td colSpan={8} className="px-3 py-8 text-center" style={{ color: 'var(--text-dim)' }}>Todavía no hay recomendaciones para firma.</td></tr>
               )}
             </tbody>
           </table>
@@ -679,6 +748,38 @@ export default function SaludOcupacionalPage() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {resultado && (
+        <Dialogo titulo="Matriz cargada">
+          <p className="text-sm mb-3" style={{ color: 'var(--text)' }}>
+            Leí {resultado.leidas} fila(s): {resultado.creados} examen(es) nuevo(s) y {resultado.actualizados} actualizado(s).
+          </p>
+          {resultado.omitidos.length > 0 ? (
+            <>
+              <p className="text-xs mb-2" style={{ color: '#D97706' }}>
+                {resultado.omitidos.length} fila(s) no se cargaron. Corríjalas en el Excel y vuelva a subir el archivo:
+              </p>
+              <div className="rounded-lg overflow-x-auto max-h-64" style={{ border: '1px solid var(--border)' }}>
+                <table className="w-full text-xs">
+                  <tbody>
+                    {resultado.omitidos.map((o, i) => (
+                      <tr key={i} style={{ borderBottom: '1px solid var(--border)' }}>
+                        <td className="px-3 py-2 whitespace-nowrap" style={{ color: 'var(--text-faint)' }}>Fila {o.fila}</td>
+                        <td className="px-3 py-2" style={{ color: 'var(--text-dim)' }}>{o.motivo}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : (
+            <p className="text-xs" style={{ color: '#059669' }}>Todas las filas quedaron cargadas.</p>
+          )}
+          <div className="flex justify-end mt-5">
+            <button onClick={() => setResultado(null)} className="terra-btn px-4 py-2 text-sm">Cerrar</button>
+          </div>
+        </Dialogo>
       )}
 
       {ventana?.tipo === 'examen' && (

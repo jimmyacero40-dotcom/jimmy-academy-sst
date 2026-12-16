@@ -20,7 +20,7 @@ export async function GET() {
       .eq('company_id', companyId).eq('active', true).is('retired_at', null)
       .order('name'),
     supabase.from('salud_examenes')
-      .select('id, user_id, tipo, nombre, estado, fecha_realizado, vence, prestador, concepto, observacion')
+      .select('id, user_id, tipo, nombre, estado, fecha_realizado, vence, prestador, concepto, observacion, cargo, recomendaciones, accion, seguimiento')
       .eq('company_id', companyId)
       .order('fecha_realizado', { ascending: false, nullsFirst: false }),
     supabase.from('salud_recomendaciones')
