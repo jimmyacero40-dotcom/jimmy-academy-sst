@@ -14,7 +14,7 @@ import { getCustomQuestions, saveCustomQuestions, type CustomQuestion } from '@/
 import { generateCertificatePNG } from '@/lib/generate-certificate'
 import SignaturePad from '@/components/SignaturePad'
 
-type Phase = 'slides' | 'edit-questions' | 'quiz' | 'result' | 'signing' | 'certificate'
+type Phase = 'slides' | 'edit-questions' | 'quiz' | 'result' | 'firma-pendiente' | 'signing' | 'certificate'
 type Question = { q: string; options: string[]; correct: number; explanation: string }
 
 function generateQuestionsFromContent(texts: string[], title: string): Question[] {
@@ -402,6 +402,9 @@ export default function TrainingDetailPage() {
   const [inscripcion, setInscripcion] = useState<{ id: string; progreso: number } | null>(null)
   const [retomar, setRetomar] = useState<number | null>(null)
   const [cerradaParaMi, setCerradaParaMi] = useState<string | null | undefined>(undefined)
+  /** Calificación ya aprobada y guardada: el certificado falta por firmar. */
+  const [puntajeGuardado, setPuntajeGuardado] = useState<number | null>(null)
+  const [errorResultado, setErrorResultado] = useState(false)
 
   useEffect(() => {
     if (!isWorker || !courseId) return
@@ -414,6 +417,13 @@ export default function TrainingDetailPage() {
         // inscripción: el trabajador entraba a una capacitación vencida y la
         // respondía como si siguiera abierta.
         if (mia.puedeResponder === false) { setCerradaParaMi(mia.cierra ?? null); return }
+        // Ya aprobó: no se vuelve a contestar. Solo falta firmar el certificado.
+        if (mia.score !== null && mia.score !== undefined && mia.status !== 'completed') {
+          setInscripcion({ id: mia.id, progreso: Number(mia.progreso) || 0 })
+          setPuntajeGuardado(Number(mia.score))
+          setPhase('firma-pendiente')
+          return
+        }
         setInscripcion({ id: mia.id, progreso: Number(mia.progreso) || 0 })
         // No se salta solo: se ofrece. Retomar sin avisar deja a alguien que
         // quería repasar desde el principio en mitad del curso sin saber por qué.
@@ -466,7 +476,9 @@ export default function TrainingDetailPage() {
 
   /** Salir. Si quedó a medias, se pregunta antes y se guarda dónde iba. */
   const salir = () => {
-    const aMedias = !!inscripcion && phase !== 'certificate' && phase !== 'result'
+    // Aprobada y sin firmar también se pregunta: el certificado no está hecho.
+    const aMedias = !!inscripcion && phase !== 'certificate' && phase !== 'firma-pendiente'
+      && (phase !== 'result' || passed)
     if (aMedias) { setConfirmarSalida(true); return }
     router.push(backPath)
   }
@@ -505,6 +517,17 @@ export default function TrainingDetailPage() {
       setAnswered(false)
     } else {
       setPhase('result')
+      // Si aprobó, la calificación se guarda ya, antes de firmar.
+      if (passed && inscripcion) {
+        const pct = Math.round((score / questions.length) * 100)
+        setPuntajeGuardado(pct)
+        fetch(`/api/enrollments/${inscripcion.id}`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ score: pct, progreso: slideCount, progreso_total: slideCount }),
+        })
+          .then(r => setErrorResultado(!r.ok))
+          .catch(() => setErrorResultado(true))
+      }
     }
   }
 
@@ -562,7 +585,7 @@ export default function TrainingDetailPage() {
     const durationMap: Record<string, string> = { '2h': '2 horas', '4h': '4 horas', '6h': '6 horas', '8h': '8 horas', '12h': '12 horas', '16h': '16 horas', '20h': '20 horas', '24h': '24 horas', '40h': '40 horas' }
     const dur = training?.duration || '8h'
     const durationLabel = durationMap[dur] || dur
-    const nota = `${Math.round((score / questions.length) * 100)}%`
+    const nota = `${puntajeGuardado ?? Math.round((score / questions.length) * 100)}%`
 
     try {
       const res = await fetch('/api/certificates', {
@@ -577,6 +600,7 @@ export default function TrainingDetailPage() {
           expires: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
           duration: durationLabel,
           score: nota,
+          firma: employeeSignature,
         }),
       })
       const guardado = await res.json()
@@ -744,7 +768,9 @@ export default function TrainingDetailPage() {
           titulo="¿Salir sin terminar?"
           cuerpo={phase === 'slides'
             ? `Va en la diapositiva ${currentSlide + 1} de ${slideCount}. Se guarda por dónde va y puede seguir después desde ahí.`
-            : 'La capacitación no está terminada. Si sale ahora, tendrá que volver a hacer la evaluación.'}
+            : (phase === 'result' || phase === 'signing')
+              ? 'Ya aprobó la evaluación, pero el certificado no está firmado. Si sale ahora, podrá firmarlo después desde SSTudio.'
+              : 'La capacitación no está terminada. Si sale ahora, tendrá que volver a hacer la evaluación.'}
           aceptar="Sí, salir"
           cancelar="Seguir aquí"
           onAceptar={salirDeVerdad}
@@ -771,6 +797,7 @@ export default function TrainingDetailPage() {
               {phase === 'result' && 'Resultado de la Evaluación'}
               {phase === 'signing' && 'Constancia de Capacitación — Firma del Participante'}
               {phase === 'certificate' && 'Certificado de Capacitación'}
+              {phase === 'firma-pendiente' && 'Certificado pendiente de firma'}
             </p>
           </div>
           {phase === 'slides' && (
@@ -1115,9 +1142,15 @@ export default function TrainingDetailPage() {
               ))}
             </div>
             {passed ? (
-              <button onClick={() => setPhase('signing')} className="terra-btn w-full py-3 justify-center">
-                <Award size={18} /> Firmar y Generar Certificado
-              </button>
+              <>
+                <div className="mb-4 p-3 rounded-xl text-sm text-left" style={{ background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.4)', color: 'var(--text)' }}>
+                  <strong>Falta un paso:</strong> tu certificado todavía no está generado. Tu aprobación ya quedó guardada: toca el botón para firmarlo.
+                  {errorResultado && <span className="block mt-1" style={{ color: '#EF4444' }}>No se pudo guardar tu aprobación. Revisa tu conexión antes de salir.</span>}
+                </div>
+                <button onClick={() => setPhase('signing')} className="terra-btn w-full py-3 justify-center">
+                  <Award size={18} /> Firmar y Generar Certificado
+                </button>
+              </>
             ) : (
               <div className="flex gap-3">
                 <button onClick={() => router.push(backPath)}
@@ -1128,6 +1161,25 @@ export default function TrainingDetailPage() {
                 </button>
               </div>
             )}
+          </div>
+        </motion.div>
+      )}
+
+      {/* ═══ APROBADA, FALTA FIRMAR ═══ */}
+      {phase === 'firma-pendiente' && (
+        <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }}>
+          <div className="terra-card p-8 text-center max-w-lg mx-auto">
+            <div className="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-5"
+              style={{ background: 'rgba(245,158,11,0.15)', border: '2px solid #F59E0B' }}>
+              <Award size={36} style={{ color: '#F59E0B' }} />
+            </div>
+            <h2 className="text-2xl font-black mb-2" style={{ color: 'var(--text)' }}>Evaluación aprobada</h2>
+            <p className="text-sm mb-6" style={{ color: 'var(--text-dim)' }}>
+              Aprobaste con {puntajeGuardado ?? 0}%. Solo falta firmar para generar tu certificado. No necesitas volver a contestar.
+            </p>
+            <button onClick={() => setPhase('signing')} className="terra-btn w-full py-3 justify-center">
+              <Award size={18} /> Firmar y Generar Certificado
+            </button>
           </div>
         </motion.div>
       )}

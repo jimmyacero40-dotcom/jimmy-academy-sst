@@ -45,6 +45,18 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     if (!status) updates.status = 'in_progress'
   }
 
+  // La calificación de una evaluación aprobada se guarda antes de firmar el
+  // certificado. Sin esto, cerrar la app en la pantalla de resultado borraba
+  // la aprobación y el trabajador tenía que volver a contestar.
+  if (score !== undefined && status !== 'completed') {
+    const n = Math.round(Number(score))
+    if (!Number.isFinite(n) || n < 0 || n > 100) {
+      return NextResponse.json({ error: 'Calificación inválida' }, { status: 400 })
+    }
+    updates.score = n
+    if (!status) updates.status = 'in_progress'
+  }
+
   if (!Object.keys(updates).length) {
     return NextResponse.json({ error: 'Nada que actualizar' }, { status: 400 })
   }

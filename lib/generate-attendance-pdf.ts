@@ -34,6 +34,45 @@ function getImgDims(src: string): Promise<{ w: number; h: number }> {
 }
 
 /**
+ * Las firmas se guardan con trazo gris claro y en la hoja impresa casi no se
+ * leían. Se pasan a tinta negra y más densa; la forma no cambia.
+ */
+function oscurecerFirma(src: string): Promise<string> {
+  return new Promise(resolve => {
+    const img = new window.Image()
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas')
+        c.width = img.naturalWidth
+        c.height = img.naturalHeight
+        const ctx = c.getContext('2d')
+        if (!ctx) return resolve(src)
+        ctx.drawImage(img, 0, 0)
+        const d = ctx.getImageData(0, 0, c.width, c.height)
+        const px = d.data
+        for (let i = 0; i < px.length; i += 4) {
+          const a = px[i + 3] / 255
+          if (a === 0) continue
+          const lum = (px[i] + px[i + 1] + px[i + 2]) / 3
+          // Lo que no es papel se vuelve tinta negra, con más densidad.
+          const tinta = Math.min(1, ((255 - lum) / 255) * a * 2.2)
+          px[i] = 0
+          px[i + 1] = 0
+          px[i + 2] = 0
+          px[i + 3] = Math.round(tinta * 255)
+        }
+        ctx.putImageData(d, 0, 0)
+        resolve(c.toDataURL('image/png'))
+      } catch {
+        resolve(src)
+      }
+    }
+    img.onerror = () => resolve(src)
+    img.src = src
+  })
+}
+
+/**
  * El AVC-FR05 tal como está en papel: hoja carta, vertical, y el formato
  * completo —encabezado, temario, los veinte renglones de participantes y la
  * firma del capacitador— en una sola hoja. Quien lo imprime para la charla
@@ -82,8 +121,12 @@ export async function generateAttendancePDF(p: AttendancePDFParams): Promise<Blo
 
   // Firmas de los participantes: se miden antes para no deformarlas.
   const sigDims: Record<number, { w: number; h: number }> = {}
+  const sigTinta: Record<number, string> = {}
   for (let r = 0; r < p.participants.length; r++) {
-    if (p.participants[r]?.signature) sigDims[r] = await getImgDims(p.participants[r].signature!)
+    const original = p.participants[r]?.signature
+    if (!original) continue
+    sigTinta[r] = await oscurecerFirma(original)
+    sigDims[r] = await getImgDims(sigTinta[r])
   }
 
   const justifyLine = (line: string, x: number, y: number, maxW: number, isLast: boolean) => {
@@ -285,10 +328,10 @@ export async function generateAttendancePDF(p: AttendancePDFParams): Promise<Blo
         try {
           const { w: iw, h: ih } = sigDims[r]
           const aspect = iw / (ih || 1)
-          const maxH = rowH - 1.5, maxW = COL.firma - 4
+          const maxH = rowH - 0.6, maxW = COL.firma - 2
           const drawH = Math.min(maxH, maxW / aspect)
           const drawW = drawH * aspect
-          doc.addImage(part.signature, 'PNG',
+          doc.addImage(sigTinta[r], 'PNG',
             xFir + (COL.firma - drawW) / 2, y + (rowH - drawH) / 2, drawW, drawH)
         } catch {}
       }

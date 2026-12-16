@@ -8,9 +8,11 @@ export async function GET() {
 
   const companyId = await getActiveCompanyId()
 
+  // La firma de la capacitación (firma_asistencia) pesa lo que una imagen: no
+  // se manda en cada consulta de certificados, solo la lista de asistencia la usa.
   let query = supabase
     .from('certificates')
-    .select('*')
+    .select('id, user_id, company_id, code, name, cedula, course, issued, expires, duration, score, created_at')
     .order('created_at', { ascending: false })
 
   if (companyId) query = query.eq('company_id', companyId)
@@ -55,6 +57,11 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json()
   const { name, cedula, course, issued, expires, duration, score } = body
+  // La firma que dibujó al certificarse: va a la lista de asistencia de esta
+  // capacitación. Solo se acepta una imagen, y con un tamaño razonable.
+  const firmaValida: string | null = typeof body.firma === 'string'
+    && /^data:image\/(png|jpe?g);base64,/.test(body.firma) && body.firma.length < 400000
+    ? body.firma : null
   const trainingId = Number(body.training_id) || 0
 
   if (!name || !course) {
@@ -72,6 +79,14 @@ export async function POST(req: NextRequest) {
     .limit(1).maybeSingle()
 
   let data = yaTiene
+  // Si ya tenía certificado de esta capacitación y no tiene firma guardada, se
+  // guarda ahora: así la lista de asistencia la tiene aunque haya repetido.
+  if (data && !data.firma_asistencia && firmaValida) {
+    const { data: conFirma } = await supabase
+      .from('certificates').update({ firma_asistencia: firmaValida })
+      .eq('id', data.id).select().single()
+    if (conFirma) data = conFirma
+  }
   if (!data) {
     // Dos personas pueden terminar en el mismo instante y pedir el mismo
     // consecutivo. Se reintenta en vez de darle el fallo a quien estudió.
@@ -91,6 +106,7 @@ export async function POST(req: NextRequest) {
           expires,
           duration: duration || '8 horas',
           score: score || '100%',
+          firma_asistencia: firmaValida,
         })
         .select()
         .single()

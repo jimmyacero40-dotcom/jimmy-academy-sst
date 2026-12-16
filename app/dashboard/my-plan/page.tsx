@@ -160,6 +160,22 @@ export default function MyPlanPage() {
           style={{ height: 72, width: 'auto', background: '#fff', borderRadius: 12, padding: '8px 14px' }} />
       </div>
 
+      {/* Evaluación aprobada que todavía no se ha firmado: el certificado falta. */}
+      {!loading && enrollments.filter(e => e.status !== 'completed' && e.score !== null).map(e => (
+        <div key={e.id} className="mb-5 p-4 rounded-xl flex flex-col sm:flex-row sm:items-center gap-3"
+          style={{ background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.4)' }}>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-bold" style={{ color: 'var(--text)' }}>Falta firmar tu certificado</p>
+            <p className="text-xs" style={{ color: 'var(--text-dim)' }}>
+              Aprobaste «{e.trainings.title}» con {e.score}%. El certificado todavía no se ha generado.
+            </p>
+          </div>
+          <button onClick={() => startCourse(e)} className="terra-btn px-4 py-2.5 justify-center text-sm">
+            <Award size={16} /> Firmar certificado
+          </button>
+        </div>
+      ))}
+
       {/* En el celular el título y los números se montaban uno encima del
           otro: iban lado a lado sin permiso para bajar de renglón, y a 375px
           no caben. Ahora se apilan, y solo se ponen lado a lado cuando hay

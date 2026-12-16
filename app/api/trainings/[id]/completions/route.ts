@@ -68,7 +68,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   //    - Apply date range on `issued` only when both params are present
   let q = supabase
     .from('certificates')
-    .select('user_id, name, cedula, course, issued')
+    .select('user_id, name, cedula, course, issued, firma_asistencia')
     .eq('course', training.title)
 
   if (companyId) q = q.eq('company_id', companyId)
@@ -96,7 +96,9 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         supabase.from('signatures').select('signature_data').eq('user_id', c.user_id).limit(1).single(),
       ])
       cargo         = usrRes.data?.cargo || ''
-      signatureData = sigRes.data?.signature_data || null
+      // La firma que dibujó al certificarse en esta capacitación manda; si no
+      // la hay, la firma guardada en «Mi Firma».
+      signatureData = c.firma_asistencia || sigRes.data?.signature_data || null
     }
 
     participants.push({
