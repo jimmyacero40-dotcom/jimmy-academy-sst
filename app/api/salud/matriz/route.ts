@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { requierePermiso } from '@/lib/get-company'
 import { exportarMatrizSalud, leerMatrizSalud, nombreDeTipo, type FilaExportar } from '@/lib/salud-matriz'
-import { hoyBogota } from '@/lib/salud'
+import { hoyBogota, sumarMesesISO } from '@/lib/salud'
 
 /**
  * La matriz de exámenes médicos en Excel. Bajarla sirve para copiarla al libro
@@ -20,7 +20,7 @@ export async function GET() {
   if (!authorized || !companyId) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const [usuarios, examenes] = await Promise.all([
-    supabase.from('users').select('id, name, cedula, cargo')
+    supabase.from('users').select('id, name, cedula, cargo, cargo_id')
       .eq('company_id', companyId).eq('active', true).is('retired_at', null),
     supabase.from('salud_examenes')
       .select('user_id, tipo, nombre, fecha_realizado, vence, cargo, recomendaciones, accion, seguimiento')
@@ -29,6 +29,12 @@ export async function GET() {
   if (usuarios.error || examenes.error) {
     return NextResponse.json({ error: (usuarios.error || examenes.error)!.message }, { status: 500 })
   }
+
+  // La periodicidad sale del cargo del profesiograma. Sin cargo, o si el examen
+  // trae su propia fecha de próximo, no se calcula nada: la fecha que manda es la escrita.
+  const { data: cargos } = await supabase.from('salud_cargos')
+    .select('id, periodicidad_meses').eq('company_id', companyId)
+  const mesesDeCargo = new Map((cargos ?? []).map((c: any) => [c.id, c.periodicidad_meses]))
 
   const persona = new Map((usuarios.data ?? []).map((u: any) => [u.id, u]))
   const filas: FilaExportar[] = (examenes.data ?? [])
@@ -42,7 +48,10 @@ export async function GET() {
         fecha_realizado: String(e.fecha_realizado).slice(0, 10),
         tipo: e.tipo,
         nombre_examen: e.nombre || nombreDeTipo(e.tipo),
-        vence: e.vence ? String(e.vence).slice(0, 10) : null,
+        vence: e.vence ? String(e.vence).slice(0, 10)
+          : (u.cargo_id && mesesDeCargo.has(u.cargo_id) && e.fecha_realizado
+            ? sumarMesesISO(String(e.fecha_realizado).slice(0, 10), mesesDeCargo.get(u.cargo_id))
+            : null),
         recomendaciones: e.recomendaciones ?? null,
         accion: e.accion ?? null,
         seguimiento: e.seguimiento ?? null,

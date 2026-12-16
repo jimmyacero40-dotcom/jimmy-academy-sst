@@ -123,6 +123,9 @@ export const PERMISOS_POR_ROL: Record<string, string[]> = {
   // entra a la matriz ni al Radar —lo que propone pasa por la revisión de
   // SST— ni al portal del trabajador, que es de la cuenta personal.
   comite: ['comites.ver', 'comites.actas'],
+  // Talento humano: lo que el profesiograma le exige a cada cargo y el estado de cada
+  // trabajador. Edita personal y exámenes, pero no toca cuentas ni permisos.
+  talento_humano: ['personal.ver', 'personal.editar', 'sst.salud.ver', 'sst.salud.gestionar'],
   analista_sst: [
     'personal.ver', 'formacion.ver',
     'sst.entregas.ver', 'sst.entregas.registrar',
@@ -145,6 +148,7 @@ export const ROLES: { id: string; label: string; descripcion: string; color: str
   { id: 'analista_sst', label: 'Analista SST',     color: '#14B8A6', descripcion: 'entregas y consulta de lo del SG-SST' },
   { id: 'responsable', label: 'Responsable de acción', color: '#6366F1', descripcion: 'ejecuta las acciones de los reportes que se le asignan' },
   { id: 'comite',     label: 'Comités',            color: '#A855F7', descripcion: 'levanta las actas de su comité y propone acciones a la matriz' },
+  { id: 'talento_humano', label: 'Talento humano', color: '#EC4899', descripcion: 'consulta y edita personal y exámenes médicos, sin cambiar cuentas ni permisos' },
   { id: 'admin',      label: 'Administrador',      color: '#F59E0B', descripcion: 'gestión del personal y SSTudio' },
   { id: 'superadmin', label: 'Superadministrador', color: '#EF4444', descripcion: 'control total de la plataforma' },
 ]

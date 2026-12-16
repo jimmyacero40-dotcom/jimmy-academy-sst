@@ -14,7 +14,7 @@ import { HeartPulse, Loader2, AlertTriangle, CheckCircle2, CalendarPlus, Trash2,
 import SignaturePad from '@/components/SignaturePad'
 import {
   TIPOS_EXAMEN, CONCEPTOS, TIPOS_RECOMENDACION, ESTADOS_RECOMENDACION, ESTADOS_CITA, VIGENCIA,
-  vigencia, fmtFecha, fmtFechaHora,
+  vigencia, fmtFecha, fmtFechaHora, BLOQUES_CARGO, ETIQUETA_EXAMEN_CARGO,
 } from '@/lib/salud'
 
 interface Examen {
@@ -30,7 +30,11 @@ interface Cita {
   id: string; recomendacion_id: string | null; fecha: string; hora: string | null
   lugar: string | null; motivo: string; estado: string
 }
-interface Datos { examenes: Examen[]; recomendaciones: Recomendacion[]; citas: Cita[] }
+interface Datos {
+  examenes: Examen[]; recomendaciones: Recomendacion[]; citas: Cita[]
+  cargo: { id: string; nombre: string; periodicidad_meses: number; examenes: { bloque: string; examen: string }[] } | null
+  cargos: { id: string; nombre: string }[]
+}
 
 const CAMPO = 'terra-input w-full py-2 text-sm'
 
@@ -135,6 +139,63 @@ function TarjetaRecomendacion({ rec, onFirmada }: { rec: Recomendacion; onFirmad
   )
 }
 
+/** Mi cargo: lo escoge una sola vez; de él salen los exámenes que le corresponden. */
+function TarjetaCargo({ datos, onGuardado }: { datos: Datos; onGuardado: () => void }) {
+  const [escogido, setEscogido] = useState('')
+  const [guardando, setGuardando] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function guardar() {
+    if (!escogido) return
+    setGuardando(true); setError(null)
+    const r = await fetch('/api/mi-salud/cargo', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cargo_id: escogido }),
+    })
+    const d = await r.json().catch(() => ({}))
+    setGuardando(false)
+    if (!r.ok) { setError(d?.error ?? 'No se pudo guardar su cargo'); return }
+    onGuardado()
+  }
+
+  if (!datos.cargo) {
+    return (
+      <Seccion titulo="Mi cargo"
+        ayuda="Escoja el cargo con el que entró a la empresa. De él salen los exámenes médicos que le corresponden.">
+        <div className="flex flex-wrap items-center gap-2">
+          <select value={escogido} onChange={e => setEscogido(e.target.value)} className={CAMPO} style={{ maxWidth: 360 }}>
+            <option value="">Escoja su cargo…</option>
+            {datos.cargos.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+          </select>
+          <button onClick={guardar} disabled={!escogido || guardando} className="terra-btn px-4 py-2 text-sm">
+            {guardando && <Loader2 size={14} className="animate-spin" />} Guardar mi cargo
+          </button>
+        </div>
+        {error && <p className="text-xs mt-2" style={{ color: '#EF4444' }}>{error}</p>}
+      </Seccion>
+    )
+  }
+
+  const cargo = datos.cargo
+  const grupos = BLOQUES_CARGO
+    .map(b => ({ ...b, items: cargo.examenes.filter(e => e.bloque === b.id).map(e => ETIQUETA_EXAMEN_CARGO[e.examen] ?? e.examen) }))
+    .filter(b => b.items.length > 0)
+  return (
+    <Seccion titulo="Mi cargo"
+      ayuda={`Cargo: ${cargo.nombre}. Si no es el correcto, escriba a SST o a talento humano.`}>
+      <div className="space-y-3">
+        {grupos.map(b => (
+          <div key={b.id}>
+            <p className="text-xs font-semibold mb-1" style={{ color: 'var(--text)' }}>
+              {b.label}{b.id === 'periodico' ? ` · cada ${cargo.periodicidad_meses} meses` : ''}
+            </p>
+            <p className="text-xs" style={{ color: 'var(--text-dim)' }}>{b.items.join(' · ')}</p>
+          </div>
+        ))}
+      </div>
+    </Seccion>
+  )
+}
+
 export default function MiSaludPage() {
   const [datos, setDatos] = useState<Datos | null>(null)
   const [cargando, setCargando] = useState(true)
@@ -232,6 +293,8 @@ export default function MiSaludPage() {
           <button onClick={() => setAviso(null)} className="font-semibold">Cerrar</button>
         </div>
       )}
+
+      <TarjetaCargo datos={datos} onGuardado={cargar} />
 
       <Seccion titulo="Recomendaciones médicas"
         ayuda="Son las que SST le publicó después de sus exámenes. Revísela y fírmela cuando esté de acuerdo.">

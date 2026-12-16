@@ -94,9 +94,13 @@ export function sumarMesesISO(fecha: string, meses: number): string {
  * la periodicidad por defecto sobre la fecha en que se hizo. Es lo mismo que
  * la columna PRÓXIMO EXAMEN del Excel.
  */
-export function proximoExamen(fechaRealizado: string | null | undefined, vence: string | null | undefined): string | null {
+export function proximoExamen(
+  fechaRealizado: string | null | undefined,
+  vence: string | null | undefined,
+  meses: number = MESES_POR_DEFECTO,
+): string | null {
   if (vence) return vence.slice(0, 10)
-  if (fechaRealizado) return sumarMesesISO(fechaRealizado, MESES_POR_DEFECTO)
+  if (fechaRealizado) return sumarMesesISO(fechaRealizado, meses)
   return null
 }
 
@@ -152,3 +156,38 @@ export function fmtFechaHora(ts: string | null | undefined): string {
 export const FIRMA_MAX_CARACTERES = 400000
 export const esFirmaValida = (f: unknown): f is string =>
   typeof f === 'string' && /^data:image\/(png|jpe?g);base64,/.test(f) && f.length < FIRMA_MAX_CARACTERES
+
+
+/* ── Profesiograma ─────────────────────────────────────────────────────────
+ * Cada cargo tiene su lista de exámenes por bloque. Las claves son las que
+ * guarda la tabla salud_cargo_examenes; si se agrega un examen nuevo, va aquí
+ * con su etiqueta para que aparezca en la pantalla. */
+
+export const BLOQUES_CARGO: { id: string; label: string; corto: string }[] = [
+  { id: 'ingreso', label: 'Ingreso (preingreso)', corto: 'Ingreso' },
+  { id: 'periodico', label: 'Periódico', corto: 'Periódico' },
+  { id: 'cambio_ocupacion', label: 'Cambio de ocupación', corto: 'Cambio' },
+  { id: 'reintegro', label: 'Reintegro o posincapacidad', corto: 'Reintegro' },
+  { id: 'egreso', label: 'Egreso', corto: 'Egreso' },
+]
+
+export const EXAMENES_CARGO: { id: string; label: string; grupo: 'evaluacion' | 'enfasis' | 'complementario' }[] = [
+  { id: 'evaluacion_medica', label: 'Evaluación médica', grupo: 'evaluacion' },
+  { id: 'enfasis_osteomuscular', label: 'Énfasis osteomuscular', grupo: 'enfasis' },
+  { id: 'enfasis_cardiovascular', label: 'Énfasis cardiovascular', grupo: 'enfasis' },
+  { id: 'enfasis_manipulacion_alimentos', label: 'Énfasis manipulación de alimentos', grupo: 'enfasis' },
+  { id: 'enfasis_alturas', label: 'Énfasis alturas', grupo: 'enfasis' },
+  { id: 'visiometria', label: 'Visiometría', grupo: 'complementario' },
+  { id: 'optometria', label: 'Optometría', grupo: 'complementario' },
+  { id: 'audiometria', label: 'Audiometría', grupo: 'complementario' },
+  { id: 'espirometria', label: 'Espirometría', grupo: 'complementario' },
+  { id: 'colinesterasa', label: 'Colinesterasa', grupo: 'complementario' },
+  { id: 'glicemia', label: 'Glicemia', grupo: 'complementario' },
+  { id: 'perfil_lipidico', label: 'Perfil lipídico', grupo: 'complementario' },
+  { id: 'koh_frotis_coprologico', label: 'KOH uñas, frotis faríngeo, coprológico', grupo: 'complementario' },
+  { id: 'ekg', label: 'EKG (mayores de 45 años)', grupo: 'complementario' },
+  { id: 'test_psicologico', label: 'Test psicológico', grupo: 'complementario' },
+  { id: 'psicosensometrica', label: 'Prueba psicosensométrica', grupo: 'complementario' },
+]
+
+export const ETIQUETA_EXAMEN_CARGO = Object.fromEntries(EXAMENES_CARGO.map(e => [e.id, e.label]))

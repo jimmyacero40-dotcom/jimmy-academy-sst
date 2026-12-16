@@ -243,6 +243,12 @@ const PORTERO_NAV = [
 // ── Consulta navigation ───────────────────────────────────────────
 // Cuenta de solo lectura. Ve el movimiento de todas las porterías sin tener
 // ninguna asignada, y no entra a las pantallas donde se registra o se configura.
+// Talento humano: el personal y los exámenes médicos, que son lo que le toca.
+const TALENTO_NAV = [
+  { href: '/dashboard/users',             icon: Users,          label: 'Personal' },
+  { href: '/dashboard/gestion-sst/salud', icon: HeartPulse,     label: 'Exámenes médicos' },
+]
+
 const CONSULTA_NAV = [
   { href: '/dashboard/control-operativo', icon: ArrowLeftRight, label: 'Movimientos' },
   { href: '/dashboard/users',             icon: Users,          label: 'Personas' },
@@ -307,6 +313,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
    * sirve para levantar las actas y nada más.
    */
   const esComite = userRole === 'comite'
+  const esTalento = userRole === 'talento_humano'
   const puedeRepartir = permisosDelUsuario.includes('sst.entregas.registrar')
     || permisosDelUsuario.includes('sst.entregas.ver')
 
@@ -513,7 +520,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const enlacesDeLaBarra: EnlaceTrabajador[] =
     isPortero ? PORTERO_NAV
       : isConsulta ? CONSULTA_NAV
-        : enlacesTrabajador
+        : esTalento ? TALENTO_NAV
+          : enlacesTrabajador
   const conBarraInferior = !sessionLoading && !isAdmin && enlacesDeLaBarra.length > 0
 
   return (
@@ -590,10 +598,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 <div key={i} className="h-8 rounded-lg animate-pulse" style={{ background: 'var(--sidebar-skeleton, rgba(255,255,255,0.06))' }} />
               ))}
             </div>
-          ) : isPortero || isConsulta ? (
+          ) : isPortero || isConsulta || esTalento ? (
             /* ── Portero (ingreso/salida) y Consulta (solo lectura) ── */
             <div className="pt-1 space-y-0.5">
-              {(isConsulta ? CONSULTA_NAV : PORTERO_NAV).map(({ href, icon: Icon, label }) => {
+              {(esTalento ? TALENTO_NAV : isConsulta ? CONSULTA_NAV : PORTERO_NAV).map(({ href, icon: Icon, label }) => {
                 const active = isActive(href)
                 return (
                   <Link key={href} href={href}

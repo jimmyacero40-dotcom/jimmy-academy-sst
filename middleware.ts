@@ -46,6 +46,8 @@ export default withAuth(
     // empresa, así que conserva su portal: su perfil, sus capacitaciones y
     // sus reportes. Lo que no ve es la matriz ni el Radar.
     const isComite = role === 'comite'
+    // Talento humano: personal y exámenes médicos, nada más de la plataforma.
+    const isTalento = role === 'talento_humano'
 
     const permisos = (token?.permissions as string[] | null | undefined) ?? []
     const puedeEntregas = permisos.includes('sst.entregas.registrar')
@@ -87,7 +89,8 @@ export default withAuth(
     // Tú Cuentas, no entra a la consola donde se ven las respuestas de todos.
     if (path.startsWith('/dashboard/gestion-sst')) {
       const esEntregas = path.startsWith('/dashboard/gestion-sst/entregas')
-      if (!isAdmin && !isConsulta && !isEntregador && !(esEntregas && puedeEntregas)) {
+      const esSalud = path.startsWith('/dashboard/gestion-sst/salud')
+      if (!isAdmin && !isConsulta && !isEntregador && !(esEntregas && puedeEntregas) && !(isTalento && esSalud)) {
         return NextResponse.redirect(new URL('/dashboard', req.url))
       }
     }
@@ -201,6 +204,19 @@ export default withAuth(
       }
       if (!permite(RUTAS_ENTREGADOR)) {
         return NextResponse.redirect(new URL('/dashboard/gestion-sst/entregas', req.url))
+      }
+      return NextResponse.next()
+    }
+
+    if (isTalento) {
+      const RUTAS_TALENTO = [
+        '/dashboard', '/dashboard/users', '/dashboard/worker-profiles',
+        '/dashboard/gestion-sst/salud', '/dashboard/settings', '/dashboard/configuracion',
+      ]
+      // Los retirados y las cuentas de acceso son de administración, no de talento humano.
+      const esRetirados = path.startsWith('/dashboard/users/retirados')
+      if (path === '/dashboard' || esRetirados || !permite(RUTAS_TALENTO)) {
+        return NextResponse.redirect(new URL('/dashboard/users', req.url))
       }
       return NextResponse.next()
     }

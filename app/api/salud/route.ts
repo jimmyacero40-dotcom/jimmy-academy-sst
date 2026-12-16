@@ -16,7 +16,7 @@ export async function GET() {
 
   const [usuarios, examenes, recomendaciones, citas] = await Promise.all([
     supabase.from('users')
-      .select('id, name, cedula, cargo, area')
+      .select('id, name, cedula, cargo, area, cargo_id')
       .eq('company_id', companyId).eq('active', true).is('retired_at', null)
       .order('name'),
     supabase.from('salud_examenes')
@@ -32,11 +32,15 @@ export async function GET() {
       .eq('company_id', companyId)
       .order('fecha', { ascending: true }),
   ])
+  const cargos = await supabase.from('salud_cargos')
+    .select('id, nombre, periodicidad_meses, activo')
+    .eq('company_id', companyId).order('orden')
 
-  const error = usuarios.error || examenes.error || recomendaciones.error || citas.error
+  const error = usuarios.error || examenes.error || recomendaciones.error || citas.error || cargos.error
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
   return NextResponse.json({
+    cargos: cargos.data ?? [],
     trabajadores: usuarios.data ?? [],
     examenes: examenes.data ?? [],
     recomendaciones: recomendaciones.data ?? [],

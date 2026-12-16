@@ -18,12 +18,13 @@ import { HeartPulse, Plus, Search, X, Loader2, Pencil, Trash2, Send, FileCheck2,
 import {
   TIPOS_EXAMEN, CONCEPTOS, TIPOS_RECOMENDACION, ESTADOS_RECOMENDACION, ESTADOS_CITA,
   proximoExamen, alertaExamen, hoyBogota, fmtFecha, fmtFechaHora, ddmmyyyy, type Alerta, type NivelAlerta,
+  BLOQUES_CARGO, EXAMENES_CARGO,
 } from '@/lib/salud'
 
 /** La fecha como se escribe en el Excel: dd/mm/aaaa. */
 const dmy = (iso: string | null | undefined) => (iso ? ddmmyyyy(iso) : '—')
 
-interface Trabajador { id: string; name: string; cedula: string | null; cargo: string | null; area: string | null }
+interface Trabajador { id: string; name: string; cedula: string | null; cargo: string | null; area: string | null; cargo_id: string | null }
 interface Examen {
   id: string; user_id: string; tipo: string; nombre: string; estado: string
   fecha_realizado: string | null; vence: string | null; prestador: string | null
@@ -42,7 +43,7 @@ interface Cita {
 interface Datos { trabajadores: Trabajador[]; examenes: Examen[]; recomendaciones: Recomendacion[]; citas: Cita[] }
 interface ResultadoSubida { creados: number; actualizados: number; leidas: number; omitidos: { fila: number; motivo: string }[] }
 
-type Pestana = 'matriz' | 'recomendaciones' | 'citas'
+type Pestana = 'matriz' | 'obligaciones' | 'profesiograma' | 'recomendaciones' | 'citas'
 type Filtro = 'todos' | NivelAlerta
 type Ventana =
   | { tipo: 'examen'; examen?: Examen; userId?: string }
@@ -349,8 +350,323 @@ function ModalSeguimiento({ recomendacion, onCerrar, onGuardado }: {
   )
 }
 
+/* ── Profesiograma ───────────────────────────────────────────────────────── */
+
+interface CargoRow {
+  id: string; nombre: string; periodicidad_meses: number; factores: string[]; activo: boolean
+  examenes: { bloque: string; examen: string }[]; personas: number
+}
+
+function ModalCargo({ cargo, onCerrar, onGuardado }: { cargo: CargoRow | null; onCerrar: () => void; onGuardado: () => void }) {
+  const [nombre, setNombre] = useState(cargo?.nombre ?? '')
+  const [periodicidad, setPeriodicidad] = useState<number>(cargo?.periodicidad_meses ?? 12)
+  const [activo, setActivo] = useState(cargo?.activo ?? true)
+  const [factoresTexto, setFactoresTexto] = useState((cargo?.factores ?? []).join('\n'))
+  const [marcas, setMarcas] = useState<Set<string>>(() => new Set((cargo?.examenes ?? []).map(e => `${e.bloque}|${e.examen}`)))
+  const [guardando, setGuardando] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  function alternar(clave: string) {
+    setMarcas(prev => {
+      const n = new Set(prev)
+      if (n.has(clave)) n.delete(clave); else n.add(clave)
+      return n
+    })
+  }
+
+  async function guardar() {
+    setGuardando(true); setError(null)
+    const cuerpo = {
+      nombre, periodicidad_meses: periodicidad, activo,
+      factores: factoresTexto.split('\n').map(x => x.trim()).filter(Boolean),
+      examenes: Array.from(marcas).map(k => { const [bloque, examen] = k.split('|'); return { bloque, examen } }),
+    }
+    const r = cargo
+      ? await pedir('PATCH', `/api/salud/cargos?id=${cargo.id}`, cuerpo)
+      : await pedir('POST', '/api/salud/cargos', cuerpo)
+    setGuardando(false)
+    if (!r.ok) { setError(r.error ?? null); return }
+    onGuardado()
+  }
+
+  async function eliminar() {
+    if (!cargo) return
+    if (!confirm(`¿Eliminar el cargo «${cargo.nombre}»? No tiene vuelta atrás.`)) return
+    setGuardando(true); setError(null)
+    const r = await pedir('DELETE', `/api/salud/cargos?id=${cargo.id}`)
+    setGuardando(false)
+    if (!r.ok) { setError(r.error ?? null); return }
+    onGuardado()
+  }
+
+  const campo = 'terra-input w-full py-2 text-sm'
+  return (
+    <Dialogo titulo={cargo ? `Editar cargo: ${cargo.nombre}` : 'Nuevo cargo'} ancho="max-w-4xl">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-x-4">
+        <div className="md:col-span-2">
+          <Campo etiqueta="Nombre del cargo">
+            <input className={campo} value={nombre} maxLength={160} onChange={e => setNombre(e.target.value)} />
+          </Campo>
+        </div>
+        <Campo etiqueta="Cada cuántos meses" ayuda="El próximo examen periódico es la fecha del último más estos meses.">
+          <input type="number" min={1} max={60} className={campo} value={periodicidad}
+            onChange={e => setPeriodicidad(Number(e.target.value))} />
+        </Campo>
+      </div>
+      <label className="flex items-center gap-2 text-xs mb-4" style={{ color: 'var(--text-dim)' }}>
+        <input type="checkbox" checked={activo} onChange={e => setActivo(e.target.checked)} />
+        Activo: se puede escoger al entrar a la empresa. Un cargo inactivo conserva a sus personas.
+      </label>
+
+      <p className="text-xs font-semibold mb-2" style={{ color: 'var(--text-dim)' }}>Exámenes que le corresponden, por bloque</p>
+      <div className="overflow-x-auto rounded-lg mb-4" style={{ border: '1px solid var(--border)' }}>
+        <table className="w-full text-[11px]">
+          <thead>
+            <tr style={{ background: 'var(--bg)', color: 'var(--text-dim)' }}>
+              <th className="text-left px-2 py-2">Examen</th>
+              {BLOQUES_CARGO.map(b => <th key={b.id} className="px-2 py-2 whitespace-nowrap text-center">{b.label}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {EXAMENES_CARGO.map(ex => (
+              <tr key={ex.id} style={{ borderTop: '1px solid var(--border)' }}>
+                <td className="px-2 py-1.5" style={{ color: 'var(--text)' }}>{ex.label}</td>
+                {BLOQUES_CARGO.map(b => {
+                  const clave = `${b.id}|${ex.id}`
+                  return (
+                    <td key={b.id} className="text-center">
+                      <input type="checkbox" checked={marcas.has(clave)} onChange={() => alternar(clave)}
+                        aria-label={`${ex.label} en ${b.label}`} />
+                    </td>
+                  )
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <Campo etiqueta="Factores de riesgo (uno por línea)" ayuda="Son los factores del profesiograma que tiene este cargo. Sirven después para el programa de expuestos.">
+        <textarea className={campo} rows={4} value={factoresTexto} onChange={e => setFactoresTexto(e.target.value)} />
+      </Campo>
+
+      {error && <p className="text-xs mt-1" style={{ color: '#EF4444' }}>{error}</p>}
+      <div className="flex items-center justify-between gap-2 mt-5">
+        <div>
+          {cargo && (
+            <button type="button" onClick={eliminar} disabled={guardando || cargo.personas > 0}
+              className="px-3 py-2 text-xs rounded-lg font-semibold disabled:opacity-40"
+              style={{ border: '1px solid rgba(239,68,68,0.4)', color: '#EF4444' }}
+              title={cargo.personas > 0 ? `Tiene ${cargo.personas} persona(s) asignada(s)` : 'Eliminar cargo'}>
+              Eliminar cargo{cargo.personas > 0 ? ` (tiene ${cargo.personas})` : ''}
+            </button>
+          )}
+        </div>
+        <div className="flex gap-2">
+          <button type="button" onClick={onCerrar} className="px-4 py-2 rounded-lg text-sm font-semibold"
+            style={{ border: '1px solid var(--border)', color: 'var(--text-dim)' }}>Cancelar</button>
+          <button type="button" onClick={guardar} disabled={guardando} className="terra-btn px-4 py-2 text-sm">
+            {guardando && <Loader2 size={14} className="animate-spin" />} Guardar cargo
+          </button>
+        </div>
+      </div>
+    </Dialogo>
+  )
+}
+
+function PanelProfesiograma({ datos, catalogo, onCambio, onAviso }: {
+  datos: Datos; catalogo: CargoRow[]; onCambio: () => void; onAviso: (m: string) => void
+}) {
+  const [busqueda, setBusqueda] = useState('')
+  const [edicion, setEdicion] = useState<CargoRow | 'nuevo' | null>(null)
+
+  const sinCargo = datos.trabajadores.filter(t => !t.cargo_id)
+  const filas = catalogo.filter(c => c.nombre.toLowerCase().includes(busqueda.trim().toLowerCase()))
+
+  async function asignar(userId: string, cargoId: string) {
+    const r = await pedir('PATCH', '/api/salud/personas-cargo', { user_id: userId, cargo_id: cargoId || null })
+    if (!r.ok) onAviso(r.error ?? 'No se pudo asignar el cargo')
+    else onCambio()
+  }
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-3 mb-4">
+        <div className="relative flex-1" style={{ minWidth: 220 }}>
+          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-faint)' }} />
+          <input type="text" placeholder="Buscar cargo…" value={busqueda} onChange={e => setBusqueda(e.target.value)}
+            className="terra-input pl-8 py-2 text-sm w-full" />
+        </div>
+        <p className="text-xs" style={{ color: 'var(--text-dim)' }}>
+          Profesiograma AVC-MT12 · {catalogo.length} cargo(s)
+        </p>
+        <button onClick={() => setEdicion('nuevo')} className="terra-btn px-3 py-2 text-xs">
+          <Plus size={14} /> Nuevo cargo
+        </button>
+      </div>
+
+      <div className="rounded-xl overflow-x-auto mb-6" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+        <table className="w-full text-xs">
+          <thead>
+            <tr style={{ color: 'var(--text-faint)', borderBottom: '1px solid var(--border)' }}>
+              {['Cargo', 'Cada (meses)', 'Ingreso', 'Periódico', 'Cambio', 'Reintegro', 'Egreso', 'Factores', 'Personas', ''].map(h => (
+                <th key={h} className="text-left font-semibold px-3 py-3 whitespace-nowrap">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {filas.map(c => {
+              const cuenta = (b: string) => c.examenes.filter(e => e.bloque === b).length
+              return (
+                <tr key={c.id} style={{ borderBottom: '1px solid var(--border)', opacity: c.activo ? 1 : 0.55 }}>
+                  <td className="px-3 py-2.5 font-semibold" style={{ color: 'var(--text)' }}>
+                    {c.nombre}{!c.activo && <span className="ml-2 text-[10px] font-bold" style={{ color: 'var(--text-faint)' }}>INACTIVO</span>}
+                  </td>
+                  <td className="px-3 py-2.5 text-center" style={{ color: 'var(--text-dim)' }}>{c.periodicidad_meses}</td>
+                  {BLOQUES_CARGO.map(b => <td key={b.id} className="px-3 py-2.5 text-center" style={{ color: 'var(--text-dim)' }}>{cuenta(b.id)}</td>)}
+                  <td className="px-3 py-2.5 text-center" style={{ color: 'var(--text-dim)' }}>{c.factores.length}</td>
+                  <td className="px-3 py-2.5 text-center" style={{ color: 'var(--text-dim)' }}>{c.personas}</td>
+                  <td className="px-3 py-2.5">
+                    <button onClick={() => setEdicion(c)} className="px-2 py-1 rounded-md font-semibold"
+                      style={{ border: '1px solid var(--border)', color: 'var(--text)' }}>Editar</button>
+                  </td>
+                </tr>
+              )
+            })}
+            {filas.length === 0 && (
+              <tr><td colSpan={10} className="px-3 py-8 text-center" style={{ color: 'var(--text-dim)' }}>No hay cargos con ese nombre.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="rounded-xl p-4" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+        <p className="text-sm font-bold mb-1" style={{ color: 'var(--text)' }}>Personas sin cargo ({sinCargo.length})</p>
+        <p className="text-xs mb-3" style={{ color: 'var(--text-dim)' }}>
+          Sin cargo no se sabe qué exámenes le tocan. El trabajador lo escoge en Mi Salud; aquí también se puede asignar.
+        </p>
+        {sinCargo.length === 0 ? (
+          <p className="text-xs" style={{ color: '#059669' }}>Todas las personas activas tienen cargo.</p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            {sinCargo.map(t => (
+              <div key={t.id} className="flex items-center gap-2 rounded-lg p-2" style={{ border: '1px solid var(--border)' }}>
+                <span className="flex-1 text-xs font-semibold truncate" style={{ color: 'var(--text)' }}>{t.name}</span>
+                <select defaultValue="" onChange={e => asignar(t.id, e.target.value)} className="terra-input py-1 text-xs" style={{ maxWidth: 220 }}>
+                  <option value="">Asignar cargo…</option>
+                  {catalogo.filter(c => c.activo).map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+                </select>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {edicion && (
+        <ModalCargo cargo={edicion === 'nuevo' ? null : edicion}
+          onCerrar={() => setEdicion(null)} onGuardado={() => { setEdicion(null); onCambio() }} />
+      )}
+    </>
+  )
+}
+
+/** Qué le toca a cada persona según su cargo, y si ya lo tiene. */
+function PanelObligaciones({ datos, catalogo, hoy }: { datos: Datos; catalogo: CargoRow[]; hoy: string }) {
+  const [filtro, setFiltro] = useState<'todos' | 'pendientes'>('pendientes')
+
+  const filas = useMemo(() => datos.trabajadores.map(t => {
+    const cargo = catalogo.find(c => c.id === t.cargo_id) ?? null
+    const bloques = new Set((cargo?.examenes ?? []).map(e => e.bloque))
+    const realizados = datos.examenes.filter(e => e.user_id === t.id && e.estado === 'realizado' && e.fecha_realizado)
+    const ingreso = realizados.filter(e => e.tipo === 'ingreso')
+      .sort((a, b) => (b.fecha_realizado ?? '').localeCompare(a.fecha_realizado ?? ''))[0] ?? null
+    const periodico = realizados.filter(e => e.tipo === 'periodico')
+      .sort((a, b) => (b.fecha_realizado ?? '').localeCompare(a.fecha_realizado ?? ''))[0] ?? null
+    const prox = periodico
+      ? proximoExamen(periodico.fecha_realizado, periodico.vence, cargo?.periodicidad_meses ?? 12)
+      : null
+    const alerta = alertaExamen(prox, hoy)
+    const falta: string[] = []
+    if (!cargo) falta.push('sin cargo')
+    else {
+      if (bloques.has('ingreso') && !ingreso) falta.push('examen de ingreso')
+      if (bloques.has('periodico') && !periodico) falta.push('examen periódico')
+    }
+    return { t, cargo, ingreso, periodico, prox, alerta, falta }
+  }), [datos, catalogo, hoy])
+
+  const visibles = filas.filter(f => filtro === 'todos' || f.falta.length > 0 || f.alerta.nivel === 'vencido' || f.alerta.nivel === 'programar')
+  const conteo = {
+    sinCargo: filas.filter(f => !f.cargo).length,
+    faltaIngreso: filas.filter(f => f.falta.includes('examen de ingreso')).length,
+    faltaPeriodico: filas.filter(f => f.falta.includes('examen periódico')).length,
+    vencidos: filas.filter(f => f.alerta.nivel === 'vencido').length,
+  }
+
+  const tarjetas = [
+    { etiqueta: 'Sin cargo', valor: conteo.sinCargo, color: '#64748B' },
+    { etiqueta: 'Falta examen de ingreso', valor: conteo.faltaIngreso, color: '#D97706' },
+    { etiqueta: 'Falta examen periódico', valor: conteo.faltaPeriodico, color: '#D97706' },
+    { etiqueta: 'Periódico vencido', valor: conteo.vencidos, color: '#EF4444' },
+  ]
+
+  return (
+    <>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+        {tarjetas.map(t => (
+          <div key={t.etiqueta} className="rounded-xl p-4" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+            <p className="text-2xl font-bold" style={{ color: t.color }}>{t.valor}</p>
+            <p className="text-xs mt-1" style={{ color: 'var(--text-dim)' }}>{t.etiqueta}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex gap-1 p-1 rounded-xl mb-4 w-fit" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+        {([['pendientes', 'Con pendientes'], ['todos', 'Todos']] as ['pendientes' | 'todos', string][]).map(([id, label]) => (
+          <button key={id} onClick={() => setFiltro(id)} className="px-3 py-1.5 rounded-lg text-xs font-semibold"
+            style={{ background: filtro === id ? 'var(--primary)' : 'transparent', color: filtro === id ? '#fff' : 'var(--text-dim)' }}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="rounded-xl overflow-x-auto" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+        <table className="w-full text-xs">
+          <thead>
+            <tr style={{ color: 'var(--text-faint)', borderBottom: '1px solid var(--border)' }}>
+              {['Persona', 'Cargo', 'Examen de ingreso', 'Último periódico', 'Próximo periódico', 'Estado'].map(h => (
+                <th key={h} className="text-left font-semibold px-3 py-3 whitespace-nowrap">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {visibles.map(f => (
+              <tr key={f.t.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                <td className="px-3 py-2.5 font-semibold whitespace-nowrap" style={{ color: 'var(--text)' }}>{f.t.name}</td>
+                <td className="px-3 py-2.5" style={{ color: f.cargo ? 'var(--text-dim)' : '#64748B' }}>{f.cargo?.nombre ?? 'Sin cargo'}</td>
+                <td className="px-3 py-2.5 whitespace-nowrap" style={{ color: 'var(--text-dim)' }}>{f.ingreso ? dmy(f.ingreso.fecha_realizado) : '—'}</td>
+                <td className="px-3 py-2.5 whitespace-nowrap" style={{ color: 'var(--text-dim)' }}>{f.periodico ? dmy(f.periodico.fecha_realizado) : '—'}</td>
+                <td className="px-3 py-2.5 whitespace-nowrap" style={{ color: 'var(--text-dim)' }}>{f.prox ? dmy(f.prox) : '—'}</td>
+                <td className="px-3 py-2.5">
+                  {f.falta.length > 0
+                    ? <span className="text-xs font-semibold" style={{ color: '#D97706' }}>Falta: {f.falta.join(', ')}</span>
+                    : <span className="text-xs font-semibold" style={{ color: COLOR_ALERTA[f.alerta.nivel] }}>{f.alerta.texto}</span>}
+                </td>
+              </tr>
+            ))}
+            {visibles.length === 0 && (
+              <tr><td colSpan={6} className="px-3 py-8 text-center" style={{ color: '#059669' }}>Nadie tiene pendientes con este filtro.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </>
+  )
+}
+
 export default function MatrizExamenesMedicosPage() {
   const [datos, setDatos] = useState<Datos | null>(null)
+  const [catalogo, setCatalogo] = useState<CargoRow[]>([])
   const [error, setError] = useState<string | null>(null)
   const [cargando, setCargando] = useState(true)
   const [pestana, setPestana] = useState<Pestana>('matriz')
@@ -373,6 +689,8 @@ export default function MatrizExamenesMedicosPage() {
       return
     }
     setDatos(await r.json())
+    const rc = await fetch('/api/salud/cargos')
+    if (rc.ok) setCatalogo((await rc.json()).cargos ?? [])
     setError(null)
     setCargando(false)
   }, [])
@@ -386,6 +704,12 @@ export default function MatrizExamenesMedicosPage() {
 
   const hoy = hoyBogota()
 
+  /** Cuántos meses le toca según su cargo del profesiograma; sin cargo, la regla por defecto. */
+  const mesesDe = (userId: string): number => {
+    const cargoId = datos?.trabajadores.find(t => t.id === userId)?.cargo_id
+    return catalogo.find(c => c.id === cargoId)?.periodicidad_meses ?? 12
+  }
+
   /** Los exámenes realizados, con su próximo examen y su alerta. */
   const examenesRealizados = useMemo(() => {
     if (!datos) return []
@@ -393,10 +717,10 @@ export default function MatrizExamenesMedicosPage() {
     return datos.examenes
       .filter(e => e.estado === 'realizado' && e.fecha_realizado && activos.has(e.user_id))
       .map(e => {
-        const prox = proximoExamen(e.fecha_realizado, e.vence)
+        const prox = proximoExamen(e.fecha_realizado, e.vence, mesesDe(e.user_id))
         return { examen: e, prox, alerta: alertaExamen(prox, hoy) as Alerta }
       })
-  }, [datos, hoy])
+  }, [datos, hoy, catalogo])
 
   /** Último examen de cada persona: lo que vale hoy. */
   const ultimoPorPersona = useMemo(() => {
@@ -554,6 +878,8 @@ export default function MatrizExamenesMedicosPage() {
       <div className="flex gap-1 p-1 rounded-xl mb-4 w-fit" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
         {([
           ['matriz', 'Matriz de exámenes'],
+          ['obligaciones', 'Obligaciones por cargo'],
+          ['profesiograma', 'Profesiograma'],
           ['recomendaciones', `Recomendaciones para firma (${datos.recomendaciones.length})`],
           ['citas', `Citas de los trabajadores (${datos.citas.length})`],
         ] as [Pestana, string][]).map(([id, label]) => (
@@ -648,6 +974,14 @@ export default function MatrizExamenesMedicosPage() {
             </details>
           )}
         </>
+      )}
+
+      {pestana === 'obligaciones' && (
+        <PanelObligaciones datos={datos} catalogo={catalogo} hoy={hoy} />
+      )}
+
+      {pestana === 'profesiograma' && (
+        <PanelProfesiograma datos={datos} catalogo={catalogo} onCambio={cargar} onAviso={setAviso} />
       )}
 
       {pestana === 'recomendaciones' && (

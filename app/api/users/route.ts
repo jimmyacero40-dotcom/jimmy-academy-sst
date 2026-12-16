@@ -208,6 +208,15 @@ export async function PUT(req: NextRequest) {
     updates.password = await bcrypt.hash(updates.password, 10)
   }
   await sincronizarArea(updates, companyId)
+  // El cargo del profesiograma sigue al texto de cargo: si lo escrito corresponde a
+  // un cargo del catálogo queda enlazado; si no, se desenlaza. Se compara sin
+  // mayúsculas ni tildes, porque el texto de cargo se guarda en mayúsculas.
+  if (typeof updates.cargo === "string" && companyId) {
+    const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim()
+    const { data: catalogo } = await supabase.from("salud_cargos").select("id, nombre").eq("company_id", companyId)
+    const buscado = norm(updates.cargo)
+    updates.cargo_id = (catalogo ?? []).find((c: any) => norm(c.nombre) === buscado)?.id ?? null
+  }
   Object.assign(updates, normalizarUsuario(updates))
 
   let query = supabase.from('users').update(updates).eq('id', id)
