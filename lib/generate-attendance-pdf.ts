@@ -55,14 +55,38 @@ function oscurecerFirma(src: string): Promise<string> {
           if (a === 0) continue
           const lum = (px[i] + px[i + 1] + px[i + 2]) / 3
           // Lo que no es papel se vuelve tinta negra, con más densidad.
-          const tinta = Math.min(1, ((255 - lum) / 255) * a * 2.2)
+          const tinta = Math.min(1, ((255 - lum) / 255) * a * 3)
           px[i] = 0
           px[i + 1] = 0
           px[i + 2] = 0
           px[i + 3] = Math.round(tinta * 255)
         }
         ctx.putImageData(d, 0, 0)
-        resolve(c.toDataURL('image/png'))
+        // El PNG trae mucho blanco alrededor: sin recortarlo, el trazo sale
+        // chiquito dentro del renglón. Se recorta a la caja del trazo.
+        let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1
+        for (let y = 0; y < c.height; y++) {
+          for (let x = 0; x < c.width; x++) {
+            if (px[(y * c.width + x) * 4 + 3] > 24) {
+              if (x < x0) x0 = x
+              if (x > x1) x1 = x
+              if (y < y0) y0 = y
+              if (y > y1) y1 = y
+            }
+          }
+        }
+        if (x1 < 0) return resolve(src)
+        const pad = 4
+        const sx = Math.max(0, x0 - pad), sy = Math.max(0, y0 - pad)
+        const sw = Math.min(c.width, x1 + pad + 1) - sx
+        const sh = Math.min(c.height, y1 + pad + 1) - sy
+        const out = document.createElement('canvas')
+        out.width = sw
+        out.height = sh
+        const octx = out.getContext('2d')
+        if (!octx) return resolve(src)
+        octx.drawImage(c, sx, sy, sw, sh, 0, 0, sw, sh)
+        resolve(out.toDataURL('image/png'))
       } catch {
         resolve(src)
       }
@@ -328,7 +352,8 @@ export async function generateAttendancePDF(p: AttendancePDFParams): Promise<Blo
         try {
           const { w: iw, h: ih } = sigDims[r]
           const aspect = iw / (ih || 1)
-          const maxH = rowH - 0.6, maxW = COL.firma - 2
+          // Medio milímetro de aire arriba y abajo: no toca las líneas del renglón.
+          const maxH = rowH - 1.0, maxW = COL.firma - 6
           const drawH = Math.min(maxH, maxW / aspect)
           const drawW = drawH * aspect
           doc.addImage(sigTinta[r], 'PNG',

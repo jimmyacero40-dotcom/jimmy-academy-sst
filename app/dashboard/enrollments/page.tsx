@@ -42,6 +42,8 @@ export default function EnrollmentsPage() {
   const [loading, setLoading]         = useState(true)
   const [search, setSearch]           = useState('')
   const [filterStatus, setFilterStatus] = useState<string>('all')
+  // El curso que se consulta: todos, o uno solo.
+  const [filterCurso, setFilterCurso] = useState<'all' | number>('all')
   const [avisando, setAvisando] = useState(false)
   // Sacar la lista de asistencia desde aquí: en esta pantalla es donde se ve
   // quién hizo qué y qué día, que es justo lo que pide el formato.
@@ -72,12 +74,13 @@ export default function EnrollmentsPage() {
 
   const filtered = enrollments.filter(e => {
     const matchStatus = filterStatus === 'all' || e.status === filterStatus
+    const matchCurso = filterCurso === 'all' || e.trainings?.id === filterCurso
     const q = search.toLowerCase()
     const matchSearch = !q ||
       e.users?.name?.toLowerCase().includes(q) ||
       e.trainings?.title?.toLowerCase().includes(q) ||
       e.users?.area?.toLowerCase().includes(q)
-    return matchStatus && matchSearch
+    return matchStatus && matchCurso && matchSearch
   })
 
   const total      = enrollments.length
@@ -112,6 +115,15 @@ export default function EnrollmentsPage() {
     }
     return [...m.values()].sort((a, b) => a.title.localeCompare(b.title, 'es'))
   }, [filtered])
+
+  /** Todos los cursos que hay en la empresa, para escoger uno en el filtro. */
+  const todosLosCursos = useMemo(() => {
+    const m = new Map<number, { id: number; title: string }>()
+    for (const e of enrollments) {
+      if (e.trainings?.id && !m.has(e.trainings.id)) m.set(e.trainings.id, { id: e.trainings.id, title: e.trainings.title })
+    }
+    return [...m.values()].sort((a, b) => a.title.localeCompare(b.title, 'es'))
+  }, [enrollments])
 
   return (
     <div className="p-6">
@@ -264,6 +276,12 @@ export default function EnrollmentsPage() {
             <Mail size={13} /> Avisar a {atrasados.length}
           </button>
         )}
+        <select value={filterCurso}
+          onChange={e => setFilterCurso(e.target.value === 'all' ? 'all' : Number(e.target.value))}
+          className="terra-input py-2 text-sm" style={{ minWidth: 220, maxWidth: 340 }}>
+          <option value="all">Todos los cursos</option>
+          {todosLosCursos.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
+        </select>
         <div className="flex gap-1 p-1 rounded-xl" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
           {[
             { key: 'all',         label: 'Todos' },

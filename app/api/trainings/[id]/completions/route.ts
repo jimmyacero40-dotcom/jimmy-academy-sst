@@ -112,6 +112,38 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     })
   }
 
+  // Aprobar la evaluación también es asistencia: vio el material y la presentó.
+  // Quien aprobó pero todavía no ha firmado el certificado entra con su firma
+  // guardada, y el certificado (si lo firma después) no le cambia el renglón.
+  const { data: aprobados } = await supabase
+    .from('enrollments')
+    .select('user_id, progreso_at, users!enrollments_user_id_fkey(id, name, cedula, cargo, active, retired_at)')
+    .eq('training_id', trainingId)
+    .not('score', 'is', null)
+  const aprobadosActivos = (aprobados ?? [])
+    .filter((e: any) => e.users && e.users.active && !e.users.retired_at)
+    .filter((e: any) => {
+      if (!from || !to) return true
+      const dia = String(e.progreso_at ?? '').slice(0, 10)
+      return dia >= from && dia <= to
+    })
+  if (aprobadosActivos.length) {
+    const ids = aprobadosActivos.map((e: any) => e.user_id)
+    const { data: firmasGuardadas } = await supabase
+      .from('signatures').select('user_id, signature_data').in('user_id', ids)
+    const firmaGuardada: Record<string, string> = {}
+    for (const f of firmasGuardadas ?? []) if (f.signature_data) firmaGuardada[f.user_id] = f.signature_data
+    for (const e of aprobadosActivos as any[]) {
+      participants.push({
+        name: e.users.name || '',
+        cedula: e.users.cedula || '',
+        cargo: e.users.cargo || '',
+        signature: firmaGuardada[e.user_id] || null,
+        fecha: String(e.progreso_at ?? '').slice(0, 10) || null,
+      })
+    }
+  }
+
   // Una persona, un renglón: si repitió el curso no debe salir dos veces en la
   // misma lista. Y en orden alfabético, como se firma en papel.
   const unicos = new Map<string, any>()

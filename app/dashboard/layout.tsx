@@ -19,6 +19,7 @@ import { CommandPalette } from '@/components/CommandPalette'
 import { BarraInferior, type EnlaceTrabajador } from '@/components/nav/BarraInferior'
 import { useTheme, THEMES, type ThemeId } from '@/components/ThemeProvider'
 import { useRol } from '@/lib/usar-rol'
+import AvisoFirmaPendiente from '@/components/AvisoFirmaPendiente'
 
 // All navigable hrefs — order matters: MORE SPECIFIC paths must come first so
 // the most-specific match wins when finding the active nav item.
@@ -942,6 +943,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
         <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden">
           {children}
+          <AvisoFirmaPendiente />
           {/* Hueco para que la barra de abajo no tape el final de la pantalla. */}
           {conBarraInferior && <div className="lg:hidden h-20" aria-hidden />}
         </main>
