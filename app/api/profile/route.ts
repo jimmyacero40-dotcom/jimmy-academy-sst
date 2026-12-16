@@ -7,6 +7,7 @@ import { estaturaEnCm } from '@/lib/antropometria'
 import { normalizarPerfil } from '@/lib/mayusculas'
 import { partirNombre } from '@/lib/correccion-nombres'
 import { idDeArea, nombreDeArea } from '@/lib/areas'
+import { vincularCargoUsuario } from '@/lib/salud-cargos'
 
 export async function GET() {
   const user = await getCurrentUser()
@@ -200,6 +201,7 @@ export async function PUT(req: NextRequest) {
   }
   if (cargoCuenta !== undefined) {
     await supabase.from('users').update({ cargo: cargoCuenta }).eq('id', targetUserId)
+    await vincularCargoUsuario(targetUserId, cargoCuenta)
   }
 
   return NextResponse.json(data)

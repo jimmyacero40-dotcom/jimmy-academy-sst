@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { requierePermiso } from '@/lib/get-company'
 import { BLOQUES_CARGO, EXAMENES_CARGO } from '@/lib/salud'
+import { sincronizarCargosEmpresa } from '@/lib/salud-cargos'
 
 /**
  * El profesiograma: el catálogo de cargos con los exámenes que le corresponden
@@ -121,6 +122,7 @@ export async function POST(req: NextRequest) {
       .insert(ex.lista.map(e => ({ cargo_id: creado.id, ...e })))
     if (errEx) return NextResponse.json({ error: errEx.message }, { status: 500 })
   }
+  await sincronizarCargosEmpresa(companyId)
   return NextResponse.json({ ...creado, examenes: ex.lista ?? [] }, { status: 201 })
 }
 
@@ -175,6 +177,7 @@ export async function PATCH(req: NextRequest) {
   if (typeof cambios.nombre === 'string' && cambios.nombre !== actual.nombre) {
     await supabase.from('users').update({ cargo: cambios.nombre }).eq('cargo_id', id).eq('company_id', companyId)
   }
+  await sincronizarCargosEmpresa(companyId)
   return NextResponse.json({ ok: true })
 }
 

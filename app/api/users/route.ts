@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { catalogoDeEmpresa, cargoIdDeTexto } from '@/lib/salud-cargos'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 const supabase = supabaseAdmin
 import { normalizarUsuario } from '@/lib/mayusculas'
@@ -151,6 +152,7 @@ export async function POST(req: NextRequest) {
   await sincronizarArea(areaCampos, companyId)
   // El nombre, el cargo y el área se guardan en mayúscula sostenida.
   const enMayuscula = normalizarUsuario({ name, cargo: cargo || null, area: areaCampos.area })
+  const cargo_id = companyId ? cargoIdDeTexto(enMayuscula.cargo, await catalogoDeEmpresa(companyId)) : null
   const { data, error } = await supabase
     .from('users')
     .insert({
@@ -163,6 +165,7 @@ export async function POST(req: NextRequest) {
       area: enMayuscula.area,
       area_id: areaCampos.area_id,
       cargo: enMayuscula.cargo,
+      cargo_id,
       active: true,
       company_id: companyId,
       permissions: Array.isArray(permissions) ? permissions : null,
@@ -211,11 +214,8 @@ export async function PUT(req: NextRequest) {
   // El cargo del profesiograma sigue al texto de cargo: si lo escrito corresponde a
   // un cargo del catálogo queda enlazado; si no, se desenlaza. Se compara sin
   // mayúsculas ni tildes, porque el texto de cargo se guarda en mayúsculas.
-  if (typeof updates.cargo === "string" && companyId) {
-    const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim()
-    const { data: catalogo } = await supabase.from("salud_cargos").select("id, nombre").eq("company_id", companyId)
-    const buscado = norm(updates.cargo)
-    updates.cargo_id = (catalogo ?? []).find((c: any) => norm(c.nombre) === buscado)?.id ?? null
+  if ('cargo' in updates && companyId) {
+    updates.cargo_id = typeof updates.cargo === 'string' ? cargoIdDeTexto(updates.cargo, await catalogoDeEmpresa(companyId)) : null
   }
   Object.assign(updates, normalizarUsuario(updates))
 

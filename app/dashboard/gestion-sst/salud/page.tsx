@@ -18,7 +18,7 @@ import { HeartPulse, Plus, Search, X, Loader2, Pencil, Trash2, Send, FileCheck2,
 import {
   TIPOS_EXAMEN, CONCEPTOS, TIPOS_RECOMENDACION, ESTADOS_RECOMENDACION, ESTADOS_CITA,
   proximoExamen, alertaExamen, hoyBogota, fmtFecha, fmtFechaHora, ddmmyyyy, type Alerta, type NivelAlerta,
-  BLOQUES_CARGO, EXAMENES_CARGO,
+  BLOQUES_CARGO, EXAMENES_CARGO, ETIQUETA_EXAMEN_CARGO,
 } from '@/lib/salud'
 
 /** La fecha como se escribe en el Excel: dd/mm/aaaa. */
@@ -40,7 +40,7 @@ interface Cita {
   id: string; user_id: string; recomendacion_id: string | null; fecha: string; hora: string | null
   lugar: string | null; motivo: string; estado: string
 }
-interface Datos { trabajadores: Trabajador[]; examenes: Examen[]; recomendaciones: Recomendacion[]; citas: Cita[] }
+interface Datos { trabajadores: Trabajador[]; examenes: Examen[]; recomendaciones: Recomendacion[]; citas: Cita[]; consulta?: boolean }
 interface ResultadoSubida { creados: number; actualizados: number; leidas: number; omitidos: { fila: number; motivo: string }[] }
 
 type Pestana = 'matriz' | 'obligaciones' | 'profesiograma' | 'recomendaciones' | 'citas'
@@ -379,8 +379,8 @@ interface CargoRow {
   examenes: { bloque: string; examen: string }[]; personas: number
 }
 
-function ModalCargo({ cargo, onCerrar, onGuardado }: { cargo: CargoRow | null; onCerrar: () => void; onGuardado: () => void }) {
-  const [nombre, setNombre] = useState(cargo?.nombre ?? '')
+function ModalCargo({ cargo, nombreInicial = '', onCerrar, onGuardado }: { cargo: CargoRow | null; nombreInicial?: string; onCerrar: () => void; onGuardado: () => void }) {
+  const [nombre, setNombre] = useState(cargo?.nombre ?? nombreInicial)
   const [periodicidad, setPeriodicidad] = useState<number>(cargo?.periodicidad_meses ?? 12)
   const [activo, setActivo] = useState(cargo?.activo ?? true)
   const [factoresTexto, setFactoresTexto] = useState((cargo?.factores ?? []).join('\n'))
@@ -496,20 +496,26 @@ function ModalCargo({ cargo, onCerrar, onGuardado }: { cargo: CargoRow | null; o
   )
 }
 
-function PanelProfesiograma({ datos, catalogo, onCambio, onAviso }: {
-  datos: Datos; catalogo: CargoRow[]; onCambio: () => void; onAviso: (m: string) => void
+function PanelProfesiograma({ datos, catalogo, onCambio }: {
+  datos: Datos; catalogo: CargoRow[]; onCambio: () => void
 }) {
   const [busqueda, setBusqueda] = useState('')
   const [edicion, setEdicion] = useState<CargoRow | 'nuevo' | null>(null)
+  const [nombreNuevo, setNombreNuevo] = useState('')
 
-  const sinCargo = datos.trabajadores.filter(t => !t.cargo_id)
+  // El cargo de cada persona viene de la hoja de personal. Si no queda enlazado,
+  // es porque ese cargo escrito todavía no existe en el profesiograma.
+  const sinEnlace = datos.trabajadores.filter(t => !t.cargo_id && (t.cargo ?? '').trim())
+  const sinTexto = datos.trabajadores.filter(t => !t.cargo_id && !(t.cargo ?? '').trim())
+  const grupos = (() => {
+    const m = new Map<string, Trabajador[]>()
+    for (const t of sinEnlace) {
+      const k = (t.cargo ?? '').trim().replace(/\s+/g, ' ').toUpperCase()
+      m.set(k, [...(m.get(k) ?? []), t])
+    }
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'es'))
+  })()
   const filas = catalogo.filter(c => c.nombre.toLowerCase().includes(busqueda.trim().toLowerCase()))
-
-  async function asignar(userId: string, cargoId: string) {
-    const r = await pedir('PATCH', '/api/salud/personas-cargo', { user_id: userId, cargo_id: cargoId || null })
-    if (!r.ok) onAviso(r.error ?? 'No se pudo asignar el cargo')
-    else onCambio()
-  }
 
   return (
     <>
@@ -522,7 +528,7 @@ function PanelProfesiograma({ datos, catalogo, onCambio, onAviso }: {
         <p className="text-xs" style={{ color: 'var(--text-dim)' }}>
           Profesiograma AVC-MT12 · {catalogo.length} cargo(s)
         </p>
-        <button onClick={() => setEdicion('nuevo')} className="terra-btn px-3 py-2 text-xs">
+        <button onClick={() => { setNombreNuevo(''); setEdicion('nuevo') }} className="terra-btn px-3 py-2 text-xs">
           <Plus size={14} /> Nuevo cargo
         </button>
       </div>
@@ -563,29 +569,41 @@ function PanelProfesiograma({ datos, catalogo, onCambio, onAviso }: {
       </div>
 
       <div className="rounded-xl p-4" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-        <p className="text-sm font-bold mb-1" style={{ color: 'var(--text)' }}>Personas sin cargo ({sinCargo.length})</p>
-        <p className="text-xs mb-3" style={{ color: 'var(--text-dim)' }}>
-          Sin cargo no se sabe qué exámenes le tocan. El trabajador lo escoge en Mi Salud; aquí también se puede asignar.
+        <p className="text-sm font-bold mb-1" style={{ color: 'var(--text)' }}>
+          Cargos de la hoja de personal que no están en el profesiograma ({sinEnlace.length})
         </p>
-        {sinCargo.length === 0 ? (
-          <p className="text-xs" style={{ color: '#059669' }}>Todas las personas activas tienen cargo.</p>
+        <p className="text-xs mb-3" style={{ color: 'var(--text-dim)' }}>
+          El cargo de cada persona sale de la hoja de personal; aquí no se cambia. Si el cargo de abajo es correcto, créelo en el profesiograma con sus exámenes y las personas quedan enlazadas solas. Si está mal escrito, corríjalo en Personal.
+        </p>
+        {grupos.length === 0 ? (
+          <p className="text-xs" style={{ color: '#059669' }}>Todas las personas activas con cargo ya están en el profesiograma.</p>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-            {sinCargo.map(t => (
-              <div key={t.id} className="flex items-center gap-2 rounded-lg p-2" style={{ border: '1px solid var(--border)' }}>
-                <span className="flex-1 text-xs font-semibold truncate" style={{ color: 'var(--text)' }}>{t.name}</span>
-                <select defaultValue="" onChange={e => asignar(t.id, e.target.value)} className="terra-input py-1 text-xs" style={{ maxWidth: 220 }}>
-                  <option value="">Asignar cargo…</option>
-                  {catalogo.filter(c => c.activo).map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
-                </select>
+          <div className="space-y-2">
+            {grupos.map(([texto, quienes]) => (
+              <div key={texto} className="flex flex-wrap items-center gap-3 rounded-lg p-3" style={{ border: '1px solid var(--border)' }}>
+                <div className="flex-1" style={{ minWidth: 220 }}>
+                  <p className="text-xs font-bold" style={{ color: 'var(--text)' }}>
+                    {texto} <span className="font-normal" style={{ color: 'var(--text-faint)' }}>· {quienes.length} {quienes.length === 1 ? 'persona' : 'personas'}</span>
+                  </p>
+                  <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-dim)' }}>{quienes.map(p => p.name).join(' · ')}</p>
+                </div>
+                <button onClick={() => { setNombreNuevo(texto); setEdicion('nuevo') }}
+                  className="px-3 py-1.5 rounded-md text-xs font-semibold" style={{ border: '1px solid var(--border)', color: 'var(--text)' }}>
+                  Crear en el profesiograma
+                </button>
               </div>
             ))}
           </div>
         )}
+        {sinTexto.length > 0 && (
+          <p className="text-xs mt-3" style={{ color: '#D97706' }}>
+            Sin cargo escrito en la hoja de personal ({sinTexto.length}): {sinTexto.map(p => p.name).join(' · ')}. Complete el cargo en Personal.
+          </p>
+        )}
       </div>
 
       {edicion && (
-        <ModalCargo cargo={edicion === 'nuevo' ? null : edicion}
+        <ModalCargo cargo={edicion === 'nuevo' ? null : edicion} nombreInicial={nombreNuevo}
           onCerrar={() => setEdicion(null)} onGuardado={() => { setEdicion(null); onCambio() }} />
       )}
     </>
@@ -683,6 +701,63 @@ function PanelObligaciones({ datos, catalogo, hoy }: { datos: Datos; catalogo: C
         </table>
       </div>
     </>
+  )
+}
+
+/** Lo que consulta talento humano: escoge un cargo y ve qué exámenes le aplican en cada momento del vínculo. */
+function VistaConsultaCargos({ catalogo, personas }: { catalogo: CargoRow[]; personas: Trabajador[] }) {
+  const [cargoId, setCargoId] = useState('')
+  const activos = catalogo.filter(c => c.activo)
+  const cargo = activos.find(c => c.id === cargoId) ?? null
+  const cuantas = cargo ? personas.filter(t => t.cargo_id === cargo.id).length : 0
+
+  return (
+    <div className="max-w-5xl">
+      <div className="mb-5">
+        <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>Exámenes médicos por cargo</h1>
+        <p className="text-xs mt-1" style={{ color: 'var(--text-dim)' }}>
+          Escoja el cargo para ver qué exámenes le aplican al ingresar, en la evaluación periódica, al cambiar de ocupación, al reintegrarse y al salir de la empresa.
+        </p>
+      </div>
+
+      <select value={cargoId} onChange={e => setCargoId(e.target.value)} className="terra-input py-2 text-sm w-full md:w-96 mb-5">
+        <option value="">Escoja un cargo…</option>
+        {activos.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+      </select>
+
+      {cargo && (
+        <>
+          <p className="text-xs mb-4" style={{ color: 'var(--text-dim)' }}>
+            Periodicidad: cada {cargo.periodicidad_meses} meses · {cuantas} {cuantas === 1 ? 'persona tiene' : 'personas tienen'} este cargo
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 mb-5">
+            {BLOQUES_CARGO.map(b => {
+              const lista = cargo.examenes.filter(e => e.bloque === b.id)
+              return (
+                <div key={b.id} className="rounded-xl p-4" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+                  <p className="text-sm font-bold mb-2" style={{ color: 'var(--text)' }}>{b.label}</p>
+                  {lista.length === 0 ? (
+                    <p className="text-xs" style={{ color: 'var(--text-faint)' }}>Ningún examen en este momento.</p>
+                  ) : (
+                    <ul className="list-disc pl-4 space-y-1 text-xs" style={{ color: 'var(--text-dim)' }}>
+                      {lista.map(e => <li key={e.examen}>{ETIQUETA_EXAMEN_CARGO[e.examen] ?? e.examen}</li>)}
+                    </ul>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+          {cargo.factores.length > 0 && (
+            <div className="rounded-xl p-4" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+              <p className="text-sm font-bold mb-2" style={{ color: 'var(--text)' }}>Factores de riesgo</p>
+              <ul className="list-disc pl-4 space-y-1 text-xs" style={{ color: 'var(--text-dim)' }}>
+                {cargo.factores.map(f => <li key={f}>{f}</li>)}
+              </ul>
+            </div>
+          )}
+        </>
+      )}
+    </div>
   )
 }
 
@@ -835,6 +910,10 @@ export default function MatrizExamenesMedicosPage() {
     if (!r.ok) { setAviso(d?.error ?? 'No se pudo subir la matriz'); return }
     setResultado(d)
     cargar()
+  }
+
+  if (datos?.consulta) {
+    return <VistaConsultaCargos catalogo={catalogo} personas={datos.trabajadores} />
   }
 
   if (cargando) {
@@ -1003,7 +1082,7 @@ export default function MatrizExamenesMedicosPage() {
       )}
 
       {pestana === 'profesiograma' && (
-        <PanelProfesiograma datos={datos} catalogo={catalogo} onCambio={cargar} onAviso={setAviso} />
+        <PanelProfesiograma datos={datos} catalogo={catalogo} onCambio={cargar} />
       )}
 
       {pestana === 'recomendaciones' && (
