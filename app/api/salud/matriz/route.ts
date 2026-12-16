@@ -3,6 +3,7 @@ import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { requierePermiso } from '@/lib/get-company'
 import { exportarMatrizSalud, leerMatrizSalud, nombreDeTipo, type FilaExportar } from '@/lib/salud-matriz'
 import { hoyBogota, sumarMesesISO } from '@/lib/salud'
+import { publicarRecomendacionDelExamen } from '@/lib/salud-recomendacion-sync'
 
 /**
  * La matriz de exámenes médicos en Excel. Bajarla sirve para copiarla al libro
@@ -133,6 +134,8 @@ export async function POST(req: NextRequest) {
     if (id) {
       const { error } = await supabase.from('salud_examenes').update(datos).eq('id', id)
       if (error) { omitidos.push({ fila: f.fila, motivo: error.message }); continue }
+      try { await publicarRecomendacionDelExamen({ companyId, userId, examenId: id, texto: f.recomendaciones }) }
+      catch (e: any) { omitidos.push({ fila: f.fila, motivo: 'El examen se guardó, pero la recomendación no se publicó: ' + e.message }) }
       actualizados++
     } else {
       const { data, error } = await supabase.from('salud_examenes')
@@ -140,6 +143,8 @@ export async function POST(req: NextRequest) {
         .select('id').single()
       if (error || !data) { omitidos.push({ fila: f.fila, motivo: error?.message ?? 'No se pudo guardar' }); continue }
       porClave.set(clave, data.id)
+      try { await publicarRecomendacionDelExamen({ companyId, userId, examenId: data.id, texto: f.recomendaciones }) }
+      catch (e: any) { omitidos.push({ fila: f.fila, motivo: 'El examen se guardó, pero la recomendación no se publicó: ' + e.message }) }
       creados++
     }
   }

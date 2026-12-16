@@ -212,7 +212,7 @@ function ModalExamen({ trabajadores, examen, userId, onCerrar, onGuardado }: {
           <input className={campo} value={nombre} maxLength={120} onChange={e => setNombre(e.target.value)} />
         </Campo>
       </div>
-      <Campo etiqueta="Recomendaciones (las que salieron de este examen)">
+      <Campo etiqueta="Recomendaciones (lo que pegue aquí llega al trabajador para verificar y firmar)">
         <textarea className={campo} rows={5} value={recomendaciones} onChange={e => setRecomendaciones(e.target.value)} />
       </Campo>
       <Campo etiqueta="Acción">

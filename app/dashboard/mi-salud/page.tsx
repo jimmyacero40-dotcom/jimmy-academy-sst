@@ -116,7 +116,7 @@ function TarjetaRecomendacion({ rec, onFirmada }: { rec: Recomendacion; onFirmad
             <div className="mt-3 pt-3" style={{ borderTop: '1px solid var(--border)' }}>
               <label className="flex items-start gap-2 text-xs mb-3" style={{ color: 'var(--text-dim)' }}>
                 <input type="checkbox" className="mt-0.5" checked={leida} onChange={e => setLeida(e.target.checked)} />
-                <span>Leí esta recomendación médica ocupacional y la entiendo. Me comprometo a seguirla.</span>
+                <span>La revisé con SST y recibí copia de esta recomendación médica.</span>
               </label>
               <p className="text-xs mb-2" style={{ color: 'var(--text-dim)' }}>
                 Dibuje su firma y pulse guardar para firmar. Una vez firmada, la recomendación queda registrada.

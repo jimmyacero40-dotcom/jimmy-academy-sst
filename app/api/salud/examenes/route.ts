@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { requierePermiso } from '@/lib/get-company'
 import { TIPOS_EXAMEN, CONCEPTOS } from '@/lib/salud'
+import { publicarRecomendacionDelExamen } from '@/lib/salud-recomendacion-sync'
 
 /**
  * Los exámenes médicos de un trabajador: el registro que alimenta la matriz.
@@ -70,6 +71,13 @@ export async function POST(req: NextRequest) {
     .insert({ ...campos, nombre, company_id: companyId, user_id: b.user_id })
     .select().single()
   if (err) return NextResponse.json({ error: err.message }, { status: 500 })
+  if (campos.recomendaciones) {
+    try {
+      await publicarRecomendacionDelExamen({ companyId, userId: b.user_id, examenId: data.id, texto: campos.recomendaciones })
+    } catch (e: any) {
+      return NextResponse.json({ error: 'El examen se guardó, pero la recomendación no se publicó: ' + e.message }, { status: 500 })
+    }
+  }
   return NextResponse.json(data)
 }
 
@@ -97,6 +105,13 @@ export async function PATCH(req: NextRequest) {
     .update({ ...cambios, updated_at: new Date().toISOString() })
     .eq('id', id).eq('company_id', companyId).select().single()
   if (err) return NextResponse.json({ error: err.message }, { status: 500 })
+  if ('recomendaciones' in cambios && data.recomendaciones) {
+    try {
+      await publicarRecomendacionDelExamen({ companyId, userId: data.user_id, examenId: id, texto: data.recomendaciones })
+    } catch (e: any) {
+      return NextResponse.json({ error: 'El examen se guardó, pero la recomendación no se publicó: ' + e.message }, { status: 500 })
+    }
+  }
   return NextResponse.json(data)
 }
 
