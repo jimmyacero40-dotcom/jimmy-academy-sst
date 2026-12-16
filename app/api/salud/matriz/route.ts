@@ -134,7 +134,8 @@ export async function POST(req: NextRequest) {
     if (id) {
       const { error } = await supabase.from('salud_examenes').update(datos).eq('id', id)
       if (error) { omitidos.push({ fila: f.fila, motivo: error.message }); continue }
-      try { await publicarRecomendacionDelExamen({ companyId, userId, examenId: id, texto: f.recomendaciones }) }
+      // Solo el examen vigente publica su recomendación; el historial es archivo.
+      if (f.hoja === 'ACTIVOS') try { await publicarRecomendacionDelExamen({ companyId, userId, examenId: id, texto: f.recomendaciones }) }
       catch (e: any) { omitidos.push({ fila: f.fila, motivo: 'El examen se guardó, pero la recomendación no se publicó: ' + e.message }) }
       actualizados++
     } else {
@@ -143,7 +144,7 @@ export async function POST(req: NextRequest) {
         .select('id').single()
       if (error || !data) { omitidos.push({ fila: f.fila, motivo: error?.message ?? 'No se pudo guardar' }); continue }
       porClave.set(clave, data.id)
-      try { await publicarRecomendacionDelExamen({ companyId, userId, examenId: data.id, texto: f.recomendaciones }) }
+      if (f.hoja === 'ACTIVOS') try { await publicarRecomendacionDelExamen({ companyId, userId, examenId: data.id, texto: f.recomendaciones }) }
       catch (e: any) { omitidos.push({ fila: f.fila, motivo: 'El examen se guardó, pero la recomendación no se publicó: ' + e.message }) }
       creados++
     }

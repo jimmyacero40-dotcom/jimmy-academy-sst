@@ -620,19 +620,20 @@ function PanelObligaciones({ datos, catalogo, hoy }: { datos: Datos; catalogo: C
     const realizados = datos.examenes.filter(e => e.user_id === t.id && e.estado === 'realizado' && e.fecha_realizado)
     const ingreso = realizados.filter(e => e.tipo === 'ingreso')
       .sort((a, b) => (b.fecha_realizado ?? '').localeCompare(a.fecha_realizado ?? ''))[0] ?? null
-    const periodico = realizados.filter(e => e.tipo === 'periodico')
-      .sort((a, b) => (b.fecha_realizado ?? '').localeCompare(a.fecha_realizado ?? ''))[0] ?? null
-    const prox = periodico
-      ? proximoExamen(periodico.fecha_realizado, periodico.vence, cargo?.periodicidad_meses ?? 12)
+    // El último examen de cualquier tipo es el que cuenta: desde él corre la periodicidad.
+    const ultimo = [...realizados].sort((a, b) => (b.fecha_realizado ?? '').localeCompare(a.fecha_realizado ?? ''))[0] ?? null
+    const prox = ultimo
+      ? proximoExamen(ultimo.fecha_realizado, ultimo.vence, cargo?.periodicidad_meses ?? 12)
       : null
     const alerta = alertaExamen(prox, hoy)
     const falta: string[] = []
     if (!cargo) falta.push('sin cargo')
     else {
       if (bloques.has('ingreso') && !ingreso) falta.push('examen de ingreso')
-      if (bloques.has('periodico') && !periodico) falta.push('examen periódico')
+      // Sin ningún examen, el periódico está pendiente; con uno vigente no falta.
+      if (bloques.has('periodico') && !ultimo) falta.push('examen periódico')
     }
-    return { t, cargo, ingreso, periodico, prox, alerta, falta }
+    return { t, cargo, ingreso, ultimo, prox, alerta, falta }
   }), [datos, catalogo, hoy])
 
   const visibles = filas.filter(f => filtro === 'todos' || f.falta.length > 0 || f.alerta.nivel === 'vencido' || f.alerta.nivel === 'programar')
@@ -674,7 +675,7 @@ function PanelObligaciones({ datos, catalogo, hoy }: { datos: Datos; catalogo: C
         <table className="w-full text-xs">
           <thead>
             <tr style={{ color: 'var(--text-faint)', borderBottom: '1px solid var(--border)' }}>
-              {['Persona', 'Cargo', 'Examen de ingreso', 'Último periódico', 'Próximo periódico', 'Estado'].map(h => (
+              {['Persona', 'Cargo', 'Examen de ingreso', 'Último examen', 'Próximo examen', 'Estado'].map(h => (
                 <th key={h} className="text-left font-semibold px-3 py-3 whitespace-nowrap">{h}</th>
               ))}
             </tr>
@@ -685,7 +686,7 @@ function PanelObligaciones({ datos, catalogo, hoy }: { datos: Datos; catalogo: C
                 <td className="px-3 py-2.5 font-semibold whitespace-nowrap" style={{ color: 'var(--text)' }}>{f.t.name}</td>
                 <td className="px-3 py-2.5" style={{ color: f.cargo ? 'var(--text-dim)' : '#64748B' }}>{f.cargo?.nombre ?? 'Sin cargo'}</td>
                 <td className="px-3 py-2.5 whitespace-nowrap" style={{ color: 'var(--text-dim)' }}>{f.ingreso ? dmy(f.ingreso.fecha_realizado) : '—'}</td>
-                <td className="px-3 py-2.5 whitespace-nowrap" style={{ color: 'var(--text-dim)' }}>{f.periodico ? dmy(f.periodico.fecha_realizado) : '—'}</td>
+                <td className="px-3 py-2.5 whitespace-nowrap" style={{ color: 'var(--text-dim)' }}>{f.ultimo ? dmy(f.ultimo.fecha_realizado) : '—'}</td>
                 <td className="px-3 py-2.5 whitespace-nowrap" style={{ color: 'var(--text-dim)' }}>{f.prox ? dmy(f.prox) : '—'}</td>
                 <td className="px-3 py-2.5">
                   {f.falta.length > 0

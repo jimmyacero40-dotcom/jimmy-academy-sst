@@ -28,6 +28,8 @@ export interface FilaExportar {
 
 export interface FilaImportada {
   fila: number
+  /** La hoja de donde viene: ACTIVOS (examen vigente) o HISTORIAL GENERAL (examen archivado). */
+  hoja: string
   cedula: string
   fecha: string
   tipo: string
@@ -207,8 +209,19 @@ export async function leerMatrizSalud(archivo: ArrayBuffer): Promise<{ filas: Fi
   const ExcelJS = (await import('exceljs')).default ?? (await import('exceljs'))
   const libro = new (ExcelJS as any).Workbook()
   await libro.xlsx.load(archivo)
-  const ws = libro.getWorksheet('ACTIVOS') ?? libro.worksheets[0]
-  if (!ws) throw new Error('El archivo no tiene hojas.')
+  const principal = libro.getWorksheet('ACTIVOS') ?? libro.worksheets[0]
+  if (!principal) throw new Error('El archivo no tiene hojas.')
+  // El historial guarda los exámenes que se reemplazaron: también son parte de la carga.
+  const historial = libro.getWorksheet('HISTORIAL GENERAL')
+  const filas: FilaImportada[] = []
+  const errores: ErrorImportacion[] = []
+  for (const ws of [principal, historial].filter(Boolean)) {
+    leerHoja(ws, filas, errores)
+  }
+  return { filas, errores }
+}
+
+function leerHoja(ws: any, filas: FilaImportada[], errores: ErrorImportacion[]): void {
 
   // Fila de encabezados: la que tiene CÉDULA y TIPO DE EXAMEN.
   let filaEnc = 0
@@ -239,8 +252,6 @@ export async function leerMatrizSalud(archivo: ArrayBuffer): Promise<{ filas: Fi
     if (!col) throw new Error(`Falta la columna «${nombre}» en la matriz.`)
   }
 
-  const filas: FilaImportada[] = []
-  const errores: ErrorImportacion[] = []
   for (let r = filaEnc + 1; r <= ws.rowCount; r++) {
     const fila = ws.getRow(r)
     const celda = (col?: number) => (col ? fila.getCell(col).value : null)
@@ -260,6 +271,7 @@ export async function leerMatrizSalud(archivo: ArrayBuffer): Promise<{ filas: Fi
     const limpio = (v: any) => texto(v) || null
     filas.push({
       fila: r,
+      hoja: ws.name,
       cedula,
       fecha,
       tipo,
@@ -271,7 +283,6 @@ export async function leerMatrizSalud(archivo: ArrayBuffer): Promise<{ filas: Fi
       seguimiento: limpio(celda(colSeg)),
     })
   }
-  return { filas, errores }
 }
 
 /** El nombre del examen según su tipo, como se muestra en el sistema. */
