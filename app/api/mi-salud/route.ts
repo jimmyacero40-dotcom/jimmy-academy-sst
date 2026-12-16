@@ -16,20 +16,6 @@ export async function GET() {
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
 
-  // El cargo del trabajador: de ahí salen sus exámenes. Si todavía no lo ha
-  // escogido, la pantalla le pide que lo haga; la lista es la del profesiograma.
-  const { data: yo } = await supabase.from('users').select('cargo_id, company_id').eq('id', user.id).single()
-  const [cargosEmpresa, cargoPropio] = await Promise.all([
-    supabase.from('salud_cargos').select('id, nombre, periodicidad_meses, activo')
-      .eq('company_id', yo?.company_id ?? '').order('orden'),
-    yo?.cargo_id
-      ? supabase.from('salud_cargos').select('id, nombre, periodicidad_meses').eq('id', yo.cargo_id).maybeSingle()
-      : Promise.resolve({ data: null, error: null }),
-  ])
-  const examenesDelCargo = yo?.cargo_id
-    ? await supabase.from('salud_cargo_examenes').select('bloque, examen').eq('cargo_id', yo.cargo_id)
-    : { data: [], error: null }
-
   const [examenes, recomendaciones, citas] = await Promise.all([
     supabase.from('salud_examenes')
       .select('id, tipo, nombre, estado, fecha_realizado, vence, prestador, concepto')
@@ -46,12 +32,10 @@ export async function GET() {
       .order('fecha', { ascending: false }),
   ])
 
-  const error = examenes.error || recomendaciones.error || citas.error || cargosEmpresa.error || cargoPropio.error || examenesDelCargo.error
+  const error = examenes.error || recomendaciones.error || citas.error
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
   return NextResponse.json({
-    cargo: cargoPropio.data ? { ...cargoPropio.data, examenes: examenesDelCargo.data ?? [] } : null,
-    cargos: (cargosEmpresa.data ?? []).filter((c: any) => c.activo).map((c: any) => ({ id: c.id, nombre: c.nombre })),
     examenes: examenes.data ?? [],
     recomendaciones: recomendaciones.data ?? [],
     citas: citas.data ?? [],
