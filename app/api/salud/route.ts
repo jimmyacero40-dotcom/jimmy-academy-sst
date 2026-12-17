@@ -36,11 +36,15 @@ export async function GET() {
     .select('id, nombre, periodicidad_meses, activo')
     .eq('company_id', companyId).order('orden')
 
-  const error = usuarios.error || examenes.error || recomendaciones.error || citas.error || cargos.error
+  const prestadores = await supabase.from('salud_prestadores')
+    .select('id, nombre, activo').eq('company_id', companyId).order('nombre')
+
+  const error = usuarios.error || examenes.error || recomendaciones.error || citas.error || cargos.error || prestadores.error
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
   return NextResponse.json({
     cargos: cargos.data ?? [],
+    prestadores: prestadores.data ?? [],
     trabajadores: usuarios.data ?? [],
     examenes: examenes.data ?? [],
     recomendaciones: recomendaciones.data ?? [],

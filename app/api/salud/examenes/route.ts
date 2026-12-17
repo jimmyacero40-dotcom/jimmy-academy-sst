@@ -38,6 +38,14 @@ function validar(o: Record<string, any>): string | null {
   return null
 }
 
+/** La IPS del examen sale de la lista activa. Si el examen ya tenía esa IPS, se respeta aunque hoy esté desactivada. */
+async function prestadorValido(companyId: string, valor: unknown, anterior?: unknown): Promise<string | null> {
+  if (valor === null || valor === undefined || valor === anterior) return null
+  const { data } = await supabase.from('salud_prestadores').select('id')
+    .eq('company_id', companyId).eq('nombre', String(valor)).eq('activo', true).maybeSingle()
+  return data ? null : 'Escoja una IPS de la lista. Si no está, regístrela primero en la pestaña IPS.'
+}
+
 /** Un examen realizado necesita su fecha: sin ella no se puede calcular cuándo vence. */
 function faltaFecha(o: Record<string, any>, actual?: Record<string, any>): boolean {
   const estado = o.estado ?? actual?.estado
@@ -57,6 +65,8 @@ export async function POST(req: NextRequest) {
   if ('requiere_firma' in campos) campos.requiere_firma = campos.requiere_firma !== false
   const error = validar(campos)
   if (error) return NextResponse.json({ error }, { status: 400 })
+  const errorIps = await prestadorValido(companyId, campos.prestador)
+  if (errorIps) return NextResponse.json({ error: errorIps }, { status: 400 })
   if (faltaFecha(campos)) return NextResponse.json({ error: 'Un examen realizado necesita la fecha en que se hizo' }, { status: 400 })
 
   // El trabajador tiene que ser de esta empresa: no se le puede colgar un examen a otra.
@@ -97,6 +107,10 @@ export async function PATCH(req: NextRequest) {
   const cambios = limpia(b)
   const error = validar(cambios)
   if (error) return NextResponse.json({ error }, { status: 400 })
+  if ('prestador' in cambios) {
+    const errorIps = await prestadorValido(companyId, cambios.prestador, actual.prestador)
+    if (errorIps) return NextResponse.json({ error: errorIps }, { status: 400 })
+  }
   if (faltaFecha(cambios, actual)) return NextResponse.json({ error: 'Un examen realizado necesita la fecha en que se hizo' }, { status: 400 })
   // Un nombre vacío no borra el que ya tiene: se queda como estaba.
   if ('nombre' in cambios && !cambios.nombre) delete cambios.nombre

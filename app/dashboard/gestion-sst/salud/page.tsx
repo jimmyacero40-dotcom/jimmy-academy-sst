@@ -40,10 +40,11 @@ interface Cita {
   id: string; user_id: string; recomendacion_id: string | null; fecha: string; hora: string | null
   lugar: string | null; motivo: string; estado: string
 }
-interface Datos { trabajadores: Trabajador[]; examenes: Examen[]; recomendaciones: Recomendacion[]; citas: Cita[]; consulta?: boolean }
+interface Prestador { id: string; nombre: string; activo: boolean }
+interface Datos { trabajadores: Trabajador[]; examenes: Examen[]; recomendaciones: Recomendacion[]; citas: Cita[]; prestadores: Prestador[]; consulta?: boolean }
 interface ResultadoSubida { creados: number; actualizados: number; leidas: number; omitidos: { fila: number; motivo: string }[] }
 
-type Pestana = 'matriz' | 'obligaciones' | 'profesiograma' | 'recomendaciones' | 'citas'
+type Pestana = 'matriz' | 'obligaciones' | 'profesiograma' | 'recomendaciones' | 'citas' | 'ips'
 type Filtro = 'todos' | NivelAlerta
 type Ventana =
   | { tipo: 'examen'; examen?: Examen; userId?: string }
@@ -130,8 +131,8 @@ function textoDeAccion(id: string, otra: string): string {
   return ACCIONES_EXAMEN.find(a => a.id === id)?.etiqueta ?? ''
 }
 
-function ModalExamen({ trabajadores, examen, userId, onCerrar, onGuardado }: {
-  trabajadores: Trabajador[]; examen?: Examen; userId?: string; onCerrar: () => void; onGuardado: () => void
+function ModalExamen({ trabajadores, prestadores, examen, userId, onCerrar, onGuardado }: {
+  trabajadores: Trabajador[]; prestadores: Prestador[]; examen?: Examen; userId?: string; onCerrar: () => void; onGuardado: () => void
 }) {
   const [persona, setPersona] = useState(examen?.user_id ?? userId ?? '')
   const [tipo, setTipo] = useState(examen?.tipo ?? 'periodico')
@@ -142,6 +143,13 @@ function ModalExamen({ trabajadores, examen, userId, onCerrar, onGuardado }: {
   const [cargo, setCargo] = useState(examen?.cargo ?? '')
   const [concepto, setConcepto] = useState(examen?.concepto ?? '')
   const [prestador, setPrestador] = useState(examen?.prestador ?? '')
+  // Las IPS activas; si el examen ya tiene una desactivada o sin registrar, se conserva para no perderla.
+  const ipsOpciones = (() => {
+    const lista = prestadores.filter(p => p.activo || p.nombre === examen?.prestador)
+      .map(p => ({ nombre: p.nombre, etiqueta: p.activo ? p.nombre : `${p.nombre} (inactiva)` }))
+    if (examen?.prestador && !lista.some(o => o.nombre === examen.prestador)) lista.push({ nombre: examen.prestador, etiqueta: `${examen.prestador} (sin registrar)` })
+    return lista
+  })()
   const [recomendaciones, setRecomendaciones] = useState(examen?.recomendaciones ?? '')
   const [accionId, setAccionId] = useState(() => idDeAccion(examen?.accion))
   const [accionOtra, setAccionOtra] = useState(() => (idDeAccion(examen?.accion) === 'otra' ? (examen?.accion ?? '') : ''))
@@ -228,7 +236,10 @@ function ModalExamen({ trabajadores, examen, userId, onCerrar, onGuardado }: {
           </select>
         </Campo>
         <Campo etiqueta="Prestador (IPS)">
-          <input className={campo} value={prestador} maxLength={120} onChange={e => setPrestador(e.target.value)} />
+          <select className={campo} value={prestador} onChange={e => setPrestador(e.target.value)}>
+            <option value="">Sin IPS</option>
+            {ipsOpciones.map(o => <option key={o.nombre} value={o.nombre}>{o.etiqueta}</option>)}
+          </select>
         </Campo>
         <Campo etiqueta="Nombre del examen (solo si el tipo es Otro)">
           <input className={campo} value={nombre} maxLength={120} onChange={e => setNombre(e.target.value)} />
@@ -514,6 +525,79 @@ function ModalCargo({ cargo, nombreInicial = '', onCerrar, onGuardado }: { cargo
         </div>
       </div>
     </Dialogo>
+  )
+}
+
+/** Registro de las IPS que hacen los exámenes. Se activan o desactivan; no se borran. */
+function PanelIps({ prestadores, onCambio }: { prestadores: Prestador[]; onCambio: () => void }) {
+  const [nombre, setNombre] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [enviando, setEnviando] = useState(false)
+  const activas = prestadores.filter(p => p.activo).length
+
+  async function agregar(e: React.FormEvent) {
+    e.preventDefault()
+    setError(null)
+    setEnviando(true)
+    const r = await fetch('/api/salud/prestadores', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nombre }),
+    })
+    const data = await r.json().catch(() => ({}))
+    setEnviando(false)
+    if (!r.ok) { setError(data?.error ?? 'No se pudo registrar la IPS.'); return }
+    setNombre('')
+    onCambio()
+  }
+
+  async function cambiarActiva(p: Prestador) {
+    setError(null)
+    const r = await fetch('/api/salud/prestadores', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: p.id, activo: !p.activo }),
+    })
+    if (!r.ok) {
+      const data = await r.json().catch(() => ({}))
+      setError(data?.error ?? 'No se pudo cambiar la IPS.')
+      return
+    }
+    onCambio()
+  }
+
+  return (
+    <div className="rounded-xl p-5" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+      <h3 className="text-sm font-bold mb-1" style={{ color: 'var(--text)' }}>IPS que realizan los exámenes</h3>
+      <p className="text-xs mb-4" style={{ color: 'var(--text-dim)' }}>
+        Al registrar un examen se escoge una de estas IPS. Las desactivadas no aparecen para nuevos exámenes, pero los anteriores conservan su nombre.
+        Activas: {activas}.
+      </p>
+
+      <form onSubmit={agregar} className="flex gap-2 mb-4">
+        <input className="terra-input flex-1 py-2 text-sm" value={nombre} maxLength={160}
+          placeholder="Nombre de la IPS" onChange={e => setNombre(e.target.value)} />
+        <button type="submit" disabled={enviando || !nombre.trim()}
+          className="px-4 py-2 rounded-lg text-xs font-semibold text-white disabled:opacity-50"
+          style={{ background: 'var(--primary)' }}>
+          {enviando ? 'Registrando…' : 'Registrar IPS'}
+        </button>
+      </form>
+
+      {error && <p className="text-xs mb-3" style={{ color: '#DC2626' }}>{error}</p>}
+
+      {prestadores.length === 0 ? (
+        <p className="text-xs" style={{ color: 'var(--text-dim)' }}>Todavía no hay IPS registradas.</p>
+      ) : (
+        <ul className="divide-y" style={{ borderColor: 'var(--border)' }}>
+          {prestadores.map(p => (
+            <li key={p.id} className="flex items-center gap-3 py-2">
+              <span className="flex-1 text-sm" style={{ color: p.activo ? 'var(--text)' : 'var(--text-faint)' }}>{p.nombre}</span>
+              <button onClick={() => cambiarActiva(p)} className="px-3 py-1 rounded-lg text-xs font-semibold"
+                style={{ border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+                {p.activo ? 'Desactivar' : 'Activar'}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }
 
@@ -1005,6 +1089,7 @@ export default function MatrizExamenesMedicosPage() {
           ['profesiograma', 'Profesiograma'],
           ['recomendaciones', `Recomendaciones para firma (${datos.recomendaciones.length})`],
           ['citas', `Citas de los trabajadores (${datos.citas.length})`],
+          ['ips', `IPS (${datos.prestadores.filter(p => p.activo).length})`],
         ] as [Pestana, string][]).map(([id, label]) => (
           <button key={id} onClick={() => setPestana(id)} className="px-3 py-1.5 rounded-lg text-xs font-semibold"
             style={{ background: pestana === id ? 'var(--primary)' : 'transparent', color: pestana === id ? '#fff' : 'var(--text-dim)' }}>
@@ -1101,6 +1186,10 @@ export default function MatrizExamenesMedicosPage() {
 
       {pestana === 'obligaciones' && (
         <PanelObligaciones datos={datos} catalogo={catalogo} hoy={hoy} />
+      )}
+
+      {pestana === 'ips' && (
+        <PanelIps prestadores={datos.prestadores} onCambio={cargar} />
       )}
 
       {pestana === 'profesiograma' && (
@@ -1240,7 +1329,7 @@ export default function MatrizExamenesMedicosPage() {
       )}
 
       {ventana?.tipo === 'examen' && (
-        <ModalExamen trabajadores={datos.trabajadores} examen={ventana.examen} userId={ventana.userId}
+        <ModalExamen trabajadores={datos.trabajadores} prestadores={datos.prestadores} examen={ventana.examen} userId={ventana.userId}
           onCerrar={() => setVentana(null)} onGuardado={() => { setVentana(null); cargar() }} />
       )}
       {ventana?.tipo === 'recomendacion' && (
