@@ -1,16 +1,15 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId, requierePermiso } from '@/lib/get-company'
+import { puedeUsuario } from '@/lib/permisos'
 import {
   FR20, FR21, FR22, FR23, FR24, FR25, FR26, FR27, FR28, FR29, FR30, FR31, FR34, FR42, FR116,
 } from '@/lib/inspecciones'
 
 export const dynamic = 'force-dynamic'
 
-const ROLES = ['superadmin', 'admin', 'analista_sst']
 // Cambiar los criterios de un formato cambia lo que se le pregunta a todo el
 // que inspeccione: lo maneja quien responde por el sistema.
-const ROLES_EDICION = ['superadmin', 'admin']
 
 /** Los formatos sembrados de fábrica. Se crean la primera vez que se entra. */
 const DE_FABRICA = [FR20, FR21, FR22, FR23, FR24, FR25, FR26, FR27, FR28, FR29, FR30, FR31,
@@ -28,7 +27,7 @@ export async function GET() {
   const autorizacion = await requierePermiso('inspecciones.ver')
   if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
-  if (!user || !ROLES.includes(user.role)) {
+  if (!user) {
     return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
   }
   const companyId = await getActiveCompanyId()
@@ -155,7 +154,7 @@ export async function GET() {
 
   return NextResponse.json({
     formatos,
-    puedeEditar: ROLES_EDICION.includes(user.role),
+    puedeEditar: puedeUsuario(user, 'inspecciones.editar'),
   })
 }
 
@@ -164,7 +163,7 @@ export async function PATCH(req: Request) {
   const autorizacion = await requierePermiso('inspecciones.editar')
   if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
-  if (!user || !ROLES_EDICION.includes(user.role)) {
+  if (!user) {
     return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
   }
   const companyId = await getActiveCompanyId()

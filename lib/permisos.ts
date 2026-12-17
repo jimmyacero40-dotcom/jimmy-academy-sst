@@ -329,3 +329,11 @@ export function permisosEfectivos(role: string, permissions?: string[] | null): 
 export function tienePermiso(role: string, permissions: string[] | null | undefined, permiso: string): boolean {
   return permisosEfectivos(role, permissions).includes(permiso)
 }
+
+/** ¿Puede esta cuenta hacer esto? Recibe el usuario tal como lo devuelve la sesión o la base. */
+export function puedeUsuario(
+  u: { role?: string | null; permissions?: string[] | null } | null | undefined,
+  permiso: string,
+): boolean {
+  return !!u?.role && tienePermiso(u.role, u.permissions, permiso)
+}

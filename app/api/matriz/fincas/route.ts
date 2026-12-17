@@ -1,11 +1,10 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId, requierePermiso } from '@/lib/get-company'
+import { puedeUsuario } from '@/lib/permisos'
 
 export const dynamic = 'force-dynamic'
-const ROLES = ['superadmin', 'admin', 'analista_sst']
 // Crear, renombrar o desactivar fincas es administrar el catálogo.
-const ROLES_EDICION = ['superadmin', 'admin']
 
 /**
  * Catálogo de fincas de la empresa activa.
@@ -18,7 +17,7 @@ export async function GET() {
   const autorizacion = await requierePermiso('fincas.ver')
   if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
-  if (!user || !ROLES.includes(user.role)) return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
+  if (!user) return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
   const companyId = await getActiveCompanyId()
   if (!companyId) return NextResponse.json({ fincas: [] })
 
@@ -52,7 +51,7 @@ export async function GET() {
     lugares: [...(lugares.get(String(f.nombre).toUpperCase()) ?? [])].sort((a, b) => a.localeCompare(b, 'es')),
   }))
 
-  return NextResponse.json({ fincas, puedeEditar: ROLES_EDICION.includes(user.role) })
+  return NextResponse.json({ fincas, puedeEditar: puedeUsuario(user, 'fincas.editar') })
 }
 
 /** Agrega una finca al catálogo. */
@@ -60,7 +59,7 @@ export async function POST(req: Request) {
   const autorizacion = await requierePermiso('fincas.crear')
   if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
-  if (!user || !ROLES_EDICION.includes(user.role)) return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
+  if (!user) return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
   const companyId = await getActiveCompanyId()
   if (!companyId) return NextResponse.json({ error: 'sin empresa activa' }, { status: 400 })
 
@@ -91,7 +90,7 @@ export async function PATCH(req: Request) {
   const autorizacion = await requierePermiso('fincas.editar')
   if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
-  if (!user || !ROLES_EDICION.includes(user.role)) return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
+  if (!user) return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
   const companyId = await getActiveCompanyId()
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -134,7 +133,7 @@ export async function DELETE(req: Request) {
   const autorizacion = await requierePermiso('fincas.eliminar')
   if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
-  if (!user || !ROLES_EDICION.includes(user.role)) return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
+  if (!user) return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
   const companyId = await getActiveCompanyId()
   const id = new URL(req.url).searchParams.get('id') ?? ''
   if (!id) return NextResponse.json({ error: 'falta el id' }, { status: 400 })

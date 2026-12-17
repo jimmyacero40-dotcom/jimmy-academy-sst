@@ -1,5 +1,6 @@
 'use client'
 
+import { tienePermiso } from '@/lib/permisos'
 import { useState, useEffect, useCallback } from 'react'
 import { useSession } from 'next-auth/react'
 
@@ -29,7 +30,7 @@ export default function HallazgosContratistasPage() {
   const [error, setError] = useState<string | null>(null)
   const [aceptando, setAceptando] = useState<Hallazgo | null>(null)
   const { data: session } = useSession()
-  const esSuperadmin = (session?.user as any)?.role === 'superadmin'
+  const esSuperadmin = tienePermiso((session?.user as any)?.role ?? '', (session?.user as any)?.permissions ?? null, 'contratistas.eliminar')
 
   const cargar = useCallback(async () => {
     setCargando(true)

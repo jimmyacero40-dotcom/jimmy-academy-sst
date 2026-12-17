@@ -4,7 +4,19 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 const supabase = supabaseAdmin
 import { normalizarUsuario } from '@/lib/mayusculas'
 import { asignarInduccion } from '@/lib/induccion'
-import { requierePermiso } from '@/lib/get-company'
+import { getCurrentUser, requierePermiso } from '@/lib/get-company'
+import { SOLO_SUPERADMIN, puedeUsuario } from '@/lib/permisos'
+
+// Lo reservado al superadministrador (el superadministrador mismo, y los permisos de SOLO_SUPERADMIN)
+// no lo puede asignar una cuenta administradora, aunque tenga config.usuarios.
+async function bloqueoDeConcesion(role: string | undefined, permissions: unknown, actuales?: string[] | null): Promise<string | null> {
+  const quien = await getCurrentUser()
+  if (quien?.role === 'superadmin') return null
+  if (role === 'superadmin') return 'Solo el superadministrador puede asignar el rol superadministrador'
+  const nuevos = Array.isArray(permissions) ? permissions.filter((p: string) => !(actuales ?? []).includes(p)) : []
+  const reservados = nuevos.filter((p: string) => SOLO_SUPERADMIN.includes(p))
+  return reservados.length ? `Solo el superadministrador puede conceder: ${reservados.join(', ')}` : null
+}
 import { sincronizarArea } from '@/lib/areas'
 import bcrypt from 'bcryptjs'
 
@@ -25,12 +37,13 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ pendientes: count ?? 0 })
   }
 
-  const { authorized, companyId, isAdmin } = await requierePermiso('personal.ver', 'accesos.ingreso', 'accesos.salida')
+  const { authorized, companyId, user } = await requierePermiso('personal.ver', 'accesos.ingreso', 'accesos.salida')
   if (!authorized) return NextResponse.json({ error: 'No tiene permiso para consultar trabajadores' }, { status: 403 })
 
   const { searchParams } = new URL(req.url)
-  // 'all' = no filter, otherwise defaults to 'worker'
-  const roleFilter = isAdmin ? searchParams.get('role') : 'worker'
+  // 'all' = no filter, otherwise defaults to 'worker'. Ver las cuentas de plataforma
+  // depende de config.usuarios, no del rol.
+  const roleFilter = puedeUsuario(user, 'config.usuarios') ? searchParams.get('role') : 'worker'
 
   let query = supabaseAdmin
     .from('users')
@@ -137,6 +150,8 @@ export async function POST(req: NextRequest) {
       error: esCuentaDePlataforma ? 'No tiene permiso para crear cuentas de acceso' : 'No tiene permiso para crear trabajadores',
     }, { status: 403 })
   }
+  const bloqueo = await bloqueoDeConcesion(role, permissions)
+  if (bloqueo) return NextResponse.json({ error: bloqueo }, { status: 403 })
   if (!companyId) return NextResponse.json({ error: 'Selecciona una empresa primero' }, { status: 400 })
 
   if (!email || !password || !name) {
@@ -205,6 +220,11 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({
       error: tocaCuentas ? 'No tiene permiso para modificar cuentas de acceso' : 'No tiene permiso para editar trabajadores',
     }, { status: 403 })
+  }
+  if (tocaCuentas) {
+    const { data: actual } = await supabase.from('users').select('permissions').eq('id', id).maybeSingle()
+    const bloqueoPut = await bloqueoDeConcesion(updates.role, updates.permissions, actual?.permissions)
+    if (bloqueoPut) return NextResponse.json({ error: bloqueoPut }, { status: 403 })
   }
 
   if (updates.password) {

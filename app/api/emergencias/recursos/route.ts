@@ -1,14 +1,12 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId, requierePermiso } from '@/lib/get-company'
+import { puedeUsuario } from '@/lib/permisos'
 import { TIPOS, PERIODICIDADES, ESTADOS, codigoSiguiente, tipoDe } from '@/lib/recursos'
 
 export const dynamic = 'force-dynamic'
 
-const ROLES = ['superadmin', 'admin', 'analista_sst']
-const ROLES_EDICION = ['superadmin', 'admin', 'analista_sst']
 // Dar de baja un recurso es borrarlo del inventario para siempre.
-const ROLES_BORRADO = ['superadmin', 'admin']
 
 const ID_TIPOS = TIPOS.map(t => t.id) as string[]
 const ID_PERIODOS = PERIODICIDADES.map(p => p.id) as string[]
@@ -50,7 +48,7 @@ export async function GET(req: Request) {
   const autorizacion = await requierePermiso('emergencias.ver')
   if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
-  if (!user || !ROLES.includes(user.role)) {
+  if (!user) {
     return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
   }
   const companyId = await getActiveCompanyId()
@@ -97,8 +95,8 @@ export async function GET(req: Request) {
     recursos: lista,
     sitios: sitios ?? [],
     fincas: fincas ?? [],
-    puedeEditar: ROLES_EDICION.includes(user.role),
-    puedeBorrar: ROLES_BORRADO.includes(user.role),
+    puedeEditar: puedeUsuario(user, 'emergencias.editar'),
+    puedeBorrar: puedeUsuario(user, 'emergencias.eliminar'),
   })
 }
 
@@ -113,7 +111,7 @@ export async function POST(req: Request) {
   const autorizacion = await requierePermiso('emergencias.crear')
   if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
-  if (!user || !ROLES_EDICION.includes(user.role)) {
+  if (!user) {
     return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
   }
   const companyId = await getActiveCompanyId()
@@ -187,7 +185,7 @@ export async function PATCH(req: Request) {
   const autorizacion = await requierePermiso('emergencias.editar')
   if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
-  if (!user || !ROLES_EDICION.includes(user.role)) {
+  if (!user) {
     return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
   }
   const companyId = await getActiveCompanyId()
@@ -253,7 +251,7 @@ export async function DELETE(req: Request) {
   const autorizacion = await requierePermiso('emergencias.eliminar')
   if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
-  if (!user || !ROLES_BORRADO.includes(user.role)) {
+  if (!user) {
     return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
   }
   const companyId = await getActiveCompanyId()

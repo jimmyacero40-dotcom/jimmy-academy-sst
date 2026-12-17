@@ -11,7 +11,7 @@ import {
   DoorOpen, UserPlus, KeyRound, RefreshCw, Trash2, RotateCcw, Search
 } from 'lucide-react'
 import { useTheme, THEMES, type ThemeId } from '@/components/ThemeProvider'
-import { CATALOGO_PERMISOS, PERMISOS_POR_ROL, permisosEfectivos, ROLES, ROL } from '@/lib/permisos'
+import { CATALOGO_PERMISOS, PERMISOS_POR_ROL, permisosEfectivos, ROLES, ROL, tienePermiso, SOLO_SUPERADMIN } from '@/lib/permisos'
 import SedesPorterias from '@/components/SedesPorterias'
 
 const ADMIN_SECTIONS = [
@@ -54,9 +54,10 @@ function marcarGrupo(lista: string[], ids: string[], marcar: boolean) {
   return marcar ? [...sin, ...ids] : sin
 }
 
-function PermisosGrid({ seleccionados, bloqueado, onToggle, onMarcarGrupo }: {
+function PermisosGrid({ seleccionados, bloqueado, onToggle, onMarcarGrupo, puedeConcederReservados }: {
   seleccionados: string[]; bloqueado?: boolean; onToggle: (id: string) => void
   onMarcarGrupo?: (ids: string[], marcar: boolean) => void
+  puedeConcederReservados?: boolean
 }) {
   return (
     <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3">
@@ -79,14 +80,17 @@ function PermisosGrid({ seleccionados, bloqueado, onToggle, onMarcarGrupo }: {
           <div className="space-y-1.5">
             {permisos.map(p => {
               const activo = seleccionados.includes(p.id)
+              // Lo reservado al superadministrador: quien no lo es no lo puede marcar.
+              const reservado = SOLO_SUPERADMIN.includes(p.id) && !puedeConcederReservados
+              const inhabilitado = !!bloqueado || reservado
               return (
-                <label key={p.id} className={`flex items-start gap-2 ${bloqueado ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}>
-                  <input type="checkbox" checked={activo} disabled={bloqueado}
+                <label key={p.id} className={`flex items-start gap-2 ${inhabilitado ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}>
+                  <input type="checkbox" checked={activo} disabled={inhabilitado}
                     onChange={() => onToggle(p.id)}
                     className="mt-0.5 w-3.5 h-3.5 rounded accent-amber-500 flex-shrink-0" />
                   <span className="min-w-0">
                     <span className="block text-[12px] font-medium leading-tight" style={{ color: activo ? 'var(--text)' : 'var(--text-dim)' }}>{p.label}</span>
-                    <span className="block text-[10px] leading-tight" style={{ color: 'var(--text-faint)' }}>{p.descripcion}</span>
+                    <span className="block text-[10px] leading-tight" style={{ color: 'var(--text-faint)' }}>{p.descripcion}{reservado ? ' Solo lo concede el superadministrador.' : ''}</span>
                   </span>
                 </label>
               )
@@ -104,9 +108,15 @@ export default function SettingsPage() {
   // Mientras no se sepa el rol no se muestran las secciones de trabajador:
   // al administrador le desaparecía media Configuración sin haberse salido.
   const { rol: userRole, cargando: rolCargando, esTrabajador: isWorker, esSuperAdmin: isSuperAdmin } = useRol()
+  // Lo que se ve en Configuración sale de los permisos de la cuenta, no del rol.
+  const permisosSesion = ((session?.user as any)?.permissions ?? []) as string[]
+  const puedeEnConfig = (permiso: string) => isSuperAdmin || tienePermiso(userRole ?? '', permisosSesion, permiso)
+  const SECCION_PERMISO: Record<string, string> = { usuarios: 'config.usuarios', sedes: 'accesos.sedes' }
   const SECTIONS = rolCargando ? [] : isWorker
     ? WORKER_SECTIONS
-    : ADMIN_SECTIONS.filter(s => !s.superadminOnly || isSuperAdmin)
+    : ADMIN_SECTIONS.filter(s => SECCION_PERMISO[s.id]
+      ? puedeEnConfig(SECCION_PERMISO[s.id])
+      : (!s.superadminOnly || isSuperAdmin))
 
   const [active, setActive] = useState('')
 
@@ -286,7 +296,7 @@ export default function SettingsPage() {
   const effectiveActive = active || (isWorker ? 'perfil' : 'empresa')
 
   useEffect(() => {
-    if (effectiveActive === 'usuarios' && isSuperAdmin) loadPlatformUsers()
+    if (effectiveActive === 'usuarios' && puedeEnConfig('config.usuarios')) loadPlatformUsers()
   }, [effectiveActive])
 
   const handleThemeChange = async (id: ThemeId) => {
@@ -689,7 +699,7 @@ export default function SettingsPage() {
           )}
 
           {/* ── USUARIOS DEL SISTEMA (superadmin only) ─────────────────────── */}
-          {effectiveActive === 'usuarios' && isSuperAdmin && (
+          {effectiveActive === 'usuarios' && puedeEnConfig('config.usuarios') && (
             <div className="space-y-5">
               {/* Create user form */}
               <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-2xl p-5">
@@ -745,6 +755,7 @@ export default function SettingsPage() {
                     bloqueado={puForm.role === 'superadmin'}
                     onToggle={id => setPuForm(p => ({ ...p, permissions: alternarPermiso(p.permissions, id) }))}
                     onMarcarGrupo={(ids, marcar) => setPuForm(p => ({ ...p, permissions: marcarGrupo(p.permissions, ids, marcar) }))}
+                    puedeConcederReservados={isSuperAdmin}
                   />
                   <p className="text-[11px] mt-2 px-3 py-2 rounded-lg" style={{ background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.25)', color: '#10B981' }}>
                     Los permisos se verifican en el servidor: quien no los tenga recibe un rechazo aunque abra la dirección directamente.
@@ -911,6 +922,7 @@ export default function SettingsPage() {
                                   seleccionados={permBorrador}
                                   onToggle={id => setPermBorrador(prev => alternarPermiso(prev, id))}
                                   onMarcarGrupo={(ids, marcar) => setPermBorrador(prev => marcarGrupo(prev, ids, marcar))}
+                                  puedeConcederReservados={isSuperAdmin}
                                 />
                               </div>
                             )}
@@ -942,7 +954,7 @@ export default function SettingsPage() {
           )}
 
           {/* ── SEDES Y PORTERÍAS (superadmin only) ──────────────────────── */}
-          {effectiveActive === 'sedes' && isSuperAdmin && (
+          {effectiveActive === 'sedes' && puedeEnConfig('accesos.sedes') && (
             <SedesPorterias />
           )}
 

@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId, requierePermiso } from '@/lib/get-company'
+import { puedeUsuario } from '@/lib/permisos'
 
 export const dynamic = 'force-dynamic'
 
 const BODEGA = 'tablero'
 const CARPETA = 'recursos'
 
-const ROLES = ['superadmin', 'admin', 'analista_sst']
 const TIPOS_OK = new Set(['image/png', 'image/jpeg', 'image/webp'])
 
 // El navegador comprime antes de subir; esto es la red por debajo. Vercel
@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
   const autorizacion = await requierePermiso('emergencias.editar')
   if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
-  if (!user || !ROLES.includes(user.role)) {
+  if (!user) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   }
   const companyId = await getActiveCompanyId()
