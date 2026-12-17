@@ -184,39 +184,54 @@ export async function generarFR45(d: DatosFR45): Promise<Buffer> {
   y += altoValor
   espacio(4)
 
-  // Control del documento en cada página: logo, título, código y folio.
+  // Encabezado de control, igual que la tabla del Word original: caja del logo a la
+  // izquierda y, a la derecha, título, versión, código, área, fechas y folio, con
+  // cuadrícula. Medidas tomadas de esa tabla (twips convertidos a puntos).
+  const EX = 42.25 // borde izquierdo de la tabla
+  const ANCHO_LOGO = 87.5
+  const X1 = EX + ANCHO_LOGO // zona de texto
+  const X_FIN = 561.9
+  const Y0 = 35.4 // el encabezado empieza a 0,49 in
+  const ALTO_TITULO = 27.9
+  const ALTO_FILA = 21
+  const ALTO_HDR = ALTO_TITULO + ALTO_FILA * 2
+  const celdas: [string, number][] = [
+    ['Versión', 47.2], ['Código', 85.05], ['Área', 42.55],
+    ['Fecha De Elaboración', 113.4], ['Fecha De Revisión', 104.45], ['Folio', 39.5],
+  ]
+  const linea = (x1: number, y1: number, x2: number, y2: number) => doc.line(x1, y1, x2, y2)
   const total = doc.getNumberOfPages()
+
   for (let p = 1; p <= total; p++) {
     doc.setPage(p)
-    doc.addImage('data:image/jpeg;base64,' + LOGO_FR45_JPEG_BASE64, 'JPEG', MARGEN.izq, 34, 66, 54)
-    const xTabla = MARGEN.izq + 80
-    const anchoTabla = ANCHO - 80
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(9)
-    doc.text('NOTIFICACIÓN RESULTADOS EXÁMENES MEDICOS OCUPACIONALES', xTabla + anchoTabla / 2, 46, { align: 'center' })
-    const celdas = [
-      ['Versión', '1', 38], ['Código', 'AVC-FR45', 60], ['Área', 'SST', 36],
-      ['Fecha De Elaboración', '29/12/2025', 92], ['Fecha De Revisión', '', 76], ['Folio', `${p} de ${total}`, 0],
-    ] as [string, string, number][]
-    const restante = anchoTabla - celdas.slice(0, 5).reduce((s, c) => s + c[2], 0)
-    celdas[5][2] = restante
-    let x = xTabla
-    const yEtiqueta = 56
-    const altoCelda = 22
-    for (const [etiqueta, valor, ancho] of celdas) {
-      doc.rect(x, yEtiqueta, ancho, altoCelda)
-      doc.rect(x, yEtiqueta + altoCelda, ancho, 26)
-      doc.setFont('helvetica', 'bold')
-      doc.setFontSize(7)
-      doc.text(etiqueta, x + ancho / 2, yEtiqueta + 14, { align: 'center', maxWidth: ancho - 2 })
-      doc.setFont('helvetica', 'normal')
-      doc.setFontSize(9)
-      doc.text(valor, x + ancho / 2, yEtiqueta + altoCelda + 17, { align: 'center', maxWidth: ancho - 2 })
-      x += ancho
-    }
-    doc.setLineWidth(0.6)
-    doc.line(MARGEN.izq, 112, MARGEN.izq + ANCHO, 112)
+    doc.setDrawColor(0, 0, 0)
     doc.setLineWidth(0.5)
+    // Caja del logo (ocupa las tres filas) con el logo a su tamaño original.
+    doc.rect(EX, Y0, ANCHO_LOGO, ALTO_HDR)
+    doc.addImage('data:image/jpeg;base64,' + LOGO_FR45_JPEG_BASE64, 'JPEG', EX + (ANCHO_LOGO - 80.2) / 2, Y0 + (ALTO_HDR - 65.8) / 2, 80.2, 65.8)
+    // Título: borde arriba, abajo y a la derecha.
+    linea(X1, Y0, X_FIN, Y0)
+    linea(X1, Y0 + ALTO_TITULO, X_FIN, Y0 + ALTO_TITULO)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(10)
+    doc.text('NOTIFICACIÓN RESULTADOS EXÁMENES MEDICOS OCUPACIONALES', X1 + (X_FIN - X1) / 2, Y0 + ALTO_TITULO / 2 + 3.5, { align: 'center' })
+    // Filas de etiquetas y de valores, con línea bajo cada una y separación por celda.
+    linea(X1, Y0 + ALTO_TITULO + ALTO_FILA, X_FIN, Y0 + ALTO_TITULO + ALTO_FILA)
+    linea(X1, Y0 + ALTO_HDR, X_FIN, Y0 + ALTO_HDR)
+    linea(X_FIN, Y0, X_FIN, Y0 + ALTO_HDR)
+    const valores = ['1', 'AVC-FR45', 'SST', '29/12/2025', '', `${p} de ${total}`]
+    let x = X1
+    celdas.forEach(([etiqueta, ancho], k) => {
+      if (k > 0) linea(x, Y0 + ALTO_TITULO, x, Y0 + ALTO_HDR)
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(8)
+      doc.text(etiqueta, x + ancho / 2, Y0 + ALTO_TITULO + ALTO_FILA / 2 + 2.8, { align: 'center', maxWidth: ancho - 4 })
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(8)
+      doc.text(valores[k], x + ancho / 2, Y0 + ALTO_TITULO + ALTO_FILA + ALTO_FILA / 2 + 2.8, { align: 'center', maxWidth: ancho - 4 })
+      x += ancho
+    })
+    linea(EX, Y0 + ALTO_HDR + 6, X_FIN, Y0 + ALTO_HDR + 6)
   }
 
   return Buffer.from(doc.output('arraybuffer'))
