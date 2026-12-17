@@ -933,6 +933,14 @@ function PanelOrdenes({ datos, catalogo }: { datos: Datos; catalogo: CargoRow[] 
 
   useEffect(() => { cargar() }, [cargar])
 
+  async function eliminar(o: Orden) {
+    if (!window.confirm(`¿Eliminar la orden ${numeroOrden(o.numero)} para ${o.prestador}? No se puede recuperar.`)) return
+    const res = await pedir('DELETE', `/api/salud/ordenes?id=${o.id}`)
+    if (!res.ok) { setAviso(res.error ?? 'No se pudo eliminar la orden'); return }
+    setOrdenes(prev => (prev ?? []).filter(x => x.id !== o.id))
+    if (recien?.id === o.id) setRecien(null)
+  }
+
   return (
     <div>
       <div className="flex flex-wrap items-start gap-3 mb-4">
@@ -983,8 +991,13 @@ function PanelOrdenes({ datos, catalogo }: { datos: Datos; catalogo: CargoRow[] 
                 </td>
                 <td className="px-3 py-2.5 max-w-xs" style={{ color: 'var(--text-dim)' }}>{o.examenes.join(' · ')}</td>
                 <td className="px-3 py-2.5 whitespace-nowrap">
-                  <a href={`/api/salud/ordenes/pdf?id=${o.id}`} download className="px-2 py-1 rounded-md font-semibold inline-flex items-center gap-1"
-                    style={{ border: '1px solid var(--border)', color: 'var(--text)' }}><Download size={11} /> PDF</a>
+                  <div className="flex items-center gap-1.5">
+                    <a href={`/api/salud/ordenes/pdf?id=${o.id}`} download className="px-2 py-1 rounded-md font-semibold inline-flex items-center gap-1"
+                      style={{ border: '1px solid var(--border)', color: 'var(--text)' }}><Download size={11} /> PDF</a>
+                    <button type="button" title="Eliminar la orden" onClick={() => eliminar(o)}
+                      className="px-2 py-1 rounded-md font-semibold inline-flex items-center gap-1"
+                      style={{ border: '1px solid rgba(239,68,68,0.4)', color: '#EF4444' }}><Trash2 size={11} /> Eliminar</button>
+                  </div>
                 </td>
               </tr>
             ))}

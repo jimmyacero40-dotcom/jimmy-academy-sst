@@ -111,3 +111,23 @@ export async function POST(req: NextRequest) {
   }
   return NextResponse.json({ error: 'No se pudo asignar el número de la orden. Intente de nuevo' }, { status: 409 })
 }
+
+/** Borra una orden de prueba o equivocada. Solo quien gestiona salud ocupacional; la orden no se recupera. */
+export async function DELETE(req: NextRequest) {
+  const autorizacion = await requierePermiso('sst.salud.gestionar')
+  if (!autorizacion.authorized || !autorizacion.companyId) {
+    return NextResponse.json({ error: 'No tiene permiso para eliminar órdenes' }, { status: 403 })
+  }
+  const id = req.nextUrl.searchParams.get('id')
+  if (!id) return NextResponse.json({ error: 'Falta la orden' }, { status: 400 })
+
+  const { data, error } = await supabase
+    .from('salud_ordenes')
+    .delete()
+    .eq('id', id)
+    .eq('company_id', autorizacion.companyId)
+    .select('id')
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (!data?.length) return NextResponse.json({ error: 'La orden no existe' }, { status: 404 })
+  return NextResponse.json({ ok: true })
+}
