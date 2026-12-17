@@ -244,7 +244,7 @@ function ModalExamen({ trabajadores, examen, userId, onCerrar, onGuardado }: {
       </Campo>
       {examen && recomendaciones && (
         <button type="button" onClick={bajarFormato} className="px-3 py-2 rounded-md text-sm font-semibold mb-2 inline-flex items-center gap-2"
-          style={{ border: '1px solid var(--border)', color: 'var(--text)' }}><Download size={14} /> Bajar formato AVC-FR45 (Word)</button>
+          style={{ border: '1px solid var(--border)', color: 'var(--text)' }}><Download size={14} /> Bajar formato AVC-FR45 (PDF)</button>
       )}
       {error && <p className="text-xs mt-1" style={{ color: '#EF4444' }}>{error}</p>}
       <Botones onCancelar={onCerrar} onGuardar={guardar} guardando={guardando} etiqueta="Guardar" />

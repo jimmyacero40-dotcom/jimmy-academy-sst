@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { requierePermiso, getCurrentUser } from '@/lib/get-company'
+import { requierePermiso } from '@/lib/get-company'
 import { BLOQUES_CARGO, EXAMENES_CARGO, ETIQUETA_EXAMEN_CARGO, hoyBogota } from '@/lib/salud'
 import { generarFR45 } from '@/lib/fr45'
 
 /**
- * El formato AVC-FR45 de un examen, en Word. Sale con las recomendaciones que
+ * El formato AVC-FR45 de un examen, en PDF. Sale con las recomendaciones que
  * están en la matriz y, si el trabajador ya las firmó, con su firma.
  *
  * La firma solo se pone si lo firmado es exactamente el texto que sale ahora en
@@ -66,7 +66,6 @@ export async function GET(req: NextRequest) {
     ip: vigente!.firma_ip ?? null,
   } : null
 
-  const responsable = await getCurrentUser()
   const buffer = await generarFR45({
     trabajador: { nombre: persona.name ?? '', cedula: persona.cedula ?? null },
     examen: {
@@ -79,15 +78,15 @@ export async function GET(req: NextRequest) {
     },
     examenesRealizados: examenesRealizados.length ? examenesRealizados : [examen.nombre],
     firma,
-    responsable: { nombre: responsable?.name ?? '', cedula: responsable?.cedula ?? null },
     emision: hoyBogota(),
   })
 
   const cedula = String(persona.cedula ?? 'sin-cedula').replace(/\D/g, '')
-  const nombre = `AVC-FR45_${cedula}_${String(examen.fecha_realizado).slice(0, 10)}.docx`
+  // Se entrega de una vez: el PDF no se guarda en ningún lado.
+  const nombre = `AVC-FR45_${cedula}_${String(examen.fecha_realizado).slice(0, 10)}.pdf`
   return new NextResponse(new Uint8Array(buffer), {
     headers: {
-      'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'Content-Type': 'application/pdf',
       'Content-Disposition': `attachment; filename="${nombre}"`,
       'Cache-Control': 'no-store',
     },
