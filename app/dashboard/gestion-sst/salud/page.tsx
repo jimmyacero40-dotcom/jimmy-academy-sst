@@ -902,6 +902,24 @@ function VistaConsultaCargos({ catalogo, personas }: { catalogo: CargoRow[]; per
   )
 }
 
+/** Valor de los filtros que significa «sin dato registrado». */
+const SIN_VALOR = '__sin__'
+
+/** El cargo del examen; si no tiene, el de la persona. */
+function cargoDe(f: { examen: Examen; trabajador: Trabajador }): string {
+  return f.examen.cargo ?? f.trabajador.cargo ?? ''
+}
+
+/** Si el valor del examen cumple lo elegido en un filtro. */
+function coincide(valor: string | null | undefined, elegido: string): boolean {
+  return elegido === SIN_VALOR ? !valor : (valor ?? '') === elegido
+}
+
+/** Valores distintos y no vacíos, ordenados, para llenar un desplegable. */
+function valoresUnicos(valores: (string | null | undefined)[]): string[] {
+  return [...new Set(valores.filter((v): v is string => !!v))].sort((a, b) => a.localeCompare(b, 'es'))
+}
+
 export default function MatrizExamenesMedicosPage() {
   const [datos, setDatos] = useState<Datos | null>(null)
   const [catalogo, setCatalogo] = useState<CargoRow[]>([])
@@ -912,6 +930,13 @@ export default function MatrizExamenesMedicosPage() {
   const [area, setArea] = useState('todas')
   const [filtro, setFiltro] = useState<Filtro>('todos')
   const [historico, setHistorico] = useState(false)
+  const [cargoF, setCargoF] = useState('')
+  const [tipoF, setTipoF] = useState('')
+  const [conceptoF, setConceptoF] = useState('')
+  const [accionF, setAccionF] = useState('')
+  const [ipsF, setIpsF] = useState('')
+  const [desde, setDesde] = useState('')
+  const [hasta, setHasta] = useState('')
   const [ventana, setVentana] = useState<Ventana | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [subiendo, setSubiendo] = useState(false)
@@ -987,9 +1012,27 @@ export default function MatrizExamenesMedicosPage() {
       if (filtro !== 'todos' && f.alerta.nivel !== filtro) return false
       if (area !== 'todas' && f.trabajador.area !== area) return false
       if (q && !(`${f.trabajador.name} ${f.trabajador.cedula ?? ''}`.toLowerCase().includes(q))) return false
+      if (cargoF && !coincide(cargoDe(f), cargoF)) return false
+      if (tipoF && f.examen.tipo !== tipoF) return false
+      if (conceptoF && !coincide(f.examen.concepto, conceptoF)) return false
+      if (accionF && !coincide(f.examen.accion, accionF)) return false
+      if (ipsF && !coincide(f.examen.prestador, ipsF)) return false
+      if (desde && (f.examen.fecha_realizado ?? '') < desde) return false
+      if (hasta && (f.examen.fecha_realizado ?? '') > hasta) return false
       return true
     })
-  }, [filas, filtro, area, busqueda])
+  }, [filas, filtro, area, busqueda, cargoF, tipoF, conceptoF, accionF, ipsF, desde, hasta])
+
+  const opcionesCargo = useMemo(() => valoresUnicos(filas.map(cargoDe)), [filas])
+  const opcionesAccion = useMemo(() => valoresUnicos(filas.map(f => f.examen.accion)), [filas])
+  const opcionesIps = useMemo(() => valoresUnicos(filas.map(f => f.examen.prestador)), [filas])
+
+  const hayFiltros = !!(busqueda || area !== 'todas' || filtro !== 'todos' || cargoF || tipoF || conceptoF || accionF || ipsF || desde || hasta)
+
+  function limpiarFiltros() {
+    setBusqueda(''); setArea('todas'); setFiltro('todos'); setCargoF(''); setTipoF('')
+    setConceptoF(''); setAccionF(''); setIpsF(''); setDesde(''); setHasta('')
+  }
 
   const areas = useMemo(() => {
     const s = new Set((datos?.trabajadores ?? []).map(t => t.area).filter(Boolean) as string[])
@@ -1157,6 +1200,65 @@ export default function MatrizExamenesMedicosPage() {
               <input type="checkbox" checked={historico} onChange={e => setHistorico(e.target.checked)} />
               Ver el histórico completo
             </label>
+          </div>
+
+          <div className="flex flex-wrap items-end gap-3 mb-4">
+            <label className="flex flex-col gap-1 text-[11px] font-semibold" style={{ color: 'var(--text-dim)', minWidth: 170 }}>
+              Cargo
+              <select value={cargoF} onChange={e => setCargoF(e.target.value)} className="terra-input py-2 text-sm">
+                <option value="">Todos los cargos</option>
+                <option value={SIN_VALOR}>Sin cargo</option>
+                {opcionesCargo.map(c => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-[11px] font-semibold" style={{ color: 'var(--text-dim)', minWidth: 160 }}>
+              Tipo de examen
+              <select value={tipoF} onChange={e => setTipoF(e.target.value)} className="terra-input py-2 text-sm">
+                <option value="">Todos los tipos</option>
+                {TIPOS_EXAMEN.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-[11px] font-semibold" style={{ color: 'var(--text-dim)', minWidth: 170 }}>
+              Concepto
+              <select value={conceptoF} onChange={e => setConceptoF(e.target.value)} className="terra-input py-2 text-sm">
+                <option value="">Todos los conceptos</option>
+                <option value={SIN_VALOR}>Sin concepto</option>
+                {CONCEPTOS.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-[11px] font-semibold" style={{ color: 'var(--text-dim)', minWidth: 200 }}>
+              Acción
+              <select value={accionF} onChange={e => setAccionF(e.target.value)} className="terra-input py-2 text-sm">
+                <option value="">Todas las acciones</option>
+                <option value={SIN_VALOR}>Sin acción registrada</option>
+                {opcionesAccion.map(a => <option key={a} value={a}>{a}</option>)}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-[11px] font-semibold" style={{ color: 'var(--text-dim)', minWidth: 170 }}>
+              IPS
+              <select value={ipsF} onChange={e => setIpsF(e.target.value)} className="terra-input py-2 text-sm">
+                <option value="">Todas las IPS</option>
+                <option value={SIN_VALOR}>Sin IPS</option>
+                {opcionesIps.map(p => <option key={p} value={p}>{p}</option>)}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-[11px] font-semibold" style={{ color: 'var(--text-dim)' }}>
+              Examen desde
+              <input type="date" value={desde} onChange={e => setDesde(e.target.value)} className="terra-input py-2 text-sm" />
+            </label>
+            <label className="flex flex-col gap-1 text-[11px] font-semibold" style={{ color: 'var(--text-dim)' }}>
+              Examen hasta
+              <input type="date" value={hasta} onChange={e => setHasta(e.target.value)} className="terra-input py-2 text-sm" />
+            </label>
+            {hayFiltros && (
+              <button onClick={limpiarFiltros} className="px-3 py-2 text-xs rounded-lg font-semibold"
+                style={{ border: '1px solid var(--border)', color: 'var(--text)' }}>
+                Limpiar filtros
+              </button>
+            )}
+            <span className="ml-auto text-xs" style={{ color: 'var(--text-dim)' }}>
+              Mostrando {filasFiltradas.length} de {filas.length}
+            </span>
           </div>
 
           <div className="rounded-xl overflow-x-auto" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
