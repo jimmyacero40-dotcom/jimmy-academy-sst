@@ -1,5 +1,6 @@
 import { withAuth } from 'next-auth/middleware'
 import { NextResponse } from 'next/server'
+import { tienePermiso, permisoDeRuta } from '@/lib/permisos'
 
 export default withAuth(
   function middleware(req) {
@@ -89,8 +90,7 @@ export default withAuth(
     // Tú Cuentas, no entra a la consola donde se ven las respuestas de todos.
     if (path.startsWith('/dashboard/gestion-sst')) {
       const esEntregas = path.startsWith('/dashboard/gestion-sst/entregas')
-      const esSalud = path.startsWith('/dashboard/gestion-sst/salud')
-      if (!isAdmin && !isConsulta && !isEntregador && !(esEntregas && puedeEntregas) && !(isTalento && esSalud)) {
+      if (!isTalento && !isAdmin && !isConsulta && !isEntregador && !(esEntregas && puedeEntregas)) {
         return NextResponse.redirect(new URL('/dashboard', req.url))
       }
     }
@@ -104,7 +104,7 @@ export default withAuth(
 
     // Admin-only routes: retired workers
     if (path.startsWith('/dashboard/users/retirados')) {
-      if (!isAdmin) return NextResponse.redirect(new URL('/dashboard', req.url))
+      if (!isAdmin && !(isTalento && tienePermiso(role ?? '', permisos, 'personal.ver'))) return NextResponse.redirect(new URL('/dashboard', req.url))
     }
 
     // Un trabajador solo entra a su portal. Antes el menú no mostraba el resto,
@@ -167,7 +167,7 @@ export default withAuth(
     if (isResponsable) {
       const RUTAS_RESPONSABLE = [
         '/dashboard', '/dashboard/mis-acciones',
-        '/dashboard/settings', '/dashboard/configuracion',
+        '/dashboard/settings', '/dashboard/configuracion', '/dashboard/my-signature',
       ]
       if (path === '/dashboard' || !permite(RUTAS_RESPONSABLE)) {
         return NextResponse.redirect(new URL('/dashboard/mis-acciones', req.url))
@@ -195,7 +195,7 @@ export default withAuth(
       // El almacén solo entrega. El analista de SST además consulta lo suyo.
       const RUTAS_ENTREGADOR = role === 'almacen'
         ? ['/dashboard', '/dashboard/gestion-sst/entregas',
-          '/dashboard/settings', '/dashboard/configuracion']
+          '/dashboard/settings', '/dashboard/configuracion', '/dashboard/my-signature']
         : ['/dashboard', '/dashboard/inicio', '/dashboard/gestion-sst/entregas',
           '/dashboard/mis-entregas', '/dashboard/my-profile', '/dashboard/my-plan',
           '/dashboard/settings', '/dashboard/configuracion']
@@ -209,13 +209,13 @@ export default withAuth(
     }
 
     if (isTalento) {
-      const RUTAS_TALENTO = [
-        '/dashboard', '/dashboard/users', '/dashboard/worker-profiles',
-        '/dashboard/gestion-sst/salud', '/dashboard/settings', '/dashboard/configuracion',
-      ]
-      // Los retirados y las cuentas de acceso son de administración, no de talento humano.
-      const esRetirados = path.startsWith('/dashboard/users/retirados')
-      if (path === '/dashboard' || esRetirados || !permite(RUTAS_TALENTO)) {
+      // Lo que puede abrir sale de sus permisos, igual que el menú. Antes una lista
+      // fija dejaba entrar solo a Personas y Salud: Registro de Ingresos, Retirados o
+      // Mi Firma devolvían a Personas aunque la cuenta tuviera el permiso.
+      const RUTAS_TALENTO = ['/dashboard/settings', '/dashboard/configuracion', '/dashboard/my-signature']
+      const permiso = permisoDeRuta(path)
+      const permitida = permite(RUTAS_TALENTO) || (permiso !== null && tienePermiso(role ?? '', permisos, permiso))
+      if (path === '/dashboard' || !permitida) {
         return NextResponse.redirect(new URL('/dashboard/users', req.url))
       }
       return NextResponse.next()

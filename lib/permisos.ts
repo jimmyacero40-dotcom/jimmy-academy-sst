@@ -301,7 +301,7 @@ export const PERMISOS_POR_ROL: Record<string, string[]> = {
     'sst.salud.ver', 'sst.salud.examen.crear', 'sst.salud.examen.editar',
     'sst.salud.recomendacion.crear', 'sst.salud.recomendacion.editar',
     'sst.salud.recomendacion.publicar', 'sst.salud.recomendacion.seguimiento',
-    'sst.salud.cita.editar',
+    'sst.salud.cita.editar', 'sst.salud.ordenes.crear',
   ],
   analista_sst: [
     'personal.ver', 'formacion.ver',
@@ -394,4 +394,57 @@ export function puedeUsuario(
   permiso: string,
 ): boolean {
   return !!u?.role && tienePermiso(u.role, u.permissions, permiso)
+}
+
+/*
+* Qué permiso abre cada pantalla del menú. Lo que no aparece aquí no pide
+* permiso (la firma propia, la cartelera), o lo decide superadminOnly.
+*/
+export const PERMISO_DE_RUTA: Record<string, string> = {
+  '/dashboard/users': 'personal.ver',
+  '/dashboard/users/retirados': 'personal.ver',
+  '/dashboard/worker-profiles': 'personal.ver',
+  '/dashboard/areas': 'organizacion.ver',
+  '/dashboard/groups': 'organizacion.ver',
+  '/dashboard/trainings': 'formacion.ver',
+  '/dashboard/profiles': 'formacion.ver',
+  '/dashboard/enrollments': 'formacion.ver',
+  '/dashboard/attendance-lists': 'formacion.ver',
+  '/dashboard/certificates': 'formacion.ver',
+  '/dashboard/plan': 'plan.ver',
+  '/dashboard/control-operativo': 'accesos.ver',
+  '/dashboard/control-operativo/porteria': 'accesos.ingreso',
+  '/dashboard/control-operativo/salida': 'accesos.salida',
+  '/dashboard/reports': 'reportes.ver',
+  '/dashboard/notifications': 'notificaciones.ver',
+  '/dashboard/settings': 'config.usuarios',
+  '/dashboard/comites': 'comites.ver',
+  '/dashboard/gestion-sst/participacion': 'sst.participacion.ver',
+  '/dashboard/gestion-sst/reportal': 'sst.reportes.ver',
+  '/dashboard/gestion-sst/documentos': 'documentos.ver',
+  '/dashboard/gestion-sst/radar': 'radar.ver',
+  '/dashboard/gestion-sst/contratistas': 'contratistas.ver',
+  '/dashboard/gestion-sst/matriz': 'radar.ver',
+  '/dashboard/gestion-sst/matriz/fincas': 'fincas.ver',
+  '/dashboard': 'reportes.ver',
+  '/dashboard/gestion-sst/salud': 'sst.salud.ver',
+  '/dashboard/gestion-sst/entregas': 'sst.entregas.ver',
+  '/dashboard/inspecciones': 'inspecciones.ver',
+  '/dashboard/emergencias/recursos': 'emergencias.ver',
+  '/dashboard/emergencias/sitios': 'emergencias.ver',
+}
+
+/**
+ * El permiso que exige una ruta: la de la entrada más específica que la contiene.
+ * "/dashboard" solo cuenta si es la ruta exacta; si no, dejaría pasar todo el sitio.
+ * Devuelve null si la ruta no está en el mapa.
+ */
+export function permisoDeRuta(path: string): string | null {
+  let mejor: string | null = null
+  let largo = -1
+  for (const ruta of Object.keys(PERMISO_DE_RUTA)) {
+    const coincide = path === ruta || (ruta !== '/dashboard' && path.startsWith(ruta + '/'))
+    if (coincide && ruta.length > largo) { mejor = PERMISO_DE_RUTA[ruta]; largo = ruta.length }
+  }
+  return mejor
 }

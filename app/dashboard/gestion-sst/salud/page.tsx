@@ -658,7 +658,9 @@ function PanelProfesiograma({ datos, catalogo, onCambio }: {
     }
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'es'))
   })()
-  const filas = catalogo.filter(c => c.nombre.toLowerCase().includes(busqueda.trim().toLowerCase()))
+  const filas = catalogo
+    .filter(c => c.nombre.toLowerCase().includes(busqueda.trim().toLowerCase()))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
 
   return (
     <>
@@ -982,7 +984,8 @@ function PanelOrdenes({ datos, catalogo }: { datos: Datos; catalogo: CargoRow[] 
             </tr>
           </thead>
           <tbody>
-            {(ordenes ?? []).map(o => (
+            {[...(ordenes ?? [])].sort((a, b) => (a.cargo ?? '\uffff').localeCompare(b.cargo ?? '\uffff', 'es')
+              || a.prestador.localeCompare(b.prestador, 'es') || a.numero - b.numero).map(o => (
               <tr key={o.id} style={{ borderBottom: '1px solid var(--border)', verticalAlign: 'top' }}>
                 <td className="px-3 py-2.5 font-semibold whitespace-nowrap" style={{ color: 'var(--text)' }}>{numeroOrden(o.numero)}</td>
                 <td className="px-3 py-2.5 whitespace-nowrap" style={{ color: 'var(--text-dim)' }}>{fmtFecha(o.fecha)}</td>
@@ -1035,7 +1038,7 @@ function ModalOrden({ datos, catalogo, onCerrar, onGuardado }: {
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const cargos = catalogo.filter(c => c.activo)
+  const cargos = catalogo.filter(c => c.activo).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
   const ipsActivas = datos.prestadores.filter(p => p.activo)
   const cargoElegido = cargos.find(c => c.id === cargoId) ?? null
   const agregables = datos.trabajadores.filter(t => !personas.some(p => p.user_id === t.id))

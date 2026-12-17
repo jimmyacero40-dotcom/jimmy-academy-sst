@@ -19,7 +19,7 @@ import { CommandPalette } from '@/components/CommandPalette'
 import { BarraInferior, type EnlaceTrabajador } from '@/components/nav/BarraInferior'
 import { useTheme, THEMES, type ThemeId } from '@/components/ThemeProvider'
 import { useRol } from '@/lib/usar-rol'
-import { tienePermiso as tienePermisoDeRol } from '@/lib/permisos'
+import { tienePermiso as tienePermisoDeRol, PERMISO_DE_RUTA, permisoDeRuta } from '@/lib/permisos'
 import AvisoFirmaPendiente from '@/components/AvisoFirmaPendiente'
 
 // All navigable hrefs — order matters: MORE SPECIFIC paths must come first so
@@ -68,43 +68,6 @@ const ALL_NAV_HREFS = [
   '/dashboard',
 ]
 
-/*
- * Qué permiso abre cada pantalla del menú. Lo que no aparece aquí no pide
- * permiso (la firma propia, la cartelera), o lo decide superadminOnly.
- */
-const PERMISO_DE_RUTA: Record<string, string> = {
-  '/dashboard/users': 'personal.ver',
-  '/dashboard/users/retirados': 'personal.ver',
-  '/dashboard/worker-profiles': 'personal.ver',
-  '/dashboard/areas': 'organizacion.ver',
-  '/dashboard/groups': 'organizacion.ver',
-  '/dashboard/trainings': 'formacion.ver',
-  '/dashboard/profiles': 'formacion.ver',
-  '/dashboard/enrollments': 'formacion.ver',
-  '/dashboard/attendance-lists': 'formacion.ver',
-  '/dashboard/certificates': 'formacion.ver',
-  '/dashboard/plan': 'plan.ver',
-  '/dashboard/control-operativo': 'accesos.ver',
-  '/dashboard/control-operativo/porteria': 'accesos.ingreso',
-  '/dashboard/control-operativo/salida': 'accesos.salida',
-  '/dashboard/reports': 'reportes.ver',
-  '/dashboard/notifications': 'notificaciones.ver',
-  '/dashboard/settings': 'config.usuarios',
-  '/dashboard/comites': 'comites.ver',
-  '/dashboard/gestion-sst/participacion': 'sst.participacion.ver',
-  '/dashboard/gestion-sst/reportal': 'sst.reportes.ver',
-  '/dashboard/gestion-sst/documentos': 'documentos.ver',
-  '/dashboard/gestion-sst/radar': 'radar.ver',
-  '/dashboard/gestion-sst/contratistas': 'contratistas.ver',
-  '/dashboard/gestion-sst/matriz': 'radar.ver',
-  '/dashboard/gestion-sst/matriz/fincas': 'fincas.ver',
-  '/dashboard': 'reportes.ver',
-  '/dashboard/gestion-sst/salud': 'sst.salud.ver',
-  '/dashboard/gestion-sst/entregas': 'sst.entregas.ver',
-  '/dashboard/inspecciones': 'inspecciones.ver',
-  '/dashboard/emergencias/recursos': 'emergencias.ver',
-  '/dashboard/emergencias/sitios': 'emergencias.ver',
-}
 
 function findActiveHref(pathname: string): string | null {
   for (const href of ALL_NAV_HREFS) {
@@ -534,6 +497,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     // El trabajador que además reparte —el almacenista— ve la consola de
     // entregas aunque su rol sea trabajador: lo que manda es el permiso.
     ...(puedeRepartir ? [{ href: '/dashboard/gestion-sst/entregas', icon: Package, label: 'Entregas' }] : []),
+    // La firma de la cuenta: el almacén y el responsable la registran para usarla en lo que firman.
+    ...(['almacen', 'responsable'].includes(userRole ?? '') ? [{ href: '/dashboard/my-signature', icon: PenTool, label: 'Mi Firma' }] : []),
     /* El almacén solo entrega: su cuenta es de un puesto y no de una persona,
        así que no tiene perfil que llenar ni capacitaciones que hacer. El
        analista de SST sí consulta algunas cosas más. */
