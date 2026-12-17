@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { getCurrentUser } from '@/lib/get-company'
+import { getCurrentUser, requierePermiso } from '@/lib/get-company'
 
 export async function GET() {
   const user = await getCurrentUser()
@@ -40,8 +40,10 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const autorizacion = await requierePermiso('sistema.mantenimiento')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
-  if (!user || user.role !== 'superadmin') {
+  if (!user) {
     return NextResponse.json({ error: 'Solo superadmin' }, { status: 403 })
   }
 
@@ -59,8 +61,10 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
+  const autorizacion = await requierePermiso('sistema.mantenimiento')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
-  if (!user || user.role !== 'superadmin') {
+  if (!user) {
     return NextResponse.json({ error: 'Solo superadmin' }, { status: 403 })
   }
 
@@ -79,8 +83,10 @@ export async function PUT(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const autorizacion = await requierePermiso('sistema.mantenimiento')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
-  if (!user || user.role !== 'superadmin') {
+  if (!user) {
     return NextResponse.json({ error: 'Solo superadmin' }, { status: 403 })
   }
 

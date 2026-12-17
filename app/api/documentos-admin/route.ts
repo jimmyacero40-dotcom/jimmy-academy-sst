@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { isAdminOrSuper } from '@/lib/get-company'
+import { isAdminOrSuper, requierePermiso } from '@/lib/get-company'
 
 // Administración de los documentos controlados. El texto íntegro y la firma
 // no se editan aquí: son el documento controlado tal cual, y se cargan desde
@@ -9,7 +9,9 @@ import { isAdminOrSuper } from '@/lib/get-company'
 const CAMPOS = ['titulo', 'version', 'fecha_elaboracion', 'fecha_documento', 'firma_fecha', 'resumen', 'activo', 'orden'] as const
 
 export async function GET() {
-  const { authorized, companyId } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('documentos.ver')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized, companyId } = await isAdminOrSuper('documentos.ver')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   if (!companyId) return NextResponse.json([])
 
@@ -24,7 +26,9 @@ export async function GET() {
 }
 
 export async function PATCH(req: NextRequest) {
-  const { authorized, companyId } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('documentos.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized, companyId } = await isAdminOrSuper('documentos.editar')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   if (!companyId) return NextResponse.json({ error: 'Sin empresa activa' }, { status: 400 })
 

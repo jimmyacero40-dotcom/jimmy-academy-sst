@@ -2,13 +2,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
+import { tienePermiso } from '@/lib/permisos'
 
 async function getUser() {
   const session = await getServerSession(authOptions)
   if (!session?.user?.email) return null
   const { data } = await supabase
     .from('users')
-    .select('id, role, email, name, cedula')
+    .select('id, role, email, name, cedula, permissions')
     .eq('email', session.user.email)
     .single()
   return data
@@ -22,7 +23,7 @@ export async function GET(req: NextRequest) {
   const userId = req.nextUrl.searchParams.get('userId') || user.id
 
   // Workers can only see their own signature
-  if (user.role !== 'admin' && userId !== user.id) {
+  if (userId !== user.id && !tienePermiso(user.role, user.permissions, 'firmas.ver')) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   }
 
@@ -53,7 +54,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json()
   const { signatureData, fullName, cedula, userId: targetUserId } = body
 
-  const userId = (user.role === 'admin' && targetUserId) ? targetUserId : user.id
+  const userId = (targetUserId && tienePermiso(user.role, user.permissions, 'firmas.editar')) ? targetUserId : user.id
 
   if (!signatureData || !fullName || !cedula) {
     return NextResponse.json({ error: 'Firma, nombre y cédula son requeridos' }, { status: 400 })

@@ -1,3 +1,4 @@
+import { requierePermiso } from '@/lib/get-company'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { randomUUID } from 'crypto'
@@ -7,6 +8,8 @@ function trainingUuid(intId: number | string) {
 }
 
 export async function POST() {
+  const autorizacion = await requierePermiso('sistema.mantenimiento')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   // 1. Get all distinct training_ids that have questions
   const { data: tqGroups, error: tqErr } = await supabaseAdmin
     .from('training_questions')

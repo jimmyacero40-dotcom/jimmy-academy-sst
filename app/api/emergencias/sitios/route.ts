@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
+import { getCurrentUser, getActiveCompanyId, requierePermiso } from '@/lib/get-company'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,6 +21,8 @@ const ROLES_EDICION = ['superadmin', 'admin']
  * función —LABORES CULTURALES, SST— y un extintor no vive en una función.
  */
 export async function GET() {
+  const autorizacion = await requierePermiso('emergencias.ver')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user || !ROLES.includes(user.role)) {
     return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
@@ -71,6 +73,8 @@ export async function GET() {
 
 /** Agrega un sitio al catálogo. */
 export async function POST(req: Request) {
+  const autorizacion = await requierePermiso('emergencias.crear')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user || !ROLES_EDICION.includes(user.role)) {
     return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
@@ -106,6 +110,8 @@ export async function POST(req: Request) {
 
 /** Cambia un sitio: nombre, finca, responsable, o lo activa y desactiva. */
 export async function PATCH(req: Request) {
+  const autorizacion = await requierePermiso('emergencias.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user || !ROLES_EDICION.includes(user.role)) {
     return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
@@ -154,6 +160,8 @@ export async function PATCH(req: Request) {
 
 /** Borra un sitio. Si ya tiene recursos colgados, solo lo desactiva. */
 export async function DELETE(req: Request) {
+  const autorizacion = await requierePermiso('emergencias.eliminar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user || !ROLES_EDICION.includes(user.role)) {
     return NextResponse.json({ error: 'no autorizado' }, { status: 401 })

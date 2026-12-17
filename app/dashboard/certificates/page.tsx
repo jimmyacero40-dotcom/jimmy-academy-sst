@@ -34,7 +34,7 @@ export default function CertificatesPage() {
   const puedeEmitir = tienePermiso(
     (session?.user as any)?.role,
     (session?.user as any)?.permissions,
-    'formacion.gestionar',
+    'formacion.certificar',
   )
   const [certs, setCerts] = useState<Cert[]>([])
   const [search, setSearch] = useState('')

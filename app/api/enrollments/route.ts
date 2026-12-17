@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { estaAbierta } from '@/lib/ventana'
-import { isAdminOrSuper, getCurrentUser } from '@/lib/get-company'
+import { isAdminOrSuper, getCurrentUser, requierePermiso } from '@/lib/get-company'
 
 export async function GET() {
   const user = await getCurrentUser()
@@ -42,7 +42,7 @@ export async function GET() {
   }
 
   // Admin/superadmin see all enrollments for their company
-  const { authorized, companyId } = await isAdminOrSuper()
+  const { authorized, companyId } = await isAdminOrSuper('formacion.ver')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   let query = supabase

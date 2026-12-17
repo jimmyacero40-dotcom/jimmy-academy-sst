@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
+import { getCurrentUser, getActiveCompanyId, requierePermiso } from '@/lib/get-company'
 
 // GET — groups this user belongs to
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
+  const autorizacion = await requierePermiso('organizacion.ver')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
 
@@ -18,6 +20,8 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 
 // PUT — replace all groups for this user
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
+  const autorizacion = await requierePermiso('organizacion.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
 

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { isAdminOrSuper } from '@/lib/get-company'
+import { isAdminOrSuper, requierePermiso } from '@/lib/get-company'
 import { BODEGA, borrarImagenDelTablero } from '@/lib/tablero-bodega'
 
 export const dynamic = 'force-dynamic'
@@ -14,7 +14,9 @@ const TOPE = 4_000_000
 
 /** Sube la imagen de una tarjeta y devuelve su dirección pública. */
 export async function POST(req: NextRequest) {
-  const { authorized, companyId } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('tablero.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized, companyId } = await isAdminOrSuper('tablero.editar')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const form = await req.formData().catch(() => null)
@@ -56,7 +58,9 @@ export async function POST(req: NextRequest) {
  * alguna tarjeta sí terminó usándola.
  */
 export async function DELETE(req: NextRequest) {
-  const { authorized } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('tablero.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized } = await isAdminOrSuper('tablero.editar')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const url = req.nextUrl.searchParams.get('url')

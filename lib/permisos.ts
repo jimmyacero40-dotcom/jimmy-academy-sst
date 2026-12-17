@@ -1,130 +1,268 @@
 /**
- * Catálogo de permisos por capacidad.
+ * Catálogo de permisos: qué puede hacer cada cuenta, módulo por módulo.
  *
- * OJO: por ahora estos permisos solo se guardan y se muestran. Todavía NO se
- * verifican en los endpoints del API, así que no restringen nada de verdad:
- * quien conozca la URL puede ejecutar la acción igual. Para que protejan hay que
- * llamar a `tienePermiso` en cada ruta que consulta o modifica datos.
+ * Cada módulo tiene sus acciones (ver, crear, editar, eliminar, y las que son
+ * propias de él, como «emitir certificados»). El servidor verifica el permiso en
+ * cada ruta de la API; la pantalla de Configuración muestra este mismo catálogo,
+ * así que lo que se marca es lo que de verdad se puede hacer.
+ *
+ * Los identificadores son `modulo.accion`. Los que ya existían conservan su
+ * nombre, para que las cuentas guardadas sigan funcionando.
  */
 
 export interface Permiso { id: string; label: string; descripcion: string }
 export interface GrupoPermisos { grupo: string; permisos: Permiso[] }
 
+/** Acciones CRUD que casi todo módulo tiene. */
+const ver = (modulo: string, descripcion: string): Permiso =>
+  ({ id: `${modulo}.ver`, label: 'Ver', descripcion })
+const crear = (modulo: string, descripcion: string): Permiso =>
+  ({ id: `${modulo}.crear`, label: 'Crear', descripcion })
+const editar = (modulo: string, descripcion: string): Permiso =>
+  ({ id: `${modulo}.editar`, label: 'Editar', descripcion })
+const eliminar = (modulo: string, descripcion: string): Permiso =>
+  ({ id: `${modulo}.eliminar`, label: 'Eliminar', descripcion })
+
 export const CATALOGO_PERMISOS: GrupoPermisos[] = [
   {
-    grupo: 'Personal',
+    grupo: 'Personas',
     permisos: [
-      { id: 'personal.ver',     label: 'Consultar trabajadores', descripcion: 'Ver el listado y las hojas de vida' },
-      { id: 'personal.crear',   label: 'Crear trabajadores',     descripcion: 'Registrar personas nuevas e importar desde Excel' },
-      { id: 'personal.editar',  label: 'Editar trabajadores',    descripcion: 'Modificar datos, cargo, sede y grupos' },
-      { id: 'personal.retirar', label: 'Retirar y reactivar',    descripcion: 'Dar de baja trabajadores y reincorporarlos' },
+      ver('personal', 'Ver el listado, las hojas de vida y la información sociodemográfica'),
+      crear('personal', 'Registrar personas nuevas e importarlas desde Excel'),
+      editar('personal', 'Modificar datos, cargo, sede y grupos'),
+      { id: 'personal.retirar', label: 'Retirar y reactivar', descripcion: 'Dar de baja trabajadores y reincorporarlos' },
+      { id: 'personal.eliminar', label: 'Eliminar definitivamente', descripcion: 'Borrar a la persona y su historial. No tiene vuelta atrás' },
     ],
   },
   {
-    grupo: 'Control operativo',
+    grupo: 'Organización',
     permisos: [
-      { id: 'accesos.ver',      label: 'Consultar movimientos', descripcion: 'Ver el registro de ingresos y salidas' },
-      { id: 'accesos.ver.todas', label: 'Consultar todas las porterías', descripcion: 'Ver el movimiento de toda la empresa sin tener porterías asignadas. Sin esto, solo se ve el de las porterías que la persona opera' },
-      { id: 'accesos.ingreso',  label: 'Registrar ingresos',    descripcion: 'Marcar entradas en portería' },
-      { id: 'accesos.salida',   label: 'Registrar salidas',     descripcion: 'Marcar salidas en portería' },
-      { id: 'accesos.exportar', label: 'Exportar reportes',     descripcion: 'Descargar los movimientos en PDF y Excel' },
-      { id: 'accesos.sedes',    label: 'Administrar sedes',     descripcion: 'Crear y editar porterías y sus operadores' },
-      { id: 'accesos.manual',   label: 'Registrar a mano',      descripcion: 'Dejar un movimiento que no se marcó en portería, escribiendo la hora de entrada y de salida. Queda señalado como manual, con el motivo' },
+      { id: 'organizacion.ver', label: 'Ver', descripcion: 'Ver áreas y grupos de trabajo' },
+      { id: 'organizacion.editar', label: 'Crear y editar', descripcion: 'Crear, renombrar y eliminar áreas y grupos, y asignar personas a ellos' },
     ],
   },
   {
     grupo: 'Formación',
     permisos: [
-      { id: 'formacion.ver',       label: 'Consultar formación', descripcion: 'Ver capacitaciones, asistencia y certificados' },
-      { id: 'formacion.gestionar', label: 'Gestionar formación', descripcion: 'Crear capacitaciones, inscribir y emitir certificados' },
+      ver('formacion', 'Ver capacitaciones, perfiles, trazabilidad, asistencia y certificados'),
+      crear('formacion', 'Crear capacitaciones, subir material y diapositivas'),
+      editar('formacion', 'Editar capacitaciones, bloques, perfiles y la trazabilidad de cada persona'),
+      eliminar('formacion', 'Eliminar capacitaciones y su material'),
+      { id: 'formacion.certificar', label: 'Emitir certificados', descripcion: 'Emitir certificados y listas de asistencia' },
+    ],
+  },
+  {
+    grupo: 'Plan anual',
+    permisos: [
+      ver('plan', 'Ver el plan anual de trabajo y su cobertura'),
+      editar('plan', 'Crear y editar planes, actividades y fechas, y activarlos'),
+      eliminar('plan', 'Eliminar actividades del plan'),
+    ],
+  },
+  {
+    grupo: 'Evaluaciones',
+    permisos: [
+      ver('evaluaciones', 'Ver las evaluaciones y sus preguntas'),
+      crear('evaluaciones', 'Crear evaluaciones e importar preguntas'),
+      editar('evaluaciones', 'Editar evaluaciones y sus preguntas'),
+      eliminar('evaluaciones', 'Eliminar evaluaciones'),
+    ],
+  },
+  {
+    grupo: 'Inteligencia artificial',
+    permisos: [
+      { id: 'ia.usar', label: 'Usar la IA SST', descripcion: 'Generar capacitaciones y material con IA' },
+    ],
+  },
+  {
+    grupo: 'Documentos SST',
+    permisos: [
+      ver('documentos', 'Ver los documentos del SG-SST'),
+      crear('documentos', 'Subir documentos nuevos'),
+      editar('documentos', 'Editar documentos y publicarlos'),
+      eliminar('documentos', 'Eliminar documentos'),
+    ],
+  },
+  {
+    grupo: 'Firmas',
+    permisos: [
+      { id: 'firmas.ver', label: 'Ver', descripcion: 'Ver las firmas registradas de las personas' },
+      { id: 'firmas.editar', label: 'Editar', descripcion: 'Registrar y cambiar firmas de capacitador' },
+    ],
+  },
+  {
+    grupo: 'Reportes HSE (RePortal)',
+    permisos: [
+      { id: 'sst.reportes.ver', label: 'Ver', descripcion: 'Ver las tarjetas de reporte que envían los trabajadores' },
+      { id: 'sst.reportes.gestionar', label: 'Gestionar', descripcion: 'Registrar el seguimiento y relacionarlos con la matriz de mejoras' },
+      { id: 'sst.reportes.responder', label: 'Responder acciones asignadas', descripcion: 'Ver solo los reportes que se le asignaron y dejar constancia de lo que se hizo. No cierra el reporte' },
+      { id: 'sst.reportes.corregir', label: 'Corregir', descripcion: 'Enmendar lo que escribió el trabajador cuando quedó mal diligenciado' },
+      { id: 'sst.reportes.eliminar', label: 'Eliminar', descripcion: 'Borrar reportes. No tiene vuelta atrás' },
+    ],
+  },
+  {
+    grupo: 'Radar',
+    permisos: [
+      ver('radar', 'Ver el radar de riesgos y sus asuntos'),
+      crear('radar', 'Registrar asuntos y observaciones'),
+      editar('radar', 'Editar la matriz del radar y los asuntos'),
+      eliminar('radar', 'Eliminar registros del radar'),
+    ],
+  },
+  {
+    grupo: 'Fincas',
+    permisos: [
+      ver('fincas', 'Ver las fincas'),
+      crear('fincas', 'Crear fincas'),
+      editar('fincas', 'Editar fincas'),
+      eliminar('fincas', 'Eliminar fincas'),
+    ],
+  },
+  {
+    grupo: 'Participación',
+    permisos: [
+      { id: 'sst.participacion.ver', label: 'Ver', descripcion: 'Ver quién participó en la identificación de peligros y sus respuestas' },
+      { id: 'sst.participacion.exportar', label: 'Exportar', descripcion: 'Descargar formularios en PDF y los resultados en Excel' },
+      { id: 'sst.participacion.administrar', label: 'Abrir y cerrar', descripcion: 'Cerrar el periodo para que nadie más responda, y volverlo a abrir' },
+      { id: 'sst.participacion.eliminar', label: 'Eliminar respuestas', descripcion: 'Borrar respuestas ya registradas. No tiene vuelta atrás' },
+      { id: 'sst.modulos.ver', label: 'Ver módulos', descripcion: 'Ver los módulos de participación y lo que respondieron' },
+      { id: 'sst.modulos.gestionar', label: 'Gestionar módulos', descripcion: 'Crear módulos, escribir sus preguntas y abrirlos o cerrarlos' },
+    ],
+  },
+  {
+    grupo: 'Inspecciones',
+    permisos: [
+      ver('inspecciones', 'Ver las inspecciones y sus formatos'),
+      crear('inspecciones', 'Registrar inspecciones'),
+      editar('inspecciones', 'Editar inspecciones y los formatos'),
+      eliminar('inspecciones', 'Eliminar inspecciones'),
+    ],
+  },
+  {
+    grupo: 'Emergencias',
+    permisos: [
+      ver('emergencias', 'Ver recursos y sitios de emergencia'),
+      crear('emergencias', 'Registrar recursos y sitios'),
+      editar('emergencias', 'Editar recursos, sitios y sus fotos'),
+      eliminar('emergencias', 'Eliminar recursos y sitios'),
+    ],
+  },
+  {
+    grupo: 'Salud ocupacional',
+    permisos: [
+      { id: 'sst.salud.ver', label: 'Ver', descripcion: 'Ver la matriz de exámenes médicos, las recomendaciones de cada trabajador y sus citas' },
+      { id: 'sst.salud.gestionar', label: 'Gestionar', descripcion: 'Registrar exámenes, recomendaciones, IPS, cargos del profesiograma y órdenes a IPS. Lo que el trabajador firmó no se edita' },
+    ],
+  },
+  {
+    grupo: 'Entregas',
+    permisos: [
+      { id: 'sst.entregas.ver', label: 'Ver', descripcion: 'Ver qué se le ha entregado a cada trabajador y descargar el soporte' },
+      { id: 'sst.entregas.registrar', label: 'Registrar', descripcion: 'Anotar entregas de EPP, dotación y bebida hidratante, y definir qué se entrega' },
     ],
   },
   {
     grupo: 'Comités',
     permisos: [
-      { id: 'comites.ver',          label: 'Consultar comités',  descripcion: 'Ver los comités, sus integrantes y sus actas' },
-      { id: 'comites.actas',        label: 'Diligenciar actas',  descripcion: 'Programar reuniones y levantar el acta de su propio comité' },
-      { id: 'comites.administrar',  label: 'Administrar comités', descripcion: 'Registrar comités, su vigencia, su documento de conformación y el papel de cada integrante' },
+      { id: 'comites.ver', label: 'Ver', descripcion: 'Ver los comités, sus integrantes y sus actas' },
+      { id: 'comites.actas', label: 'Diligenciar actas', descripcion: 'Programar reuniones y levantar el acta de su propio comité' },
+      { id: 'comites.administrar', label: 'Administrar', descripcion: 'Registrar comités, su vigencia, su conformación y el papel de cada integrante' },
     ],
   },
   {
-    grupo: 'Gestión SST',
+    grupo: 'Control operativo',
     permisos: [
-      { id: 'sst.participacion.ver',      label: 'Consultar participaciones', descripcion: 'Ver quién participó en la identificación de peligros y sus respuestas' },
-      { id: 'sst.participacion.exportar', label: 'Exportar participaciones',  descripcion: 'Descargar formularios en PDF y los resultados en Excel' },
-      { id: 'sst.participacion.eliminar', label: 'Eliminar participaciones',  descripcion: 'Borrar respuestas ya registradas. Sirve para limpiar pruebas y no tiene vuelta atrás' },
-      { id: 'sst.participacion.administrar', label: 'Abrir y cerrar la participación', descripcion: 'Cerrar el periodo para que nadie más pueda responder, y volverlo a abrir' },
-      { id: 'sst.modulos.ver',        label: 'Consultar módulos',   descripcion: 'Ver los módulos de participación y lo que respondieron los trabajadores' },
-      { id: 'sst.modulos.gestionar',  label: 'Gestionar módulos',   descripcion: 'Crear módulos de participación, escribir sus preguntas y abrirlos o cerrarlos' },
-      { id: 'sst.reportes.ver',           label: 'Consultar reportes HSE',    descripcion: 'Ver las tarjetas de reporte que envían los trabajadores' },
-      { id: 'sst.reportes.gestionar',     label: 'Gestionar reportes HSE',    descripcion: 'Registrar el seguimiento y relacionarlos con la matriz de mejoras' },
-      { id: 'sst.reportes.responder',     label: 'Responder acciones asignadas', descripcion: 'Ver únicamente los reportes que se le asignaron y dejar constancia de lo que se hizo. No cierra el reporte: eso lo verifica SST' },
-      { id: 'sst.reportes.corregir',      label: 'Corregir reportes HSE',     descripcion: 'Enmendar lo que escribió el trabajador cuando quedó mal diligenciado' },
-      { id: 'sst.reportes.eliminar',      label: 'Eliminar reportes HSE',     descripcion: 'Borrar reportes. Sirve para limpiar pruebas y no tiene vuelta atrás' },
-      { id: 'sst.salud.ver',       label: 'Consultar salud ocupacional', descripcion: 'Ver la matriz de exámenes médicos, las recomendaciones de cada trabajador y sus citas' },
-      { id: 'sst.salud.gestionar', label: 'Gestionar salud ocupacional', descripcion: 'Registrar exámenes, cargar recomendaciones, publicarlas al trabajador y hacerles seguimiento. Lo que el trabajador firmó no se edita' },
-      { id: 'sst.entregas.ver',       label: 'Consultar entregas',  descripcion: 'Ver qué se le ha entregado a cada trabajador y descargar el soporte' },
-      { id: 'sst.entregas.registrar', label: 'Registrar entregas',  descripcion: 'Anotar la entrega de bebida hidratante, EPP o dotación, y definir qué se entrega' },
+      { id: 'accesos.ver', label: 'Ver movimientos', descripcion: 'Ver el registro de ingresos y salidas de sus porterías' },
+      { id: 'accesos.ver.todas', label: 'Ver todas las porterías', descripcion: 'Ver el movimiento de toda la empresa sin tener porterías asignadas' },
+      { id: 'accesos.ingreso', label: 'Registrar ingresos', descripcion: 'Marcar entradas en portería' },
+      { id: 'accesos.salida', label: 'Registrar salidas', descripcion: 'Marcar salidas en portería' },
+      { id: 'accesos.manual', label: 'Registrar a mano', descripcion: 'Dejar un movimiento escribiendo la hora de entrada y de salida. Queda señalado como manual, con el motivo' },
+      { id: 'accesos.exportar', label: 'Exportar', descripcion: 'Descargar los movimientos en PDF y Excel' },
+      { id: 'accesos.sedes', label: 'Administrar sedes', descripcion: 'Crear y editar porterías y sus operadores' },
+    ],
+  },
+  {
+    grupo: 'Reportes y auditoría',
+    permisos: [
+      ver('reportes', 'Ver los reportes generales de la empresa'),
+      { id: 'reportes.exportar', label: 'Exportar', descripcion: 'Descargar los reportes en PDF y Excel' },
+      { id: 'auditoria.ver', label: 'Ver auditoría', descripcion: 'Ver el registro de quién hizo qué en la plataforma' },
+    ],
+  },
+  {
+    grupo: 'Notificaciones',
+    permisos: [
+      ver('notificaciones', 'Ver los recordatorios enviados'),
+      crear('notificaciones', 'Enviar recordatorios'),
+      editar('notificaciones', 'Editar recordatorios'),
+      eliminar('notificaciones', 'Eliminar recordatorios'),
     ],
   },
   {
     grupo: 'Configuración',
     permisos: [
-      { id: 'config.usuarios', label: 'Administrar usuarios', descripcion: 'Crear cuentas de acceso y asignar permisos' },
-      { id: 'config.empresa',  label: 'Ajustes de empresa',   descripcion: 'Datos de la empresa, tema visual y notificaciones' },
+      { id: 'config.usuarios', label: 'Administrar cuentas', descripcion: 'Crear cuentas de acceso, cambiar su rol y asignarles permisos' },
+      { id: 'config.empresa', label: 'Ajustes de empresa', descripcion: 'Datos de la empresa y tema visual' },
+      { id: 'tablero.editar', label: 'Editar la pantalla de inicio', descripcion: 'Cambiar las tarjetas y las imágenes de la cartelera que ven los trabajadores' },
+    ],
+  },
+  {
+    grupo: 'Sistema',
+    permisos: [
+      { id: 'sistema.mantenimiento', label: 'Mantenimiento', descripcion: 'Herramientas de la base de datos, empresas y almacenamiento. Solo el superadministrador' },
     ],
   },
 ]
 
 export const TODOS_LOS_PERMISOS = CATALOGO_PERMISOS.flatMap(g => g.permisos.map(p => p.id))
 
-/** Plantilla inicial que se propone al elegir un rol. Es editable. */
-/** Capacidades que no se heredan por ser admin: el superadmin las concede a mano. */
-const SOLO_SUPERADMIN = [
+/**
+ * Capacidades que el administrador no hereda: el superadministrador las concede
+ * a mano, a quien corresponda.
+ */
+export const SOLO_SUPERADMIN = [
   'config.empresa',
   // Escribir una hora de entrada o de salida a mano reescribe la evidencia de
   // quién estuvo en la finca, así que no lo puede hacer quien opera la portería.
   'accesos.manual',
+  'personal.eliminar',
   'sst.participacion.eliminar',
   'sst.reportes.corregir',
   'sst.reportes.eliminar',
   // Datos de salud del trabajador: el superadministrador los concede a mano.
   'sst.salud.ver',
   'sst.salud.gestionar',
+  // Radar, emergencias e inspecciones: el menú los reservaba al superadministrador.
+  'inspecciones.ver', 'inspecciones.crear', 'inspecciones.editar', 'inspecciones.eliminar',
+  'emergencias.ver', 'emergencias.crear', 'emergencias.editar', 'emergencias.eliminar',
+  'fincas.ver', 'fincas.crear', 'fincas.editar', 'fincas.eliminar',
+  'sistema.mantenimiento',
 ]
 
+/** Plantilla inicial que se propone al elegir un rol. Es editable. */
 export const PERMISOS_POR_ROL: Record<string, string[]> = {
   superadmin: TODOS_LOS_PERMISOS,
   admin: TODOS_LOS_PERMISOS.filter(p => !SOLO_SUPERADMIN.includes(p)),
   portero: ['accesos.ver', 'accesos.ingreso', 'accesos.salida'],
   // Cuenta de solo lectura: consulta el movimiento de todas las porterías sin
-  // tener ninguna asignada y sin poder registrar ingresos ni salidas. Es lo que
-  // antes obligaba a darle rol de portero a quien solo necesitaba mirar, con el
-  // efecto de que al quitarle ingreso y salida dejaba de ver los movimientos.
+  // tener ninguna asignada y sin poder registrar ingresos ni salidas.
   consulta: [
     'accesos.ver', 'accesos.ver.todas', 'accesos.exportar',
-    'personal.ver', 'formacion.ver',
+    'personal.ver', 'formacion.ver', 'reportes.ver',
     'sst.participacion.ver', 'sst.modulos.ver', 'sst.reportes.ver',
     'sst.entregas.ver',
   ],
   worker: [],
   // Dos cuentas de oficio, no de persona: el almacén y el analista de SST.
-  // Antes esto colgaba del perfil personal del almacenista, que además es
-  // trabajador; si él se va, la cuenta se va con él. La cuenta es del puesto,
-  // y quién entrega de verdad se escribe en cada entrega.
   almacen: [
     'personal.ver',
     'sst.entregas.ver', 'sst.entregas.registrar',
   ],
-  // Quien ejecuta lo que sale de un reporte: mantenimiento, el jefe de campo,
-  // gerencia. Solo ve lo que se le asignó y no cierra nada.
+  // Quien ejecuta lo que sale de un reporte. Solo ve lo que se le asignó.
   responsable: ['sst.reportes.responder'],
-  // Cuenta de oficio del comité: levanta sus actas y propone acciones, pero no
-  // entra a la matriz ni al Radar —lo que propone pasa por la revisión de
-  // SST— ni al portal del trabajador, que es de la cuenta personal.
-  comite: ['comites.ver', 'comites.actas'],
-  // Talento humano: lo que el profesiograma le exige a cada cargo y el estado de cada
-  // trabajador. Edita personal y exámenes, pero no toca cuentas ni permisos.
+  // Cuenta de oficio del comité: levanta sus actas, pero no entra a la matriz ni al Radar.
+  comite: ['comites.ver', 'comites.actas', 'organizacion.ver'],
+  // Talento humano: personal y exámenes médicos, sin cambiar cuentas ni permisos.
   talento_humano: ['personal.ver', 'personal.editar', 'sst.salud.ver', 'sst.salud.gestionar'],
   analista_sst: [
     'personal.ver', 'formacion.ver',
@@ -137,9 +275,8 @@ export const PERMISOS_POR_ROL: Record<string, string[]> = {
  * Los roles de plataforma, para no repetir nombres y colores en cada pantalla.
  *
  * OJO: la tabla `users` tiene una restricción con esta misma lista. Agregar un
- * rol aquí y no allá hace que crear el usuario falle con un error de la base,
- * que es lo que pasó con «comite» y antes con el estado «devuelto» de los
- * reportes. Se cambian los dos, en la misma entrega.
+ * rol aquí y no allá hace que crear el usuario falle con un error de la base.
+ * Se cambian los dos, en la misma entrega.
  */
 export const ROLES: { id: string; label: string; descripcion: string; color: string }[] = [
   { id: 'consulta',   label: 'Consulta',           color: '#8B5CF6', descripcion: 'solo lectura, sin registrar nada' },

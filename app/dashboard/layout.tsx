@@ -19,6 +19,7 @@ import { CommandPalette } from '@/components/CommandPalette'
 import { BarraInferior, type EnlaceTrabajador } from '@/components/nav/BarraInferior'
 import { useTheme, THEMES, type ThemeId } from '@/components/ThemeProvider'
 import { useRol } from '@/lib/usar-rol'
+import { tienePermiso as tienePermisoDeRol } from '@/lib/permisos'
 import AvisoFirmaPendiente from '@/components/AvisoFirmaPendiente'
 
 // All navigable hrefs — order matters: MORE SPECIFIC paths must come first so
@@ -66,6 +67,40 @@ const ALL_NAV_HREFS = [
   '/dashboard/inicio',
   '/dashboard',
 ]
+
+/*
+ * Qué permiso abre cada pantalla del menú. Lo que no aparece aquí no pide
+ * permiso (la firma propia, la cartelera), o lo decide superadminOnly.
+ */
+const PERMISO_DE_RUTA: Record<string, string> = {
+  '/dashboard/users': 'personal.ver',
+  '/dashboard/users/retirados': 'personal.ver',
+  '/dashboard/worker-profiles': 'personal.ver',
+  '/dashboard/areas': 'organizacion.ver',
+  '/dashboard/groups': 'organizacion.ver',
+  '/dashboard/trainings': 'formacion.ver',
+  '/dashboard/profiles': 'formacion.ver',
+  '/dashboard/enrollments': 'formacion.ver',
+  '/dashboard/attendance-lists': 'formacion.ver',
+  '/dashboard/certificates': 'formacion.ver',
+  '/dashboard/plan': 'plan.ver',
+  '/dashboard/control-operativo': 'accesos.ver',
+  '/dashboard/control-operativo/porteria': 'accesos.ingreso',
+  '/dashboard/control-operativo/salida': 'accesos.salida',
+  '/dashboard/reports': 'reportes.ver',
+  '/dashboard/notifications': 'notificaciones.ver',
+  '/dashboard/settings': 'config.usuarios',
+  '/dashboard/comites': 'comites.ver',
+  '/dashboard/gestion-sst/participacion': 'sst.participacion.ver',
+  '/dashboard/gestion-sst/reportal': 'sst.reportes.ver',
+  '/dashboard/gestion-sst/documentos': 'documentos.ver',
+  '/dashboard/gestion-sst/radar': 'radar.ver',
+  '/dashboard/gestion-sst/salud': 'sst.salud.ver',
+  '/dashboard/gestion-sst/entregas': 'sst.entregas.ver',
+  '/dashboard/inspecciones': 'inspecciones.ver',
+  '/dashboard/emergencias/recursos': 'emergencias.ver',
+  '/dashboard/emergencias/sitios': 'emergencias.ver',
+}
 
 function findActiveHref(pathname: string): string | null {
   for (const href of ALL_NAV_HREFS) {
@@ -317,6 +352,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const puedeRepartir = permisosDelUsuario.includes('sst.entregas.registrar')
     || permisosDelUsuario.includes('sst.entregas.ver')
 
+  // Lo que se ve en el menú sale de los permisos de la cuenta, no del rol:
+  // lo que el superadministrador marca es lo que aparece.
+  const puede = (permiso: string) => isSuperAdmin || tienePermisoDeRol(userRole ?? '', permisosDelUsuario, permiso)
+  const navVisible = (href: string, superadminOnly?: boolean) => {
+    const permiso = PERMISO_DE_RUTA[href]
+    if (permiso) return puede(permiso)
+    return !superadminOnly || isSuperAdmin
+  }
+  const soloVisibles = <T extends { href: string }>(lista: T[]) => lista.filter(x => navVisible(x.href, false))
+
   const [activeCompany, setActiveCompany] = useState<{ name: string; logo_url?: string } | null>(null)
   const [workerDisplayName, setWorkerDisplayName] = useState<string | null>(null)
   // Pre-registros esperando validación: se avisa en el menú para que no haya
@@ -519,9 +564,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
    * pestañas sería peor de lo que hay.
    */
   const enlacesDeLaBarra: EnlaceTrabajador[] =
-    isPortero ? PORTERO_NAV
-      : isConsulta ? CONSULTA_NAV
-        : esTalento ? TALENTO_NAV
+    isPortero ? soloVisibles(PORTERO_NAV)
+      : isConsulta ? soloVisibles(CONSULTA_NAV)
+        : esTalento ? soloVisibles(TALENTO_NAV)
           : enlacesTrabajador
   const conBarraInferior = !sessionLoading && !isAdmin && enlacesDeLaBarra.length > 0
 
@@ -602,7 +647,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           ) : isPortero || isConsulta || esTalento ? (
             /* ── Portero (ingreso/salida) y Consulta (solo lectura) ── */
             <div className="pt-1 space-y-0.5">
-              {(esTalento ? TALENTO_NAV : isConsulta ? CONSULTA_NAV : PORTERO_NAV).map(({ href, icon: Icon, label }) => {
+              {soloVisibles(esTalento ? TALENTO_NAV : isConsulta ? CONSULTA_NAV : PORTERO_NAV).map(({ href, icon: Icon, label }) => {
                 const active = isActive(href)
                 return (
                   <Link key={href} href={href}
@@ -653,7 +698,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         </div>
                       )}
                       {entry.items.map((item) => {
-                        if ('superadminOnly' in item && item.superadminOnly && !isSuperAdmin) return null
+                        if (!navVisible((item as any).href ?? '', 'superadminOnly' in item && !!item.superadminOnly)) return null
                         if ('adminOnly' in item && (item as any).adminOnly && !isAdmin) return null
                         const Icon = item.icon
                         if (item.disabled) {
@@ -731,6 +776,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                             borderLeft: '1px solid var(--sidebar-border)',
                           }}>
                           {entry.items.map((item) => {
+                            if (!navVisible((item as any).href ?? '', 'superadminOnly' in item && !!item.superadminOnly)) return null
                             if ('adminOnly' in item && (item as any).adminOnly && !isAdmin) return null
                             const ChildIcon = item.icon
                             if (item.disabled) {

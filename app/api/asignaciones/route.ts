@@ -190,7 +190,7 @@ async function sincronizar(
 export async function POST(req: NextRequest) {
   // Asignar formación es gestionar formación: no hace falta ser administrador
   // de la plataforma, basta con tener esa capacidad.
-  const { authorized, user, companyId } = await requierePermiso('formacion.gestionar')
+  const { authorized, user, companyId } = await requierePermiso('formacion.editar')
   if (!authorized) return NextResponse.json({ error: 'No tiene permiso para asignar capacitaciones' }, { status: 403 })
   if (!companyId) return NextResponse.json({ error: 'Selecciona una empresa primero' }, { status: 400 })
 
@@ -404,7 +404,7 @@ export async function POST(req: NextRequest) {
 // Anotar asistencia, quitar a alguien, devolverlo y avisar por correo. Todo
 // pasa por aquí para que todo quede anotado igual en la auditoría.
 export async function PATCH(req: NextRequest) {
-  const { authorized, user, companyId } = await requierePermiso('formacion.gestionar')
+  const { authorized, user, companyId } = await requierePermiso('formacion.editar')
   if (!authorized) return NextResponse.json({ error: 'No tiene permiso' }, { status: 403 })
   if (!companyId) return NextResponse.json({ error: 'Selecciona una empresa primero' }, { status: 400 })
 
@@ -559,7 +559,7 @@ export async function PATCH(req: NextRequest) {
 // son el soporte del SG-SST. Si de verdad hay que borrar un historial, se
 // hace desde Certificados, a conciencia y no de paso.
 export async function DELETE(req: NextRequest) {
-  const { authorized, companyId } = await requierePermiso('formacion.gestionar')
+  const { authorized, companyId } = await requierePermiso('formacion.editar')
   if (!authorized) return NextResponse.json({ error: 'No tiene permiso para retirar capacitaciones' }, { status: 403 })
   if (!companyId) return NextResponse.json({ error: 'Selecciona una empresa primero' }, { status: 400 })
 
@@ -605,7 +605,7 @@ export async function DELETE(req: NextRequest) {
 // ─── Quién ya tiene una capacitación este año ─────────────────────────
 // Para pintar en gris a quien no hay que volver a asignar.
 export async function GET(req: NextRequest) {
-  const { authorized, companyId } = await requierePermiso('formacion.gestionar')
+  const { authorized, companyId } = await requierePermiso('formacion.editar')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const params = new URL(req.url).searchParams

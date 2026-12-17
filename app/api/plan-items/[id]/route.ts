@@ -20,7 +20,7 @@ async function cargar(id: string, companyId: string) {
 }
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
-  const { authorized, companyId } = await requierePermiso('formacion.gestionar')
+  const { authorized, companyId } = await requierePermiso('plan.editar')
   if (!authorized || !companyId) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const item = await cargar(params.id, companyId)
@@ -37,7 +37,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 }
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
-  const { authorized, user, companyId } = await requierePermiso('formacion.gestionar')
+  const { authorized, user, companyId } = await requierePermiso('plan.editar')
   if (!authorized) return NextResponse.json({ error: 'No tiene permiso' }, { status: 403 })
   if (!companyId) return NextResponse.json({ error: 'Selecciona una empresa primero' }, { status: 400 })
 

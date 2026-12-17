@@ -1,9 +1,12 @@
+import { requierePermiso } from '@/lib/get-company'
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 
 export async function POST(req: NextRequest) {
+  const autorizacion = await requierePermiso('formacion.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const session = await getServerSession(authOptions)
   if (!session?.user?.email) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 401 })

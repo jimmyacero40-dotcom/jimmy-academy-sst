@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { isAdminOrSuper, getCurrentUser } from '@/lib/get-company'
+import { isAdminOrSuper, getCurrentUser, requierePermiso } from '@/lib/get-company'
 
 /**
  * Las firmas que se pueden anexar al pie de una lista de asistencia.
@@ -9,7 +9,9 @@ import { isAdminOrSuper, getCurrentUser } from '@/lib/get-company'
  * persona no es un dato que deba circular por el portal del trabajador.
  */
 export async function GET() {
-  const { authorized, companyId } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('firmas.ver')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized, companyId } = await isAdminOrSuper('firmas.ver')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   let q = supabase
@@ -25,7 +27,9 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const { authorized, companyId } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('firmas.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized, companyId } = await isAdminOrSuper('firmas.editar')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const { nombre, cargo, imagen } = await req.json()
@@ -59,7 +63,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const { authorized, companyId } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('firmas.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized, companyId } = await isAdminOrSuper('firmas.editar')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const id = req.nextUrl.searchParams.get('id')

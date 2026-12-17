@@ -54,7 +54,7 @@ export const MODULOS: Record<string, Modulo> = {
       'Tiene capacitaciones asignadas que todavía no ha terminado. Son obligatorias '
       + 'dentro del plan anual de formación de la empresa.',
     boton: 'Ver mis capacitaciones',
-    permiso: 'formacion.gestionar',
+    permiso: 'formacion.editar',
   },
 }
 

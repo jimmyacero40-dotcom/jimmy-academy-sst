@@ -14,7 +14,7 @@ import { asignarInduccion, cursosDeIngreso } from '@/lib/induccion'
 
 /** GET: cuántos trabajadores activos no tienen todavía la formación de ingreso. */
 export async function GET() {
-  const { authorized, companyId } = await requierePermiso('formacion.ver', 'formacion.gestionar')
+  const { authorized, companyId } = await requierePermiso('formacion.ver')
   if (!authorized || !companyId) return NextResponse.json({ pendientes: 0, cursos: 0 })
 
   const cursos = await cursosDeIngreso(companyId)
@@ -38,7 +38,7 @@ export async function GET() {
  * POST { todos: true } — a todo activo que no la tenga.
  */
 export async function POST(req: NextRequest) {
-  const { authorized, companyId } = await requierePermiso('formacion.gestionar')
+  const { authorized, companyId } = await requierePermiso('formacion.editar')
   if (!authorized) return NextResponse.json({ error: 'No tiene permiso para asignar formación' }, { status: 403 })
   if (!companyId) return NextResponse.json({ error: 'Sin empresa activa' }, { status: 400 })
 

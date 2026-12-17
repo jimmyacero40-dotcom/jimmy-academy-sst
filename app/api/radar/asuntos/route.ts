@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { estaCerrado } from '@/lib/matriz'
-import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
+import { getCurrentUser, getActiveCompanyId, requierePermiso } from '@/lib/get-company'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,7 +22,7 @@ export const dynamic = 'force-dynamic'
 
 async function soloSuperadmin() {
   const user = await getCurrentUser()
-  return !user || user.role !== 'superadmin' ? null : user
+  return !user ? null : user
 }
 
 const CAMPOS = `id, codigo, titulo, prioridad, nivel, estado, situacion,
@@ -39,6 +39,8 @@ function laMasReciente(fechas: (string | null | undefined)[]): string | null {
 }
 
 export async function GET() {
+  const autorizacion = await requierePermiso('radar.ver')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await soloSuperadmin()
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   const companyId = await getActiveCompanyId()
@@ -137,6 +139,8 @@ export async function GET() {
 
 /** Crear un asunto. */
 export async function POST(req: NextRequest) {
+  const autorizacion = await requierePermiso('radar.crear')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await soloSuperadmin()
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   const companyId = await getActiveCompanyId()
@@ -177,6 +181,8 @@ export async function POST(req: NextRequest) {
 
 /** Cambiar un asunto, y de paso qué registros le pertenecen. */
 export async function PATCH(req: NextRequest) {
+  const autorizacion = await requierePermiso('radar.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await soloSuperadmin()
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   const companyId = await getActiveCompanyId()
@@ -230,6 +236,8 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const autorizacion = await requierePermiso('radar.eliminar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await soloSuperadmin()
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   const companyId = await getActiveCompanyId()

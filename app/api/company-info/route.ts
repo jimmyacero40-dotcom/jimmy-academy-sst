@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { getActiveCompanyId, getCurrentUser } from '@/lib/get-company'
+import { getActiveCompanyId, getCurrentUser, requierePermiso } from '@/lib/get-company'
 
 const FIELDS = [
   'name', 'nit', 'logo_url', 'color',
@@ -25,8 +25,10 @@ export async function GET() {
 }
 
 export async function PATCH(req: NextRequest) {
+  const autorizacion = await requierePermiso('config.empresa')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
-  if (!user || (user.role !== 'admin' && user.role !== 'superadmin'))
+  if (!user)
     return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const companyId = await getActiveCompanyId()

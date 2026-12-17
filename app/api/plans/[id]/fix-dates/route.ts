@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { isAdminOrSuper } from '@/lib/get-company'
+import { isAdminOrSuper, requierePermiso } from '@/lib/get-company'
 
 // Recalcula y corrige los due_date de todos los enrollments de un plan
 // Útil para corregir enrollments creados con valid_days sumado incorrectamente
 export async function POST(_req: NextRequest, { params }: { params: { id: string } }) {
-  const { authorized, companyId } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('plan.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized, companyId } = await isAdminOrSuper('plan.editar')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const { data: plan } = await supabase

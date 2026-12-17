@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { getActiveCompanyId, getCurrentUser } from '@/lib/get-company'
+import { getActiveCompanyId, getCurrentUser, requierePermiso } from '@/lib/get-company'
 
 // Returns all certificate sessions grouped by (course title, issued date)
 export async function GET() {
+  const autorizacion = await requierePermiso('formacion.ver')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
-  if (!user || (user.role !== 'admin' && user.role !== 'superadmin'))
+  if (!user)
     return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const companyId = await getActiveCompanyId()

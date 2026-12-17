@@ -51,7 +51,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
  * no hay que ir encadenando altas y bajas, y el resultado es el que se ve.
  */
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
-  const { authorized, companyId } = await requierePermiso('formacion.gestionar')
+  const { authorized, companyId } = await requierePermiso('formacion.editar')
   if (!authorized) return NextResponse.json({ error: 'No tiene permiso' }, { status: 403 })
   if (!companyId) return NextResponse.json({ error: 'Sin empresa activa' }, { status: 400 })
   if (!(await mio(params.id, companyId))) {
@@ -92,7 +92,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
 /** Mete o saca a una persona a mano, sin tocarle el cargo. */
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
-  const { authorized, companyId } = await requierePermiso('formacion.gestionar')
+  const { authorized, companyId } = await requierePermiso('formacion.editar')
   if (!authorized) return NextResponse.json({ error: 'No tiene permiso' }, { status: 403 })
   if (!companyId) return NextResponse.json({ error: 'Sin empresa activa' }, { status: 400 })
   if (!(await mio(params.id, companyId))) {

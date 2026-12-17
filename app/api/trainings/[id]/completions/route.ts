@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { getActiveCompanyId, getCurrentUser } from '@/lib/get-company'
+import { getActiveCompanyId, getCurrentUser, requierePermiso } from '@/lib/get-company'
 
 // GET /api/trainings/[id]/completions
 // Optional query params:
@@ -10,8 +10,10 @@ import { getActiveCompanyId, getCurrentUser } from '@/lib/get-company'
 // Source of truth: `certificates` table — always inserted when a worker completes.
 // `enrollments.status` is NOT reliable (update conditions often fail silently).
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
+  const autorizacion = await requierePermiso('formacion.ver')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
-  if (!user || (user.role !== 'admin' && user.role !== 'superadmin'))
+  if (!user)
     return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const companyId = await getActiveCompanyId()

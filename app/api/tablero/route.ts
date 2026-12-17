@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { getCurrentUser, getActiveCompanyId, isAdminOrSuper } from '@/lib/get-company'
+import { getCurrentUser, getActiveCompanyId, isAdminOrSuper, requierePermiso } from '@/lib/get-company'
 import {
   visibleParaTrabajador, TIPOS_AUTOMATICOS, diasDesde,
   type Tarjeta, type Persona,
@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
   const companyId = await getActiveCompanyId()
   if (!companyId) return NextResponse.json({ tarjetas: [] })
 
-  const { authorized: esAdmin } = await isAdminOrSuper()
+  const { authorized: esAdmin } = await isAdminOrSuper('tablero.editar')
   const todas = esAdmin && req.nextUrl.searchParams.get('todas') === '1'
 
   const { data, error } = await supabaseAdmin
@@ -84,7 +84,9 @@ export async function GET(req: NextRequest) {
 
 /** Guarda los ajustes de todo el tablero. */
 export async function PATCH(req: NextRequest) {
-  const { authorized, companyId, user } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('tablero.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized, companyId, user } = await isAdminOrSuper('tablero.editar')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   if (!companyId) return NextResponse.json({ error: 'Sin empresa activa' }, { status: 400 })
 

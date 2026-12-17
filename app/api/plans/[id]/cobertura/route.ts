@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { isAdminOrSuper } from '@/lib/get-company'
+import { isAdminOrSuper, requierePermiso } from '@/lib/get-company'
 
 /**
  * Cuánta gente lleva cada capacitación del plan y cuánta ya asistió.
@@ -9,7 +9,9 @@ import { isAdminOrSuper } from '@/lib/get-company'
  * capacitación serían cincuenta consultas cada vez que se abre el calendario.
  */
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
-  const { authorized } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('plan.ver')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized } = await isAdminOrSuper('plan.ver')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const { data: items, error: eItems } = await supabase

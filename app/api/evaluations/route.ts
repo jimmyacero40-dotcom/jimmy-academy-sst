@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { getActiveCompanyId } from '@/lib/get-company'
+import { getActiveCompanyId, requierePermiso } from '@/lib/get-company'
 import { randomUUID } from 'crypto'
 
 // Deterministic UUID for a trainings.id (integer) → Training.id (uuid)
@@ -41,6 +41,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const autorizacion = await requierePermiso('evaluaciones.crear')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const body = await req.json()
   const { title, description, training_id, min_score, time_limit } = body
 
@@ -131,6 +133,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
+  const autorizacion = await requierePermiso('evaluaciones.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const body = await req.json()
   const { id, title, description, min_score, time_limit } = body
 
@@ -151,6 +155,8 @@ export async function PUT(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const autorizacion = await requierePermiso('evaluaciones.eliminar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const { id } = await req.json()
 
   // Delete options first, then questions, then evaluation

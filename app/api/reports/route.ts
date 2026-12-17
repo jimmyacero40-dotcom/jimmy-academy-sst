@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { getActiveCompanyId } from '@/lib/get-company'
+import { getActiveCompanyId, requierePermiso } from '@/lib/get-company'
 
 export async function GET(req: NextRequest) {
+  const autorizacion = await requierePermiso('reportes.ver')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const companyId = await getActiveCompanyId()
   const { searchParams } = new URL(req.url)
   const type = searchParams.get('type') ?? 'summary'

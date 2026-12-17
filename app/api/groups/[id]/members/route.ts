@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { isAdminOrSuper } from '@/lib/get-company'
+import { isAdminOrSuper, requierePermiso } from '@/lib/get-company'
 
 // GET /api/groups/[id]/members — lista miembros del grupo
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
-  const { authorized, companyId } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('organizacion.ver')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized, companyId } = await isAdminOrSuper('organizacion.ver')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const { data, error } = await supabase
@@ -20,7 +22,9 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 
 // POST /api/groups/[id]/members — agregar miembro(s)
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
-  const { authorized } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('organizacion.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized } = await isAdminOrSuper('organizacion.editar')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const { user_ids } = await req.json()
@@ -34,7 +38,9 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
 // DELETE /api/groups/[id]/members — quitar miembro
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
-  const { authorized } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('organizacion.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized } = await isAdminOrSuper('organizacion.editar')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const { user_id } = await req.json()

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { isAdminOrSuper, getActiveCompanyId } from '@/lib/get-company'
+import { isAdminOrSuper, getActiveCompanyId, requierePermiso } from '@/lib/get-company'
 import { sugerirTema } from '@/lib/temas'
 import { borrarDeBodega, imagenesDelCurso } from '@/lib/bodega'
 
@@ -26,7 +26,9 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const { authorized, user, companyId } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('formacion.crear')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized, user, companyId } = await isAdminOrSuper('formacion.crear')
   if (!authorized || !user) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
   if (!companyId) return NextResponse.json({ error: 'Selecciona una empresa primero' }, { status: 400 })
 
@@ -70,7 +72,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
-  const { authorized, companyId } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('formacion.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized, companyId } = await isAdminOrSuper('formacion.editar')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const { id, ...updates } = await req.json()
@@ -86,7 +90,9 @@ export async function PUT(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const { authorized, companyId } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('formacion.eliminar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized, companyId } = await isAdminOrSuper('formacion.eliminar')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const id = req.nextUrl.searchParams.get('id')

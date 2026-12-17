@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createHash } from 'crypto'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
+import { getCurrentUser, getActiveCompanyId, requierePermiso } from '@/lib/get-company'
 import { leerMatrizPDF, aFecha, estadoDe } from '@/lib/matriz-pdf'
 import { mesDe, estaCerrado } from '@/lib/matriz'
 
@@ -30,8 +30,10 @@ function huellaDe(r: any): string {
 }
 
 export async function POST(req: NextRequest) {
+  const autorizacion = await requierePermiso('radar.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
-  if (!user || user.role !== 'superadmin') {
+  if (!user) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   }
   const companyId = await getActiveCompanyId()
@@ -161,8 +163,10 @@ export async function POST(req: NextRequest) {
 
 /** Los registros ya cargados, para consultarlos desde el Radar. */
 export async function GET(req: NextRequest) {
+  const autorizacion = await requierePermiso('radar.ver')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
-  if (!user || user.role !== 'superadmin') {
+  if (!user) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   }
   const companyId = await getActiveCompanyId()

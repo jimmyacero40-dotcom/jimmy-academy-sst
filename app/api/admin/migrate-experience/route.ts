@@ -1,3 +1,4 @@
+import { requierePermiso } from '@/lib/get-company'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
@@ -75,6 +76,8 @@ CREATE INDEX IF NOT EXISTS idx_results_user ON training_results(user_id, trainin
 ]
 
 export async function POST() {
+  const autorizacion = await requierePermiso('sistema.mantenimiento')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const results: Record<string, string> = {}
 
   for (const step of SQL_STEPS) {
@@ -94,6 +97,8 @@ export async function POST() {
 }
 
 export async function GET() {
+  const autorizacion = await requierePermiso('sistema.mantenimiento')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const { error: blocksErr } = await supabaseAdmin.from('training_blocks').select('id').limit(1)
   const { error: resourcesErr } = await supabaseAdmin.from('training_resources').select('id').limit(1)
   const { error: resultsErr } = await supabaseAdmin.from('training_results').select('id').limit(1)

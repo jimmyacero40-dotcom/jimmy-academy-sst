@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
+import { getCurrentUser, getActiveCompanyId, requierePermiso } from '@/lib/get-company'
 import {
   consecutivoSiguiente, criteriosDe, criteriosDeLaHoja, loQueFalta, MARCAS, esInventario,
   type Marca, type Criterio,
@@ -135,6 +135,8 @@ async function armar(companyId: string, id: string) {
  * Las inspecciones. Con `?id=` devuelve una completa, para diligenciarla.
  */
 export async function GET(req: Request) {
+  const autorizacion = await requierePermiso('inspecciones.ver')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user || !ROLES.includes(user.role)) {
     return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
@@ -208,6 +210,8 @@ export async function GET(req: Request) {
  * lo que uno hace al caminar una bodega con el formato en la mano.
  */
 export async function POST(req: Request) {
+  const autorizacion = await requierePermiso('inspecciones.crear')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user || !ROLES_EDICION.includes(user.role)) {
     return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
@@ -395,6 +399,8 @@ async function alRecurso(
  * encontró, se dice exactamente qué falta y no se cierra.
  */
 export async function PATCH(req: Request) {
+  const autorizacion = await requierePermiso('inspecciones.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user || !ROLES_EDICION.includes(user.role)) {
     return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
@@ -655,6 +661,8 @@ async function pasarALaMatriz(
 
 /** Borra una inspección. Sus elementos se van con ella. */
 export async function DELETE(req: Request) {
+  const autorizacion = await requierePermiso('inspecciones.eliminar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user || !ROLES_BORRADO.includes(user.role)) {
     return NextResponse.json({ error: 'no autorizado' }, { status: 401 })

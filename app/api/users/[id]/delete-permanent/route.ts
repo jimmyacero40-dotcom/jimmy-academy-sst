@@ -4,7 +4,7 @@ import bcrypt from 'bcryptjs'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { getActiveCompanyId } from '@/lib/get-company'
+import { getActiveCompanyId, requierePermiso } from '@/lib/get-company'
 
 /**
  * Retiro definitivo = anonimización, no borrado físico.
@@ -20,11 +20,8 @@ import { getActiveCompanyId } from '@/lib/get-company'
  * históricos quedan asociados a un titular anónimo.
  */
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
-  const session = await getServerSession(authOptions)
-  const role = (session?.user as any)?.role
-  if (role !== 'superadmin') {
-    return NextResponse.json({ error: 'Solo el superadmin puede retirar definitivamente' }, { status: 403 })
-  }
+  const autorizacion = await requierePermiso('personal.eliminar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
 
   const companyId = await getActiveCompanyId()
   const { id } = params

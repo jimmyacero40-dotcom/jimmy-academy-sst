@@ -48,14 +48,34 @@ interface PlatformUser {
   permissions?: string[] | null
 }
 
-function PermisosGrid({ seleccionados, bloqueado, onToggle }: {
+/** Marca o quita de una vez todos los permisos de un grupo. */
+function marcarGrupo(lista: string[], ids: string[], marcar: boolean) {
+  const sin = lista.filter(p => !ids.includes(p))
+  return marcar ? [...sin, ...ids] : sin
+}
+
+function PermisosGrid({ seleccionados, bloqueado, onToggle, onMarcarGrupo }: {
   seleccionados: string[]; bloqueado?: boolean; onToggle: (id: string) => void
+  onMarcarGrupo?: (ids: string[], marcar: boolean) => void
 }) {
   return (
     <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3">
-      {CATALOGO_PERMISOS.map(({ grupo, permisos }) => (
+      {CATALOGO_PERMISOS.map(({ grupo, permisos }) => {
+        const ids = permisos.map(p => p.id)
+        const marcados = ids.filter(id => seleccionados.includes(id)).length
+        return (
         <div key={grupo} className="rounded-xl p-3" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-          <div className="text-[11px] font-bold uppercase tracking-wide mb-2" style={{ color: 'var(--text-label)' }}>{grupo}</div>
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="text-[11px] font-bold uppercase tracking-wide" style={{ color: 'var(--text-label)' }}>{grupo}</div>
+            {onMarcarGrupo && !bloqueado && (
+              <button type="button"
+                onClick={() => onMarcarGrupo(ids, marcados < ids.length)}
+                className="text-[10px] font-semibold px-1.5 py-0.5 rounded"
+                style={{ color: 'var(--text-dim)', border: '1px solid var(--border)' }}>
+                {marcados < ids.length ? 'Todo' : 'Nada'}
+              </button>
+            )}
+          </div>
           <div className="space-y-1.5">
             {permisos.map(p => {
               const activo = seleccionados.includes(p.id)
@@ -73,7 +93,8 @@ function PermisosGrid({ seleccionados, bloqueado, onToggle }: {
             })}
           </div>
         </div>
-      ))}
+        )
+      })}
     </div>
   )
 }
@@ -723,6 +744,7 @@ export default function SettingsPage() {
                     seleccionados={puForm.role === 'superadmin' ? PERMISOS_POR_ROL.superadmin : puForm.permissions}
                     bloqueado={puForm.role === 'superadmin'}
                     onToggle={id => setPuForm(p => ({ ...p, permissions: alternarPermiso(p.permissions, id) }))}
+                    onMarcarGrupo={(ids, marcar) => setPuForm(p => ({ ...p, permissions: marcarGrupo(p.permissions, ids, marcar) }))}
                   />
                   <p className="text-[11px] mt-2 px-3 py-2 rounded-lg" style={{ background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.25)', color: '#10B981' }}>
                     Los permisos se verifican en el servidor: quien no los tenga recibe un rechazo aunque abra la dirección directamente.
@@ -888,6 +910,7 @@ export default function SettingsPage() {
                                 <PermisosGrid
                                   seleccionados={permBorrador}
                                   onToggle={id => setPermBorrador(prev => alternarPermiso(prev, id))}
+                                  onMarcarGrupo={(ids, marcar) => setPermBorrador(prev => marcarGrupo(prev, ids, marcar))}
                                 />
                               </div>
                             )}

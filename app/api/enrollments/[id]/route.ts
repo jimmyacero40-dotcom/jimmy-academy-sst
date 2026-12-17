@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { getCurrentUser } from '@/lib/get-company'
+import { getCurrentUser, requierePermiso } from '@/lib/get-company'
 
 /**
  * Actualiza una inscripción: arrancarla, guardar por dónde va o terminarla.
@@ -9,6 +9,8 @@ import { getCurrentUser } from '@/lib/get-company'
  * diapositiva— mientras que el estado cambia dos veces en todo el curso.
  */
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
+  const autorizacion = await requierePermiso('formacion.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 

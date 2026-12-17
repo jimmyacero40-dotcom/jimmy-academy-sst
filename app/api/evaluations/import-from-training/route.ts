@@ -1,3 +1,4 @@
+import { requierePermiso } from '@/lib/get-company'
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { randomUUID } from 'crypto'
@@ -7,6 +8,8 @@ function trainingUuid(intId: number | string) {
 }
 
 export async function POST(req: NextRequest) {
+  const autorizacion = await requierePermiso('evaluaciones.crear')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const { training_id } = await req.json()
   if (!training_id) return NextResponse.json({ error: 'training_id requerido' }, { status: 400 })
 

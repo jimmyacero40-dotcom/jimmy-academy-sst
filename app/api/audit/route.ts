@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { getActiveCompanyId } from '@/lib/get-company'
+import { getActiveCompanyId, requierePermiso } from '@/lib/get-company'
 import { randomUUID } from 'crypto'
 
 export async function GET(req: NextRequest) {
+  const autorizacion = await requierePermiso('auditoria.ver')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const { searchParams } = new URL(req.url)
   const page    = parseInt(searchParams.get('page') ?? '1')
   const limit   = parseInt(searchParams.get('limit') ?? '50')

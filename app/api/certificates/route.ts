@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { getActiveCompanyId, getCurrentUser } from '@/lib/get-company'
+import { getActiveCompanyId, getCurrentUser, requierePermiso } from '@/lib/get-company'
+import { tienePermiso } from '@/lib/permisos'
 
 export async function GET() {
+  const autorizacion = await requierePermiso('formacion.ver')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
 
@@ -17,7 +20,8 @@ export async function GET() {
 
   if (companyId) query = query.eq('company_id', companyId)
 
-  if (user.role !== 'admin' && user.role !== 'superadmin') {
+  // Quien no administra certificados solo ve los suyos.
+  if (!tienePermiso(user.role, (user as any).permissions, 'formacion.ver')) {
     query = query.eq('user_id', user.id)
   }
 
@@ -50,6 +54,8 @@ async function siguienteCodigo(trainingId: number, intento: number): Promise<str
 }
 
 export async function POST(req: NextRequest) {
+  const autorizacion = await requierePermiso('formacion.certificar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
 
@@ -131,6 +137,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const autorizacion = await requierePermiso('formacion.certificar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
 

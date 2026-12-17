@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { isAdminOrSuper } from '@/lib/get-company'
+import { isAdminOrSuper, requierePermiso } from '@/lib/get-company'
 
 // GET — cursos asignados al perfil
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
-  const { authorized } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('formacion.ver')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized } = await isAdminOrSuper('formacion.ver')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const { data, error } = await supabase
@@ -23,7 +25,9 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 
 // POST — agregar curso al perfil
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
-  const { authorized } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('formacion.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized } = await isAdminOrSuper('formacion.editar')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const { training_id, required = true } = await req.json()
@@ -39,7 +43,9 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
 // PUT — replace all assignments (bulk save with sort_order)
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
-  const { authorized } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('formacion.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized } = await isAdminOrSuper('formacion.editar')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const { assignments } = await req.json()
@@ -70,7 +76,9 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
 // DELETE — quitar curso del perfil
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
-  const { authorized } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('formacion.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized } = await isAdminOrSuper('formacion.editar')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const { training_id } = await req.json()

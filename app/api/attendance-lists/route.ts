@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { getActiveCompanyId, getCurrentUser } from '@/lib/get-company'
+import { getActiveCompanyId, getCurrentUser, requierePermiso } from '@/lib/get-company'
 
 export async function GET() {
+  const autorizacion = await requierePermiso('formacion.ver')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
-  if (!user || (user.role !== 'admin' && user.role !== 'superadmin'))
+  if (!user)
     return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const companyId = await getActiveCompanyId()
@@ -25,8 +27,10 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const autorizacion = await requierePermiso('formacion.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
-  if (!user || (user.role !== 'admin' && user.role !== 'superadmin'))
+  if (!user)
     return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const companyId = await getActiveCompanyId()

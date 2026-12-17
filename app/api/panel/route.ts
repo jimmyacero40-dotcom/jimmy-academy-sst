@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { isAdminOrSuper } from '@/lib/get-company'
+import { isAdminOrSuper, requierePermiso } from '@/lib/get-company'
 import { calcSections, TOTAL_SECCIONES } from '@/lib/perfil-completitud'
 
 export const dynamic = 'force-dynamic'
@@ -25,7 +25,9 @@ function hoyCol(): Date {
 }
 
 export async function GET() {
-  const { authorized, companyId } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('reportes.ver')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized, companyId } = await isAdminOrSuper('reportes.ver')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const dela = <T>(q: any): any => (companyId ? q.eq('company_id', companyId) : q)

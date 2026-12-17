@@ -1,3 +1,4 @@
+import { requierePermiso } from '@/lib/get-company'
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getServerSession } from 'next-auth'
@@ -7,9 +8,11 @@ import { randomUUID } from 'crypto'
 type Params = { params: { id: string } }
 
 export async function POST(req: NextRequest, { params }: Params) {
+  const autorizacion = await requierePermiso('formacion.crear')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const session = await getServerSession(authOptions)
   const role = (session?.user as any)?.role
-  if (role !== 'admin' && role !== 'superadmin')
+  if (!role)
     return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const trainingId = parseInt(params.id)

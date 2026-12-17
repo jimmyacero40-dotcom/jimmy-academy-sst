@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { isAdminOrSuper } from '@/lib/get-company'
+import { isAdminOrSuper, requierePermiso } from '@/lib/get-company'
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
-  const { authorized, companyId } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('accesos.sedes')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized, companyId } = await isAdminOrSuper('accesos.sedes')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   // Verify gatehouse belongs to company
@@ -21,7 +23,9 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 
 // POST — assign operator
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
-  const { authorized, companyId } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('accesos.sedes')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized, companyId } = await isAdminOrSuper('accesos.sedes')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const { user_id } = await req.json()
@@ -45,7 +49,9 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
 // DELETE — remove operator
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
-  const { authorized, companyId } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('accesos.sedes')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized, companyId } = await isAdminOrSuper('accesos.sedes')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const { user_id } = await req.json()

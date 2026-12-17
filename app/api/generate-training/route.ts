@@ -1,3 +1,4 @@
+import { requierePermiso } from '@/lib/get-company'
 import { NextRequest, NextResponse } from 'next/server'
 import { findTemplate, TEMPLATES } from '@/lib/training-templates'
 
@@ -15,6 +16,8 @@ Formato exacto:
 Genera 8-12 slides y 6-8 preguntas. Usa <strong> para negritas. Cita normas colombianas reales con número y año.`
 
 export async function POST(req: NextRequest) {
+  const autorizacion = await requierePermiso('ia.usar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   try {
     const body = await req.json()
     const { content, topic, level = 'Intermedio' } = body

@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { isAdminOrSuper, getActiveCompanyId } from '@/lib/get-company'
+import { isAdminOrSuper, getActiveCompanyId, requierePermiso } from '@/lib/get-company'
 
 const VALID_THEMES = ['dark', 'light', 'navy', 'verde', 'academy']
 
 export async function PATCH(req: NextRequest) {
-  const { authorized } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('config.empresa')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized } = await isAdminOrSuper('config.empresa')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
 
   const companyId = await getActiveCompanyId()

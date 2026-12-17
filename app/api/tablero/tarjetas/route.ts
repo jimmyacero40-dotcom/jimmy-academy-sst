@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { isAdminOrSuper } from '@/lib/get-company'
+import { isAdminOrSuper, requierePermiso } from '@/lib/get-company'
 import { TIPOS, COLORES, type TipoTarjeta } from '@/lib/tablero'
 import { borrarImagenDelTablero } from '@/lib/tablero-bodega'
 
@@ -48,7 +48,9 @@ function limpiar(cuerpo: any): Record<string, any> | { error: string } {
 
 /** Crear una tarjeta. Entra apagada: nadie publica sin querer mientras escribe. */
 export async function POST(req: NextRequest) {
-  const { authorized, companyId, user } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('tablero.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized, companyId, user } = await isAdminOrSuper('tablero.editar')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   if (!companyId) return NextResponse.json({ error: 'Sin empresa activa' }, { status: 400 })
 
@@ -80,7 +82,9 @@ export async function POST(req: NextRequest) {
 
 /** Guardar cambios de una tarjeta. */
 export async function PATCH(req: NextRequest) {
-  const { authorized, companyId } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('tablero.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized, companyId } = await isAdminOrSuper('tablero.editar')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const { id, ...resto } = await req.json().catch(() => ({ id: null }))
@@ -116,7 +120,9 @@ export async function PATCH(req: NextRequest) {
 
 /** Reordenar. Llega la lista completa de identificadores en el orden nuevo. */
 export async function PUT(req: NextRequest) {
-  const { authorized, companyId } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('tablero.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized, companyId } = await isAdminOrSuper('tablero.editar')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const { orden } = await req.json().catch(() => ({ orden: null }))
@@ -135,7 +141,9 @@ export async function PUT(req: NextRequest) {
 
 /** Borrar una tarjeta, y con ella su imagen. */
 export async function DELETE(req: NextRequest) {
-  const { authorized, companyId } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('tablero.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized, companyId } = await isAdminOrSuper('tablero.editar')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const id = req.nextUrl.searchParams.get('id')

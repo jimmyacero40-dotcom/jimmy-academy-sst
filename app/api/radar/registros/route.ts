@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
+import { getCurrentUser, getActiveCompanyId, requierePermiso } from '@/lib/get-company'
 import { mesDe, parecido, pesosDe, estaCerrado, type Registro } from '@/lib/matriz'
 import { estadoReporteDesdeHallazgo } from '@/lib/seguimiento-reporte'
 import { sellarRecibido } from '@/lib/recibir-reporte'
@@ -20,7 +20,7 @@ export const dynamic = 'force-dynamic'
 
 async function soloSuperadmin() {
   const user = await getCurrentUser()
-  return !user || user.role !== 'superadmin' ? null : user
+  return !user ? null : user
 }
 
 const CAMPOS = `id, numero, mes, fecha, zona, tarea, descripcion, origen, tipo_accion,
@@ -125,6 +125,8 @@ async function asuntosQueQuedanSinPendientes(numeros: string[], companyId: strin
 }
 
 export async function GET() {
+  const autorizacion = await requierePermiso('radar.ver')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await soloSuperadmin()
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   const companyId = await getActiveCompanyId()
@@ -227,6 +229,8 @@ export async function GET() {
 
 /** Registrar un hallazgo nuevo desde la plataforma. */
 export async function POST(req: NextRequest) {
+  const autorizacion = await requierePermiso('radar.crear')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await soloSuperadmin()
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   const companyId = await getActiveCompanyId()
@@ -272,6 +276,8 @@ export async function POST(req: NextRequest) {
 
 /** Corregir un registro, y de paso llevarlo a un asunto. */
 export async function PATCH(req: NextRequest) {
+  const autorizacion = await requierePermiso('radar.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await soloSuperadmin()
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   const companyId = await getActiveCompanyId()
@@ -481,6 +487,8 @@ export async function PATCH(req: NextRequest) {
 
 /** Borrar un registro creado aquí. Lo que vino del PDF se borra en el Excel. */
 export async function DELETE(req: NextRequest) {
+  const autorizacion = await requierePermiso('radar.eliminar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await soloSuperadmin()
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   const companyId = await getActiveCompanyId()

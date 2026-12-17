@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
+import { getCurrentUser, getActiveCompanyId, requierePermiso } from '@/lib/get-company'
 import {
   FR20, FR21, FR22, FR23, FR24, FR25, FR26, FR27, FR28, FR29, FR30, FR31, FR34, FR42, FR116,
 } from '@/lib/inspecciones'
@@ -25,6 +25,8 @@ const DE_FABRICA = [FR20, FR21, FR22, FR23, FR24, FR25, FR26, FR27, FR28, FR29, 
  * sale se pueda poner al lado del archivo de siempre.
  */
 export async function GET() {
+  const autorizacion = await requierePermiso('inspecciones.ver')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user || !ROLES.includes(user.role)) {
     return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
@@ -159,6 +161,8 @@ export async function GET() {
 
 /** Cambia un formato: su nombre, su periodicidad o sus criterios. */
 export async function PATCH(req: Request) {
+  const autorizacion = await requierePermiso('inspecciones.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user || !ROLES_EDICION.includes(user.role)) {
     return NextResponse.json({ error: 'no autorizado' }, { status: 401 })

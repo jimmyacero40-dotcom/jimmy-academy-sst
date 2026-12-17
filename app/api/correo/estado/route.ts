@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { isAdminOrSuper } from '@/lib/get-company'
+import { isAdminOrSuper, requierePermiso } from '@/lib/get-company'
 import { correoConfigurado, probarCorreo, remitenteTapado } from '@/lib/correo'
 
 export const dynamic = 'force-dynamic'
@@ -16,7 +16,9 @@ export const dynamic = 'force-dynamic'
  * abre la sesión con Google y la cierra.
  */
 export async function GET() {
-  const { authorized } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('sistema.mantenimiento')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized } = await isAdminOrSuper('sistema.mantenimiento')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const configurado = correoConfigurado()

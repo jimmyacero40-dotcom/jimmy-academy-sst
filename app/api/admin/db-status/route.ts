@@ -1,3 +1,4 @@
+import { requierePermiso } from '@/lib/get-company'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
@@ -5,6 +6,8 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 // Returns the existence and row count of all tables needed by the attendance module.
 // Safe read-only endpoint — never modifies anything.
 export async function GET() {
+  const autorizacion = await requierePermiso('sistema.mantenimiento')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const tables = [
     'attendance_lists',
     'attendance_list_participants',

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { isAdminOrSuper, getActiveCompanyId } from '@/lib/get-company'
+import { isAdminOrSuper, getActiveCompanyId, requierePermiso } from '@/lib/get-company'
 
 /**
  * La cobertura del plan, fila por fila: una por cada par de persona y
@@ -11,7 +11,9 @@ import { isAdminOrSuper, getActiveCompanyId } from '@/lib/get-company'
  * filtrar y reordenar sin volver a consultar en cada clic.
  */
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
-  const { authorized } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('plan.ver')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized } = await isAdminOrSuper('plan.ver')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   const companyId = await getActiveCompanyId()
   if (!companyId) return NextResponse.json({ error: 'Sin empresa activa' }, { status: 400 })

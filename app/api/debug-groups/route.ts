@@ -1,7 +1,10 @@
+import { requierePermiso } from '@/lib/get-company'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
 export async function GET() {
+  const autorizacion = await requierePermiso('sistema.mantenimiento')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   // Get a real user id and group id to test with
   const { data: users } = await supabaseAdmin.from('users').select('id').limit(1)
   const { data: groups } = await supabaseAdmin.from('groups').select('id, name').limit(1)

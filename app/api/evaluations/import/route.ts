@@ -1,3 +1,4 @@
+import { requierePermiso } from '@/lib/get-company'
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { randomUUID } from 'crypto'
@@ -170,6 +171,8 @@ function parseQuestions(text: string): ParsedQuestion[] {
 // ─── Route ────────────────────────────────────────────────────────────────────
 
 export async function POST(req: NextRequest) {
+  const autorizacion = await requierePermiso('evaluaciones.crear')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const formData = await req.formData()
   const file = formData.get('file') as File | null
   const evaluationId = formData.get('evaluation_id') as string | null

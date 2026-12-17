@@ -2,7 +2,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { cookies } from 'next/headers'
-import { tienePermiso } from '@/lib/permisos'
+import { tienePermiso, permisosEfectivos } from '@/lib/permisos'
 
 export async function getActiveCompanyId(): Promise<string | null> {
   const session = await getServerSession(authOptions)
@@ -42,11 +42,20 @@ export async function getCurrentUser() {
   return data
 }
 
-export async function isAdminOrSuper() {
+/**
+ * ¿Puede administrar en esta ruta? Con permisos: la cuenta debe tener alguno de
+ * ellos (el superadministrador, siempre). Sin permisos: solo el rol de
+ * administración, como antes. Cada ruta debe pasar los permisos que le
+ * corresponden; si no, decidiría el rol y no lo que el superadministrador marcó.
+ */
+export async function isAdminOrSuper(...permisos: string[]) {
   const user = await getCurrentUser()
   if (!user) return { authorized: false, user: null, companyId: null } as const
 
-  if (user.role !== 'admin' && user.role !== 'superadmin') {
+  const autorizado = permisos.length
+    ? (user.role === 'superadmin' || permisos.some(p => tienePermiso(user.role, (user as any).permissions, p)))
+    : (user.role === 'admin' || user.role === 'superadmin')
+  if (!autorizado) {
     return { authorized: false, user, companyId: null } as const
   }
 

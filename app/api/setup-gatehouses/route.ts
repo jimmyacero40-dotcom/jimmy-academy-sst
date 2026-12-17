@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { isAdminOrSuper } from '@/lib/get-company'
+import { isAdminOrSuper, requierePermiso } from '@/lib/get-company'
 
 export async function GET() {
-  const { authorized, companyId } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('sistema.mantenimiento')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized, companyId } = await isAdminOrSuper('sistema.mantenimiento')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const results: Record<string, string> = {}

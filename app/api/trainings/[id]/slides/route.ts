@@ -1,3 +1,4 @@
+import { requierePermiso } from '@/lib/get-company'
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getServerSession } from 'next-auth'
@@ -17,9 +18,11 @@ export const maxDuration = 60
 // Replace all slides for a training (delete existing + bulk insert)
 // Atomically: old slides deleted, new ones inserted, training.slides_count updated
 export async function POST(req: NextRequest, { params }: Params) {
+  const autorizacion = await requierePermiso('formacion.crear')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const session = await getServerSession(authOptions)
   const role = (session?.user as any)?.role
-  if (role !== 'admin' && role !== 'superadmin')
+  if (!role)
     return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const trainingId = parseInt(params.id)
@@ -153,9 +156,11 @@ export async function POST(req: NextRequest, { params }: Params) {
 
 // Delete all slides
 export async function DELETE(_req: NextRequest, { params }: Params) {
+  const autorizacion = await requierePermiso('formacion.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const session = await getServerSession(authOptions)
   const role = (session?.user as any)?.role
-  if (role !== 'admin' && role !== 'superadmin')
+  if (!role)
     return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const trainingId = parseInt(params.id)

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
+import { getCurrentUser, getActiveCompanyId, requierePermiso } from '@/lib/get-company'
 
 export const dynamic = 'force-dynamic'
 const ROLES = ['superadmin', 'admin', 'analista_sst']
@@ -15,6 +15,8 @@ const ROLES_EDICION = ['superadmin', 'admin']
  * escribió en la matriz para esa misma finca.
  */
 export async function GET() {
+  const autorizacion = await requierePermiso('fincas.ver')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user || !ROLES.includes(user.role)) return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
   const companyId = await getActiveCompanyId()
@@ -55,6 +57,8 @@ export async function GET() {
 
 /** Agrega una finca al catálogo. */
 export async function POST(req: Request) {
+  const autorizacion = await requierePermiso('fincas.crear')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user || !ROLES_EDICION.includes(user.role)) return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
   const companyId = await getActiveCompanyId()
@@ -84,6 +88,8 @@ export async function POST(req: Request) {
  * finca que ya no existe.
  */
 export async function PATCH(req: Request) {
+  const autorizacion = await requierePermiso('fincas.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user || !ROLES_EDICION.includes(user.role)) return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
   const companyId = await getActiveCompanyId()
@@ -125,6 +131,8 @@ export async function PATCH(req: Request) {
 
 /** Borra una finca del catálogo. Si ya se usa en la matriz, solo la desactiva. */
 export async function DELETE(req: Request) {
+  const autorizacion = await requierePermiso('fincas.eliminar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user || !ROLES_EDICION.includes(user.role)) return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
   const companyId = await getActiveCompanyId()

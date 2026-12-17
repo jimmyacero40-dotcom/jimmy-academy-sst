@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
+import { getCurrentUser, getActiveCompanyId, requierePermiso } from '@/lib/get-company'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,6 +23,8 @@ const TOPE = 4_000_000
  * las placas se borran.
  */
 export async function POST(req: NextRequest) {
+  const autorizacion = await requierePermiso('emergencias.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user || !ROLES.includes(user.role)) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 403 })

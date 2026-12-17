@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
+import { getCurrentUser, getActiveCompanyId, requierePermiso } from '@/lib/get-company'
 import { TIPOS, PERIODICIDADES, ESTADOS, codigoSiguiente, tipoDe } from '@/lib/recursos'
 
 export const dynamic = 'force-dynamic'
@@ -47,6 +47,8 @@ function datosLimpios(tipo: string, crudos: any): Record<string, any> {
  * inspecciones digan 39.
  */
 export async function GET(req: Request) {
+  const autorizacion = await requierePermiso('emergencias.ver')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user || !ROLES.includes(user.role)) {
     return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
@@ -108,6 +110,8 @@ export async function GET(req: Request) {
  * por su fila en vez de dejar al usuario adivinando.
  */
 export async function POST(req: Request) {
+  const autorizacion = await requierePermiso('emergencias.crear')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user || !ROLES_EDICION.includes(user.role)) {
     return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
@@ -180,6 +184,8 @@ export async function POST(req: Request) {
 
 /** Cambia un recurso. */
 export async function PATCH(req: Request) {
+  const autorizacion = await requierePermiso('emergencias.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user || !ROLES_EDICION.includes(user.role)) {
     return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
@@ -244,6 +250,8 @@ export async function PATCH(req: Request) {
  * revisó. Borrar es para limpiar pruebas y no tiene vuelta atrás.
  */
 export async function DELETE(req: Request) {
+  const autorizacion = await requierePermiso('emergencias.eliminar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user || !ROLES_BORRADO.includes(user.role)) {
     return NextResponse.json({ error: 'no autorizado' }, { status: 401 })

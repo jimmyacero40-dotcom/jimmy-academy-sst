@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { isAdminOrSuper } from '@/lib/get-company'
+import { isAdminOrSuper, requierePermiso } from '@/lib/get-company'
 import { cerrarVencidas, calcularCierre, sincronizarRonda, DIAS_POR_DEFECTO } from '@/lib/vigencia'
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
-  const { authorized, companyId } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('plan.ver')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized, companyId } = await isAdminOrSuper('plan.ver')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   // Abrir el plan pone al día lo vencido: así el calendario nunca muestra como
@@ -26,7 +28,9 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 }
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
-  const { authorized } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('plan.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized } = await isAdminOrSuper('plan.editar')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const body = await req.json()
@@ -116,7 +120,9 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
 // PATCH — update a single plan item (side panel edits)
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
-  const { authorized } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('plan.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized } = await isAdminOrSuper('plan.editar')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const { item_id, target_type, target_id, ...rest } = await req.json()
@@ -179,7 +185,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 }
 
 export async function DELETE(req: NextRequest, _ctx: { params: { id: string } }) {
-  const { authorized } = await isAdminOrSuper()
+  const autorizacion = await requierePermiso('plan.eliminar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  const { authorized } = await isAdminOrSuper('plan.eliminar')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const { item_id } = await req.json()

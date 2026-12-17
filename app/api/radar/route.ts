@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
-import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
+import { getCurrentUser, getActiveCompanyId, requierePermiso } from '@/lib/get-company'
 import { estadoDesdeReporte, type AccionRadar, type EstadoAccion } from '@/lib/radar'
 
 export const dynamic = 'force-dynamic'
@@ -19,7 +19,7 @@ export const dynamic = 'force-dynamic'
 
 async function soloSuperadmin() {
   const user = await getCurrentUser()
-  if (!user || user.role !== 'superadmin') return null
+  if (!user) return null
   return user
 }
 
@@ -32,6 +32,8 @@ const soloFecha = (v: any): string | null =>
   typeof v === 'string' && v.length >= 10 ? v.slice(0, 10) : null
 
 export async function GET() {
+  const autorizacion = await requierePermiso('radar.ver')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await soloSuperadmin()
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   const companyId = await getActiveCompanyId()
@@ -116,6 +118,8 @@ export async function GET() {
 
 /** Registrar una acción que no nació de un reporte. */
 export async function POST(req: NextRequest) {
+  const autorizacion = await requierePermiso('radar.crear')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await soloSuperadmin()
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   const companyId = await getActiveCompanyId()
@@ -164,6 +168,8 @@ export async function POST(req: NextRequest) {
  * el reporte de RePortal, que sigue siendo el dueño de su información.
  */
 export async function PATCH(req: NextRequest) {
+  const autorizacion = await requierePermiso('radar.editar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await soloSuperadmin()
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   const companyId = await getActiveCompanyId()
@@ -236,6 +242,8 @@ export async function PATCH(req: NextRequest) {
 
 /** Borrar una acción registrada a mano. Lo de RePortal se borra en RePortal. */
 export async function DELETE(req: NextRequest) {
+  const autorizacion = await requierePermiso('radar.eliminar')
+  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await soloSuperadmin()
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   const companyId = await getActiveCompanyId()
