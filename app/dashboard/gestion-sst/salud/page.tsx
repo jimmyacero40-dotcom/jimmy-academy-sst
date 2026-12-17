@@ -44,7 +44,7 @@ interface Prestador { id: string; nombre: string; activo: boolean }
 interface Datos { trabajadores: Trabajador[]; examenes: Examen[]; recomendaciones: Recomendacion[]; citas: Cita[]; prestadores: Prestador[]; consulta?: boolean }
 interface ResultadoSubida { creados: number; actualizados: number; leidas: number; omitidos: { fila: number; motivo: string }[] }
 
-type Pestana = 'matriz' | 'obligaciones' | 'profesiograma' | 'recomendaciones' | 'citas' | 'ips'
+type Pestana = 'matriz' | 'obligaciones' | 'profesiograma' | 'recomendaciones' | 'citas' | 'ordenes' | 'ips'
 type Filtro = 'todos' | NivelAlerta
 type Ventana =
   | { tipo: 'examen'; examen?: Examen; userId?: string }
@@ -902,6 +902,261 @@ function VistaConsultaCargos({ catalogo, personas }: { catalogo: CargoRow[]; per
   )
 }
 
+/* ── Órdenes a IPS ───────────────────────────────────────────────────────── */
+
+interface PersonaOrden { user_id?: string; nombre: string; cedula: string | null; cargo: string | null }
+interface Orden {
+  id: string; numero: number; fecha: string; prestador: string; tipo: string; cargo: string | null
+  examenes: string[]; personas: PersonaOrden[]; notas: string | null; creado_por_nombre: string | null
+}
+
+/** El bloque del profesiograma que corresponde a cada tipo de examen. */
+const BLOQUE_DE_TIPO_ORDEN: Record<string, string> = {
+  ingreso: 'ingreso', periodico: 'periodico', retiro: 'egreso', reintegro: 'reintegro',
+  post_incapacidad: 'reintegro', cambio_ocupacion: 'cambio_ocupacion',
+}
+
+const CAMPO_ORDEN = 'terra-input w-full py-2 text-sm'
+const numeroOrden = (n: number) => `N° ${String(n).padStart(4, '0')}`
+
+function PanelOrdenes({ datos, catalogo }: { datos: Datos; catalogo: CargoRow[] }) {
+  const [ordenes, setOrdenes] = useState<Orden[] | null>(null)
+  const [nueva, setNueva] = useState(false)
+  const [aviso, setAviso] = useState<string | null>(null)
+  const [recien, setRecien] = useState<Orden | null>(null)
+
+  const cargar = useCallback(async () => {
+    const r = await fetch('/api/salud/ordenes')
+    if (!r.ok) { setAviso('No se pudieron cargar las órdenes'); return }
+    setOrdenes((await r.json()).ordenes ?? [])
+  }, [])
+
+  useEffect(() => { cargar() }, [cargar])
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-start gap-3 mb-4">
+        <p className="text-xs flex-1 min-w-[260px]" style={{ color: 'var(--text-dim)' }}>
+          Órdenes de examen que se envían a una IPS para las personas que la empresa va a contratar o ya tiene vinculadas. Cada una sale en PDF con su número.
+        </p>
+        <button onClick={() => setNueva(true)} className="terra-btn px-3 py-2 text-xs">
+          <Plus size={14} /> Nueva orden
+        </button>
+      </div>
+
+      {aviso && (
+        <div className="flex items-center justify-between gap-3 rounded-lg px-4 py-2 mb-4 text-xs"
+          style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.35)', color: '#EF4444' }}>
+          <span>{aviso}</span>
+          <button onClick={() => setAviso(null)}><X size={14} /></button>
+        </div>
+      )}
+
+      {recien && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-2 mb-4 text-xs"
+          style={{ background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.4)', color: 'var(--text)' }}>
+          <span>Orden {numeroOrden(recien.numero)} guardada para {recien.prestador}.</span>
+          <a href={`/api/salud/ordenes/pdf?id=${recien.id}`} download className="font-semibold underline">Bajar la orden en PDF</a>
+        </div>
+      )}
+
+      <div className="rounded-xl overflow-x-auto" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+        <table className="w-full text-xs">
+          <thead>
+            <tr style={{ color: 'var(--text-faint)', borderBottom: '1px solid var(--border)' }}>
+              {['N°', 'Fecha', 'IPS', 'Tipo de examen', 'Cargo', 'Personas', 'Exámenes', ''].map(h => (
+                <th key={h} className="text-left font-semibold px-3 py-3 whitespace-nowrap">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {(ordenes ?? []).map(o => (
+              <tr key={o.id} style={{ borderBottom: '1px solid var(--border)', verticalAlign: 'top' }}>
+                <td className="px-3 py-2.5 font-semibold whitespace-nowrap" style={{ color: 'var(--text)' }}>{numeroOrden(o.numero)}</td>
+                <td className="px-3 py-2.5 whitespace-nowrap" style={{ color: 'var(--text-dim)' }}>{fmtFecha(o.fecha)}</td>
+                <td className="px-3 py-2.5" style={{ color: 'var(--text-dim)' }}>{o.prestador}</td>
+                <td className="px-3 py-2.5 whitespace-nowrap" style={{ color: 'var(--text-dim)' }}>{TIPOS_EXAMEN.find(t => t.id === o.tipo)?.label ?? o.tipo}</td>
+                <td className="px-3 py-2.5" style={{ color: 'var(--text-dim)' }}>{o.cargo ?? '—'}</td>
+                <td className="px-3 py-2.5 max-w-xs" style={{ color: 'var(--text-dim)' }}>
+                  <p className="font-semibold">{o.personas.length}</p>
+                  <p className="line-clamp-2">{o.personas.map(p => p.nombre).join(', ')}</p>
+                </td>
+                <td className="px-3 py-2.5 max-w-xs" style={{ color: 'var(--text-dim)' }}>{o.examenes.join(' · ')}</td>
+                <td className="px-3 py-2.5 whitespace-nowrap">
+                  <a href={`/api/salud/ordenes/pdf?id=${o.id}`} download className="px-2 py-1 rounded-md font-semibold inline-flex items-center gap-1"
+                    style={{ border: '1px solid var(--border)', color: 'var(--text)' }}><Download size={11} /> PDF</a>
+                </td>
+              </tr>
+            ))}
+            {ordenes && ordenes.length === 0 && (
+              <tr><td colSpan={8} className="px-3 py-8 text-center" style={{ color: 'var(--text-dim)' }}>Todavía no hay órdenes.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {nueva && (
+        <ModalOrden datos={datos} catalogo={catalogo}
+          onCerrar={() => setNueva(false)}
+          onGuardado={o => { setNueva(false); setRecien(o); cargar() }} />
+      )}
+    </div>
+  )
+}
+
+function ModalOrden({ datos, catalogo, onCerrar, onGuardado }: {
+  datos: Datos; catalogo: CargoRow[]; onCerrar: () => void; onGuardado: (o: Orden) => void
+}) {
+  const [tipo, setTipo] = useState('ingreso')
+  const [cargoId, setCargoId] = useState('')
+  const [prestador, setPrestador] = useState('')
+  const [marcados, setMarcados] = useState<Set<string>>(() => new Set())
+  const [otros, setOtros] = useState('')
+  const [personas, setPersonas] = useState<PersonaOrden[]>([])
+  const [externa, setExterna] = useState({ nombre: '', cedula: '', cargo: '' })
+  const [notas, setNotas] = useState('')
+  const [guardando, setGuardando] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const cargos = catalogo.filter(c => c.activo)
+  const ipsActivas = datos.prestadores.filter(p => p.activo)
+  const cargoElegido = cargos.find(c => c.id === cargoId) ?? null
+  const agregables = datos.trabajadores.filter(t => !personas.some(p => p.user_id === t.id))
+
+  /** El profesiograma pone sus exámenes para el tipo y el cargo; después se pueden quitar o agregar. */
+  function preseleccionar(tipoNuevo: string, cargoNuevo: CargoRow | null) {
+    const bloque = BLOQUE_DE_TIPO_ORDEN[tipoNuevo]
+    const lista = cargoNuevo && bloque ? cargoNuevo.examenes.filter(e => e.bloque === bloque).map(e => e.examen) : []
+    setMarcados(new Set(lista))
+  }
+
+  function cambiarTipo(v: string) { setTipo(v); preseleccionar(v, cargoElegido) }
+  function cambiarCargo(v: string) { setCargoId(v); preseleccionar(tipo, cargos.find(c => c.id === v) ?? null) }
+
+  function alternar(id: string) {
+    setMarcados(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  }
+
+  function agregarTrabajador(id: string) {
+    const t = datos.trabajadores.find(x => x.id === id)
+    if (t) setPersonas(prev => [...prev, { user_id: t.id, nombre: t.name, cedula: t.cedula, cargo: t.cargo }])
+  }
+
+  function agregarExterna() {
+    const nombre = externa.nombre.trim()
+    if (!nombre) { setError('Escriba el nombre de la persona externa'); return }
+    setError(null)
+    setPersonas(prev => [...prev, { nombre, cedula: externa.cedula.trim() || null, cargo: externa.cargo.trim() || null }])
+    setExterna({ nombre: '', cedula: '', cargo: '' })
+  }
+
+  function quitar(i: number) { setPersonas(prev => prev.filter((_, j) => j !== i)) }
+
+  async function guardar() {
+    setError(null)
+    if (!prestador) { setError('Escoja la IPS a la que se envía la orden'); return }
+    if (personas.length === 0) { setError('Agregue al menos una persona'); return }
+    if (marcados.size === 0 && !otros.trim()) { setError('Escoja al menos un examen'); return }
+    setGuardando(true)
+    const r = await pedir('POST', '/api/salud/ordenes', {
+      tipo, cargo: cargoElegido?.nombre ?? null, prestador,
+      examenes: [...marcados],
+      otros: otros.split('\n').map(x => x.trim()).filter(Boolean),
+      personas: personas.map(p => p.user_id ? { user_id: p.user_id } : { nombre: p.nombre, cedula: p.cedula, cargo: p.cargo }),
+      notas: notas.trim() || null,
+    })
+    setGuardando(false)
+    if (!r.ok) { setError(r.error ?? 'No se pudo guardar la orden'); return }
+    onGuardado(r.data.orden)
+  }
+
+  return (
+    <Dialogo titulo="Nueva orden de examen para una IPS" ancho="max-w-2xl">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4">
+        <Campo etiqueta="Tipo de examen">
+          <select value={tipo} onChange={e => cambiarTipo(e.target.value)} className={CAMPO_ORDEN}>
+            {TIPOS_EXAMEN.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+          </select>
+        </Campo>
+        <Campo etiqueta="Cargo" ayuda="Al escogerlo, se marcan los exámenes que el profesiograma pone para ese cargo.">
+          <select value={cargoId} onChange={e => cambiarCargo(e.target.value)} className={CAMPO_ORDEN}>
+            <option value="">Sin cargo específico</option>
+            {cargos.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+          </select>
+        </Campo>
+      </div>
+
+      <Campo etiqueta="IPS a la que se envía">
+        {ipsActivas.length === 0 ? (
+          <span className="block text-xs" style={{ color: '#EF4444' }}>No hay IPS activas. Regístrela primero en la pestaña IPS.</span>
+        ) : (
+          <select value={prestador} onChange={e => setPrestador(e.target.value)} className={CAMPO_ORDEN}>
+            <option value="">Escoja la IPS…</option>
+            {ipsActivas.map(p => <option key={p.id} value={p.nombre}>{p.nombre}</option>)}
+          </select>
+        )}
+      </Campo>
+
+      <div className="mb-3">
+        <span className="block text-xs font-semibold mb-1" style={{ color: 'var(--text-dim)' }}>Exámenes</span>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
+          {EXAMENES_CARGO.map(e => (
+            <label key={e.id} className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: 'var(--text)' }}>
+              <input type="checkbox" checked={marcados.has(e.id)} onChange={() => alternar(e.id)} />
+              {e.label}
+            </label>
+          ))}
+        </div>
+      </div>
+      <Campo etiqueta="Otros exámenes" ayuda="Uno por línea, para lo que no está en la lista de arriba.">
+        <textarea rows={2} value={otros} onChange={e => setOtros(e.target.value)} className={CAMPO_ORDEN} />
+      </Campo>
+
+      <div className="mb-3 rounded-xl p-3" style={{ border: '1px solid var(--border)' }}>
+        <span className="block text-xs font-semibold mb-2" style={{ color: 'var(--text-dim)' }}>Personas</span>
+        <Campo etiqueta="Trabajador de la empresa">
+          <select value="" onChange={e => agregarTrabajador(e.target.value)} className={CAMPO_ORDEN}>
+            <option value="">Agregar un trabajador de la lista…</option>
+            {agregables.map(t => <option key={t.id} value={t.id}>{t.name}{t.cargo ? ` · ${t.cargo}` : ''}</option>)}
+          </select>
+        </Campo>
+        <p className="text-[11px] mb-1" style={{ color: 'var(--text-faint)' }}>O una persona que todavía no es trabajador de la empresa:</p>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+          <input type="text" placeholder="Nombre y apellidos" value={externa.nombre} maxLength={120}
+            onChange={e => setExterna({ ...externa, nombre: e.target.value })} className={CAMPO_ORDEN} />
+          <input type="text" placeholder="Cédula" value={externa.cedula} maxLength={20}
+            onChange={e => setExterna({ ...externa, cedula: e.target.value })} className={CAMPO_ORDEN} />
+          <input type="text" placeholder="Cargo a desempeñar" value={externa.cargo} maxLength={120}
+            onChange={e => setExterna({ ...externa, cargo: e.target.value })} className={CAMPO_ORDEN} />
+        </div>
+        <button type="button" onClick={agregarExterna} className="mt-2 px-3 py-1.5 rounded-lg text-xs font-semibold"
+          style={{ border: '1px solid var(--border)', color: 'var(--text)' }}>+ Agregar persona externa</button>
+
+        {personas.length > 0 && (
+          <ul className="mt-3 space-y-1">
+            {personas.map((p, i) => (
+              <li key={`${p.user_id ?? p.nombre}-${i}`} className="flex items-center gap-2 text-xs" style={{ color: 'var(--text)' }}>
+                <span className="flex-1">
+                  {p.nombre}{p.cedula ? ` · CC ${p.cedula}` : ''}{p.cargo ? ` · ${p.cargo}` : ''}
+                  {!p.user_id && <em style={{ color: 'var(--text-faint)' }}> (externa)</em>}
+                </span>
+                <button type="button" onClick={() => quitar(i)} title="Quitar" style={{ color: '#EF4444' }}><X size={13} /></button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <Campo etiqueta="Observaciones (opcional)">
+        <textarea rows={2} value={notas} maxLength={500} onChange={e => setNotas(e.target.value)} className={CAMPO_ORDEN} />
+      </Campo>
+
+      {error && <p className="text-xs mt-2" style={{ color: '#EF4444' }}>{error}</p>}
+      <Botones onCancelar={onCerrar} onGuardar={guardar} guardando={guardando} etiqueta="Guardar orden" />
+    </Dialogo>
+  )
+}
+
 /** Valor de los filtros que significa «sin dato registrado». */
 const SIN_VALOR = '__sin__'
 
@@ -1167,6 +1422,7 @@ export default function MatrizExamenesMedicosPage() {
           ['profesiograma', 'Profesiograma'],
           ['recomendaciones', `Recomendaciones para firma (${datos.recomendaciones.length})`],
           ['citas', `Citas de los trabajadores (${datos.citas.length})`],
+          ['ordenes', 'Órdenes a IPS'],
           ['ips', `IPS (${datos.prestadores.filter(p => p.activo).length})`],
         ] as [Pestana, string][]).map(([id, label]) => (
           <button key={id} onClick={() => setPestana(id)} className="px-3 py-1.5 rounded-lg text-xs font-semibold"
@@ -1323,6 +1579,10 @@ export default function MatrizExamenesMedicosPage() {
 
       {pestana === 'obligaciones' && (
         <PanelObligaciones datos={datos} catalogo={catalogo} hoy={hoy} />
+      )}
+
+      {pestana === 'ordenes' && (
+        <PanelOrdenes datos={datos} catalogo={catalogo} />
       )}
 
       {pestana === 'ips' && (
