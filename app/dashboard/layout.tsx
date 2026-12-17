@@ -337,13 +337,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
    * pedirlos por separado sería tres llamadas en cada carga de pantalla.
    */
   const [pendientesMios, setPendientesMios] = useState(
-    { sstudio: 0, tu_cuentas: 0, entregas: 0 })
+    { sstudio: 0, tu_cuentas: 0, entregas: 0, salud: 0 })
   useEffect(() => {
     if (sessionLoading || isAdmin || esComite || esCuentaDeOficio || isPortero || isConsulta) return
     fetch('/api/mis-pendientes')
       .then(r => (r.ok ? r.json() : null))
       .then(d => { if (d) setPendientesMios({
-        sstudio: d.sstudio ?? 0, tu_cuentas: d.tu_cuentas ?? 0, entregas: d.entregas ?? 0,
+        sstudio: d.sstudio ?? 0, tu_cuentas: d.tu_cuentas ?? 0, entregas: d.entregas ?? 0, salud: d.salud ?? 0,
       }) })
       .catch(() => {})
     // Se vuelve a contar al cambiar de pantalla: si acaba de confirmar una
@@ -498,6 +498,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       falta: x.href === '/dashboard/my-plan' ? pendientesMios.sstudio
         : x.href === '/dashboard/tu-cuentas' ? pendientesMios.tu_cuentas
           : x.href === '/dashboard/mis-entregas' ? pendientesMios.entregas
+            : x.href === '/dashboard/mi-salud' ? pendientesMios.salud
             : 0,
     })),
     // Mi comité va al final, debajo de Mis Entregas.
@@ -793,6 +794,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                           ? `${falta} formación(es) por hacer`
                           : href === '/dashboard/mis-entregas'
                             ? `${falta} entrega(s) por confirmar`
+                            : href === '/dashboard/mi-salud'
+                              ? `${falta} recomendación(es) médica(s) por firmar`
                             : `${falta} cosa(s) por responder`}>
                         {falta}
                       </span>

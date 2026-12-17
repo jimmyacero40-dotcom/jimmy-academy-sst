@@ -100,9 +100,15 @@ export async function GET() {
   const tuCuentas = suyos.filter((m: any) => !yaRespondio.has(m.id)).length
     + (faltaParticipacion ? 1 : 0)
 
+  // ── Mi Salud: recomendaciones médicas que SST le publicó y debe firmar ──
+  const { count: saludPorFirmar } = await supabase.from('salud_recomendaciones')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', user.id).eq('estado', 'por_firmar')
+
   return NextResponse.json({
     sstudio,
     tu_cuentas: tuCuentas,
     entregas: entregas.count ?? 0,
+    salud: saludPorFirmar ?? 0,
   })
 }
