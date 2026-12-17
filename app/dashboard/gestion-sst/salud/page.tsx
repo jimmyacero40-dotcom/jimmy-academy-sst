@@ -533,6 +533,25 @@ function PanelIps({ prestadores, onCambio }: { prestadores: Prestador[]; onCambi
   const [nombre, setNombre] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
+  const [editandoId, setEditandoId] = useState<string | null>(null)
+  const [nombreEditado, setNombreEditado] = useState('')
+
+  async function guardarNombre(p: Prestador) {
+    setError(null)
+    const nuevo = nombreEditado.replace(/\s+/g, ' ').trim()
+    if (!nuevo) { setError('Escriba el nombre de la IPS.'); return }
+    if (nuevo === p.nombre) { setEditandoId(null); return }
+    const r = await fetch('/api/salud/prestadores', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: p.id, nombre: nuevo }),
+    })
+    if (!r.ok) {
+      const data = await r.json().catch(() => ({}))
+      setError(data?.error ?? 'No se pudo guardar el nombre.')
+      return
+    }
+    setEditandoId(null)
+    onCambio()
+  }
   const activas = prestadores.filter(p => p.activo).length
 
   async function agregar(e: React.FormEvent) {
@@ -588,11 +607,27 @@ function PanelIps({ prestadores, onCambio }: { prestadores: Prestador[]; onCambi
         <ul className="divide-y" style={{ borderColor: 'var(--border)' }}>
           {prestadores.map(p => (
             <li key={p.id} className="flex items-center gap-3 py-2">
-              <span className="flex-1 text-sm" style={{ color: p.activo ? 'var(--text)' : 'var(--text-faint)' }}>{p.nombre}</span>
-              <button onClick={() => cambiarActiva(p)} className="px-3 py-1 rounded-lg text-xs font-semibold"
-                style={{ border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
-                {p.activo ? 'Desactivar' : 'Activar'}
-              </button>
+              {editandoId === p.id ? (
+                <>
+                  <input className="terra-input flex-1 py-1.5 text-sm" value={nombreEditado} maxLength={160}
+                    autoFocus onChange={e => setNombreEditado(e.target.value)} />
+                  <button onClick={() => guardarNombre(p)} className="px-3 py-1 rounded-lg text-xs font-semibold text-white"
+                    style={{ background: 'var(--primary)' }}>Guardar</button>
+                  <button onClick={() => { setEditandoId(null); setError(null) }} className="px-3 py-1 rounded-lg text-xs font-semibold"
+                    style={{ border: '1px solid var(--border)', color: 'var(--text-dim)' }}>Cancelar</button>
+                </>
+              ) : (
+                <>
+                  <span className="flex-1 text-sm" style={{ color: p.activo ? 'var(--text)' : 'var(--text-faint)' }}>{p.nombre}</span>
+                  <button onClick={() => { setEditandoId(p.id); setNombreEditado(p.nombre); setError(null) }}
+                    className="px-3 py-1 rounded-lg text-xs font-semibold"
+                    style={{ border: '1px solid var(--border)', color: 'var(--text-dim)' }}>Editar</button>
+                  <button onClick={() => cambiarActiva(p)} className="px-3 py-1 rounded-lg text-xs font-semibold"
+                    style={{ border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+                    {p.activo ? 'Desactivar' : 'Activar'}
+                  </button>
+                </>
+              )}
             </li>
           ))}
         </ul>

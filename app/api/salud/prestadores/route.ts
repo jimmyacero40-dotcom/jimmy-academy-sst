@@ -50,6 +50,10 @@ export async function PATCH(req: NextRequest) {
   const b = await req.json().catch(() => ({}))
   if (typeof b.id !== 'string') return NextResponse.json({ error: 'Falta la IPS' }, { status: 400 })
 
+  const { data: previa } = await supabase.from('salud_prestadores').select('nombre')
+    .eq('id', b.id).eq('company_id', companyId).maybeSingle()
+  if (!previa) return NextResponse.json({ error: 'La IPS no existe' }, { status: 404 })
+
   const cambios: Record<string, unknown> = { updated_at: new Date().toISOString() }
   if (b.nombre !== undefined) {
     const n = nombreLimpio(b.nombre)
@@ -66,5 +70,11 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
   if (!data) return NextResponse.json({ error: 'La IPS no existe' }, { status: 404 })
+  // Un cambio de nombre se traslada a los exámenes que ya tenían esa IPS escrita.
+  if (previa.nombre !== data.nombre) {
+    const { error: errEx } = await supabase.from('salud_examenes')
+      .update({ prestador: data.nombre }).eq('company_id', companyId).eq('prestador', previa.nombre)
+    if (errEx) return NextResponse.json({ error: 'La IPS se cambió, pero no se actualizaron sus exámenes: ' + errEx.message }, { status: 500 })
+  }
   return NextResponse.json({ prestador: data })
 }
