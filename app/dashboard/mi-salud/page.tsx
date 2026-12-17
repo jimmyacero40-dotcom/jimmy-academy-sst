@@ -32,6 +32,7 @@ interface Cita {
 }
 interface Datos {
   examenes: Examen[]; recomendaciones: Recomendacion[]; citas: Cita[]
+  firma_registrada: string | null
 }
 
 const CAMPO = 'terra-input w-full py-2 text-sm'
@@ -55,20 +56,21 @@ function Seccion({ titulo, ayuda, children }: { titulo: string; ayuda?: string; 
   )
 }
 
-function TarjetaRecomendacion({ rec, onFirmada }: { rec: Recomendacion; onFirmada: () => void }) {
+function TarjetaRecomendacion({ rec, firmaRegistrada, onFirmada }: { rec: Recomendacion; firmaRegistrada: string | null; onFirmada: () => void }) {
   const [abierta, setAbierta] = useState(rec.estado === 'por_firmar' || rec.estado === 'divulgada')
   const [error, setError] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
+  const [dibujando, setDibujando] = useState(false)
   const est = ESTADOS_RECOMENDACION[rec.estado] ?? { label: rec.estado, color: '#94A3B8' }
   const tipo = TIPOS_RECOMENDACION.find(t => t.id === rec.tipo)
   const porFirmar = rec.estado === 'por_firmar'
 
-  async function firmar(firma: string) {
+  async function firmar(firma: string | null, usarRegistrada = false) {
     setError(null)
     setEnviando(true)
     const r = await fetch('/api/mi-salud/firmar', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: rec.id, firma, confirmo: true }),
+      body: JSON.stringify({ id: rec.id, firma, confirmo: true, usarRegistrada }),
     })
     const data = await r.json().catch(() => ({}))
     setEnviando(false)
@@ -113,15 +115,31 @@ function TarjetaRecomendacion({ rec, onFirmada }: { rec: Recomendacion; onFirmad
           </button>
           {abierta && (
             <div className="mt-3 pt-3" style={{ borderTop: '1px solid var(--border)' }}>
-              <p className="text-xs mb-2" style={{ color: 'var(--text-dim)' }}>
-                Dibuje su firma y pulse guardar para firmar. Una vez firmada, la recomendación queda registrada.
-              </p>
               {enviando ? (
                 <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-dim)' }}>
                   <Loader2 size={14} className="animate-spin" /> Guardando su firma…
                 </div>
+              ) : firmaRegistrada && !dibujando ? (
+                <div>
+                  <p className="text-xs mb-2" style={{ color: 'var(--text-dim)' }}>
+                    Firme con la firma que tiene registrada en su perfil. Una vez firmada, la recomendación queda registrada.
+                  </p>
+                  <img src={firmaRegistrada} alt="Su firma registrada" className="h-16 mb-3 rounded-lg bg-white p-2" />
+                  <div className="flex flex-wrap gap-2">
+                    <button onClick={() => firmar(null, true)} className="terra-btn px-4 py-2 text-sm">Firmar con mi firma registrada</button>
+                    <button onClick={() => setDibujando(true)} className="px-4 py-2 rounded-lg text-sm font-semibold"
+                      style={{ border: '1px solid var(--border)', color: 'var(--text-dim)' }}>Dibujar otra firma</button>
+                  </div>
+                </div>
               ) : (
-                <SignaturePad onSave={firmar} />
+                <>
+                  <p className="text-xs mb-2" style={{ color: 'var(--text-dim)' }}>
+                    {firmaRegistrada
+                      ? 'Dibuje la firma para esta recomendación y pulse guardar. Una vez firmada, queda registrada.'
+                      : 'Todavía no tiene una firma registrada: dibuje su firma y pulse guardar para firmar. Una vez firmada, la recomendación queda registrada.'}
+                  </p>
+                  <SignaturePad onSave={f => firmar(f)} />
+                </>
               )}
               {error && <p className="text-xs mt-2 flex items-center gap-1" style={{ color: '#EF4444' }}>
                 <AlertTriangle size={13} /> {error}
@@ -237,7 +255,7 @@ export default function MiSaludPage() {
         {recomendacionesPublicadas.length === 0 ? (
           <p className="text-sm" style={{ color: 'var(--text-dim)' }}>Por ahora no tiene recomendaciones médicas.</p>
         ) : recomendacionesPublicadas.map(r => (
-          <TarjetaRecomendacion key={r.id} rec={r} onFirmada={cargar} />
+          <TarjetaRecomendacion key={r.id} rec={r} firmaRegistrada={datos.firma_registrada} onFirmada={cargar} />
         ))}
       </Seccion>
 

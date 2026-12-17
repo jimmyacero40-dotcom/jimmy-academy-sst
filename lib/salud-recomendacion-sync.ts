@@ -41,7 +41,7 @@ export async function publicarRecomendacionDelExamen(args: {
     if (pendiente.texto === texto && pendiente.estado === estadoNuevo) return
     const { error: errUpd } = await supabase.from('salud_recomendaciones')
       .update({ texto, estado: estadoNuevo, publicada_at: ahora, updated_at: ahora })
-      .eq('id', pendiente.id).is('firma', null)
+      .eq('id', pendiente.id).is('firmada_at', null)
     if (errUpd) throw new Error(errUpd.message)
     return
   }

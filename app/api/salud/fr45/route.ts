@@ -53,13 +53,20 @@ export async function GET(req: NextRequest) {
 
   // La recomendación vigente: la más reciente de ese examen.
   const { data: vigente } = await supabase.from('salud_recomendaciones')
-    .select('estado, texto, firma, firmada_at, firmada_nombre, firma_huella, firma_ip')
+    .select('estado, texto, firma, firma_imagen_huella, firmada_at, firmada_nombre, firma_huella, firma_ip')
     .eq('examen_id', examen.id).eq('company_id', companyId)
     .order('created_at', { ascending: false }).limit(1).maybeSingle()
   const firmada = vigente && ['firmada', 'cumplida', 'no_aplica'].includes(vigente.estado)
-    && vigente.firma && vigente.texto.trim() === texto
-  const firma = firmada ? {
-    dataUrl: vigente!.firma as string,
+    && (vigente.firma || vigente.firma_imagen_huella) && vigente.texto.trim() === texto
+  // Las firmas anteriores traen su imagen en la recomendación; las nuevas, en salud_firmas_imagen.
+  let imagenFirma: string | null = firmada ? (vigente!.firma ?? null) : null
+  if (firmada && !imagenFirma && vigente!.firma_imagen_huella) {
+    const { data: copia } = await supabase.from('salud_firmas_imagen').select('imagen')
+      .eq('huella', vigente!.firma_imagen_huella).maybeSingle()
+    imagenFirma = copia?.imagen ?? null
+  }
+  const firma = firmada && imagenFirma ? {
+    dataUrl: imagenFirma,
     firmadaAt: vigente!.firmada_at as string,
     firmadaNombre: vigente!.firmada_nombre ?? null,
     huella: vigente!.firma_huella ?? null,

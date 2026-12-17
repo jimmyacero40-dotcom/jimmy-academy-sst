@@ -76,7 +76,7 @@ export async function PATCH(req: NextRequest) {
   if (!actual) return NextResponse.json({ error: 'Esa recomendación no existe' }, { status: 404 })
 
   const b = await req.json().catch(() => ({}))
-  const firmada = Boolean(actual.firma)
+  const firmada = Boolean(actual.firmada_at)
   const cambios: Record<string, any> = {}
 
   // Publicar: pasa de borrador a por firmar. Es la única forma de que el trabajador la vea.
@@ -146,10 +146,10 @@ export async function DELETE(req: NextRequest) {
 
   // Una recomendación firmada es evidencia de que el trabajador se notificó:
   // no se borra. Se marca como no aplica, con el motivo en el seguimiento.
-  const { data: actual } = await supabase.from('salud_recomendaciones').select('firma')
+  const { data: actual } = await supabase.from('salud_recomendaciones').select('firmada_at')
     .eq('id', id).eq('company_id', companyId).maybeSingle()
   if (!actual) return NextResponse.json({ error: 'Esa recomendación no existe' }, { status: 404 })
-  if (actual.firma) {
+  if (actual.firmada_at) {
     return NextResponse.json({ error: 'El trabajador ya la firmó: no se borra. Márquela como no aplica y explique en el seguimiento' }, { status: 409 })
   }
 

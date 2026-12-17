@@ -35,10 +35,15 @@ export async function GET() {
   const error = examenes.error || recomendaciones.error || citas.error
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
+  // La firma que el trabajador tiene registrada en su perfil, para firmar con un clic.
+  const { data: registrada } = await supabase.from('signatures').select('signature_data')
+    .eq('user_id', user.id).order('created_at', { ascending: false }).limit(1).maybeSingle()
+
   return NextResponse.json({
     examenes: examenes.data ?? [],
     recomendaciones: recomendaciones.data ?? [],
     citas: citas.data ?? [],
+    firma_registrada: registrada?.signature_data ?? null,
   })
 }
 
