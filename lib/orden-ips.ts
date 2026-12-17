@@ -18,8 +18,10 @@ export interface DatosOrdenIPS {
   examenes: string[]
   personas: { nombre: string; cedula: string | null; cargo: string | null }[]
   notas: string | null
-  /** Quien emitió la orden. */
-  expide: string
+  /** Logo de la empresa como data URL. Si no hay, sale el nombre de la empresa. */
+  logo: string | null
+  /** Quien firma la orden: su nombre, su cargo y, si tiene firma registrada, su imagen. */
+  firmante: { nombre: string; cargo: string | null; firma: string | null }
 }
 
 // Carta: 612 x 792 puntos. Márgenes de 60.
@@ -55,8 +57,20 @@ export function generarOrdenIPS(d: DatosOrdenIPS): Buffer {
     }
   }
 
-  // Encabezado
-  if (d.empresa) parrafo(d.empresa, MARGEN, ANCHO, true)
+  // Encabezado: el logo de la empresa, o su nombre si no tiene logo.
+  let logoPintado = false
+  if (d.logo) {
+    try {
+      const formato = d.logo.startsWith('data:image/png') ? 'PNG' : 'JPEG'
+      const { width, height } = doc.getImageProperties(d.logo)
+      const ancho = 190
+      const alto = ancho * height / width
+      doc.addImage(d.logo, formato, MARGEN, y, ancho, alto)
+      y += alto + 14
+      logoPintado = true
+    } catch { /* sin logo legible: sale el nombre */ }
+  }
+  if (!logoPintado && d.empresa) parrafo(d.empresa, MARGEN, ANCHO, true)
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(13)
   doc.text('ORDEN DE EXÁMENES MÉDICOS OCUPACIONALES', MARGEN, y + 8)
@@ -140,15 +154,26 @@ export function generarOrdenIPS(d: DatosOrdenIPS): Buffer {
   parrafo('Agradecemos enviar los resultados y el concepto de aptitud de cada persona a la empresa que expide esta orden.')
   y += 26
 
-  // Firma de quien expide: la pone a mano; el sistema no firma por nadie.
-  asegurar(70)
+  // Firma de quien envía la orden: su firma registrada si la tiene, y su nombre y cargo debajo.
+  asegurar(120)
+  if (d.firmante.firma) {
+    try {
+      const formato = d.firmante.firma.startsWith('data:image/png') ? 'PNG' : 'JPEG'
+      const props = doc.getImageProperties(d.firmante.firma)
+      const escala = Math.min(150 / props.width, 50 / props.height)
+      doc.addImage(d.firmante.firma, formato, MARGEN, y, props.width * escala, props.height * escala)
+    } catch { /* sin imagen legible: queda solo el nombre */ }
+  }
+  const linea = y + 58
   doc.setLineWidth(0.6)
-  doc.line(MARGEN, y + 30, MARGEN + 220, y + 30)
+  doc.line(MARGEN, linea, MARGEN + 220, linea)
   doc.setFontSize(10)
+  doc.setFont('helvetica', 'bold')
+  doc.text(d.firmante.nombre, MARGEN, linea + 12)
   doc.setFont('helvetica', 'normal')
-  doc.text(d.expide || '', MARGEN, y + 42)
-  doc.setFontSize(9)
-  doc.text('Expide · firma y sello', MARGEN, y + 54)
+  if (d.firmante.cargo) doc.text(d.firmante.cargo, MARGEN, linea + 24)
+  doc.setFontSize(8)
+  doc.text('Firma y sello', MARGEN, linea + 36)
 
   // Número de página en cada hoja
   const total = doc.getNumberOfPages()

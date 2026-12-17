@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { randomBytes } from 'crypto'
 import { enviarCorreo, direccionDe } from '@/lib/correo'
+import { nombrePropio } from '@/lib/mayusculas'
 
 /**
  * Recuperar la contraseña.
@@ -88,7 +89,10 @@ export async function POST(req: NextRequest) {
       : process.env.NEXTAUTH_URL || 'http://localhost:3000')
   const enlace = `${origin}/reset-password?token=${token}`
 
-  const primerNombre = (user.name ?? '').split(/\s+/).slice(-2).join(' ') || 'Hola'
+  // Los apellidos son las dos últimas palabras; lo que queda antes son los nombres.
+  const partes = (user.name ?? '').trim().split(/\s+/).filter(Boolean)
+  const nombres = partes.length > 2 ? partes.slice(0, -2) : partes.slice(0, 1)
+  const primerNombre = nombrePropio(nombres.join(' ')) || 'Hola'
 
   const html = `
   <div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;padding:28px;background:#F7F9F7;color:#1F2937;border-radius:14px">

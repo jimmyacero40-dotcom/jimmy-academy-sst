@@ -2,6 +2,7 @@ import CredentialsProvider from 'next-auth/providers/credentials'
 import bcrypt from 'bcryptjs'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import type { NextAuthOptions } from 'next-auth'
+import { nombrePropio } from '@/lib/mayusculas'
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -61,6 +62,22 @@ export const authOptions: NextAuthOptions = {
         token.userId = (user as any).id
         token.companyId = (user as any).companyId
         token.estadoRegistro = (user as any).estadoRegistro ?? null
+        token.permsAt = Date.now()
+      } else if (token.userId && (!token.permsAt || Date.now() - (token.permsAt as number) > 60_000)) {
+        // Antes los permisos se congelaban al entrar: un cambio hecho por el
+        // administrador no aparecía en el menú hasta volver a iniciar sesión.
+        const { data } = await supabase.from('users')
+          .select('role, permissions, cedula, area, company_id, estado_registro')
+          .eq('id', token.userId as string).maybeSingle()
+        if (data) {
+          token.role = data.role
+          token.permissions = data.permissions ?? null
+          token.cedula = data.cedula
+          token.area = data.area
+          token.companyId = data.company_id
+          token.estadoRegistro = data.estado_registro ?? null
+        }
+        token.permsAt = Date.now()
       }
       return token
     },

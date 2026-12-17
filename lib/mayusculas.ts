@@ -81,4 +81,13 @@ export function normalizar<T extends Record<string, any>>(
 }
 
 export const normalizarUsuario = <T extends Record<string, any>>(d: T) => normalizar(d, CAMPOS_USUARIO)
+
+/**
+ * Un nombre guardado en mayúscula, para mostrarlo: «ANDRÉS FELIPE» → «Andrés Felipe».
+ * Conserva las tildes; no cambia el dato guardado.
+ */
+export const nombrePropio = (s: string | null | undefined): string =>
+  (s ?? '').trim().split(/\s+/).filter(Boolean)
+    .map(p => p.charAt(0).toLocaleUpperCase('es-CO') + p.slice(1).toLocaleLowerCase('es-CO'))
+    .join(' ')
 export const normalizarPerfil  = <T extends Record<string, any>>(d: T) => normalizar(d, CAMPOS_PERFIL)

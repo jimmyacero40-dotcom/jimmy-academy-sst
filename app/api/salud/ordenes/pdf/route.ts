@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { requierePermiso } from '@/lib/get-company'
-import { TIPOS_EXAMEN } from '@/lib/salud'
+import { TIPOS_EXAMEN, esFirmaValida } from '@/lib/salud'
 import { generarOrdenIPS } from '@/lib/orden-ips'
+import { nombrePropio } from '@/lib/mayusculas'
 
 /** La orden de una IPS en PDF. Sale de una vez: el PDF no se guarda en ningún lado. */
 export async function GET(req: NextRequest) {
@@ -13,11 +14,20 @@ export async function GET(req: NextRequest) {
   if (!id) return NextResponse.json({ error: 'Falta la orden' }, { status: 400 })
 
   const { data: orden } = await supabase.from('salud_ordenes')
-    .select('numero, fecha, prestador, tipo, cargo, examenes, personas, notas, creado_por_nombre')
+    .select('numero, fecha, prestador, tipo, cargo, examenes, personas, notas, creado_por, creado_por_nombre')
     .eq('id', id).eq('company_id', companyId).maybeSingle()
   if (!orden) return NextResponse.json({ error: 'Esa orden no existe' }, { status: 404 })
 
-  const { data: empresa } = await supabase.from('companies').select('name').eq('id', companyId).maybeSingle()
+  const { data: empresa } = await supabase.from('companies').select('name, logo_url').eq('id', companyId).maybeSingle()
+
+  // Quien firma la orden es quien la creó: su nombre y cargo, y su firma registrada si la tiene.
+  const { data: creador } = orden.creado_por
+    ? await supabase.from('users').select('name, cargo').eq('id', orden.creado_por).maybeSingle()
+    : { data: null }
+  const { data: registrada } = orden.creado_por
+    ? await supabase.from('signatures').select('signature_data').eq('user_id', orden.creado_por)
+        .order('created_at', { ascending: false }).limit(1).maybeSingle()
+    : { data: null }
 
   const buffer = generarOrdenIPS({
     empresa: empresa?.name ?? '',
@@ -29,7 +39,12 @@ export async function GET(req: NextRequest) {
     examenes: orden.examenes ?? [],
     personas: orden.personas ?? [],
     notas: orden.notas ?? null,
-    expide: orden.creado_por_nombre ?? '',
+    logo: empresa?.logo_url?.startsWith('data:image/') ? empresa.logo_url : null,
+    firmante: {
+      nombre: nombrePropio(creador?.name ?? orden.creado_por_nombre ?? ''),
+      cargo: creador?.cargo ?? null,
+      firma: esFirmaValida(registrada?.signature_data) ? registrada!.signature_data : null,
+    },
   })
 
   const nombre = `Orden-IPS-${String(orden.numero).padStart(4, '0')}.pdf`
