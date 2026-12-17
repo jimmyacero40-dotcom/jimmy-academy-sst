@@ -192,3 +192,57 @@ export const EXAMENES_CARGO: { id: string; label: string; grupo: 'evaluacion' | 
 ]
 
 export const ETIQUETA_EXAMEN_CARGO = Object.fromEntries(EXAMENES_CARGO.map(e => [e.id, e.label]))
+
+/**
+ * Las acciones que SST toma con el resultado de un examen. Cada una aplica una
+ * regla: si implica comunicar con firma, marca «requiere firma»; si es sin firma,
+ * la desmarca. `null` no cambia la casilla. `alias` son textos que ya están en
+ * la matriz del Excel y se reconocen como esta misma acción.
+ */
+export const ACCIONES_EXAMEN: { id: string; etiqueta: string; requiereFirma: boolean | null; alias?: string[] }[] = [
+  {
+    id: 'sin_accion',
+    etiqueta: 'Sin acción especial: no requiere comunicar; se refuerza en capacitaciones',
+    requiereFirma: null,
+    alias: ['Sin observación especial, no requiere comunicar, se refuerza en capacitaciones indicaciones ocupacionales'],
+  },
+  {
+    id: 'comunicar_firma',
+    etiqueta: 'Comunicar resultados al trabajador, con firma',
+    requiereFirma: true,
+    alias: ['Se notifica sobre resultado del examen para que el colaborador haga el respectivo seguimiento', 'Se notifica sobre resultado del examen para que el colaborador haga el respectivo segumiento'],
+  },
+  {
+    id: 'comunicar_copia',
+    etiqueta: 'Comunicar resultados y entregar copia de las órdenes médicas al trabajador, sin firma',
+    requiereFirma: false,
+  },
+  {
+    id: 'remitir_eps',
+    etiqueta: 'Remitir a la EPS o ARL para tratamiento y seguimiento',
+    requiereFirma: null,
+  },
+  {
+    id: 'valoracion_especialista',
+    etiqueta: 'Programar valoración con especialista',
+    requiereFirma: null,
+  },
+  {
+    id: 'restriccion_puesto',
+    etiqueta: 'Restricción o reubicación del puesto: informar a jefe de área y a talento humano, con firma',
+    requiereFirma: true,
+  },
+  {
+    id: 'otra',
+    etiqueta: 'Otra (escribir)',
+    requiereFirma: null,
+  },
+]
+
+/** A qué acción corresponde un texto guardado: la de la lista, o «otra» con su texto. */
+export function idDeAccion(texto: string | null | undefined): string {
+  const t = (texto ?? '').trim()
+  if (!t) return ''
+  const hallada = ACCIONES_EXAMEN.find(a => a.id !== 'otra' && (a.etiqueta === t || (a.alias ?? []).includes(t)))
+  return hallada?.id ?? 'otra'
+}

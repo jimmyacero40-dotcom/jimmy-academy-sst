@@ -18,7 +18,7 @@ import { HeartPulse, Plus, Search, X, Loader2, Pencil, Trash2, Send, FileCheck2,
 import {
   TIPOS_EXAMEN, CONCEPTOS, TIPOS_RECOMENDACION, ESTADOS_RECOMENDACION, ESTADOS_CITA,
   proximoExamen, alertaExamen, hoyBogota, fmtFecha, fmtFechaHora, ddmmyyyy, type Alerta, type NivelAlerta,
-  BLOQUES_CARGO, EXAMENES_CARGO, ETIQUETA_EXAMEN_CARGO,
+  BLOQUES_CARGO, EXAMENES_CARGO, ETIQUETA_EXAMEN_CARGO, ACCIONES_EXAMEN, idDeAccion,
 } from '@/lib/salud'
 
 /** La fecha como se escribe en el Excel: dd/mm/aaaa. */
@@ -123,6 +123,13 @@ function Botones({ onCancelar, onGuardar, guardando, etiqueta }: {
   )
 }
 
+/** El texto que se guarda para la acción elegida. */
+function textoDeAccion(id: string, otra: string): string {
+  if (!id) return ''
+  if (id === 'otra') return otra.trim()
+  return ACCIONES_EXAMEN.find(a => a.id === id)?.etiqueta ?? ''
+}
+
 function ModalExamen({ trabajadores, examen, userId, onCerrar, onGuardado }: {
   trabajadores: Trabajador[]; examen?: Examen; userId?: string; onCerrar: () => void; onGuardado: () => void
 }) {
@@ -136,7 +143,8 @@ function ModalExamen({ trabajadores, examen, userId, onCerrar, onGuardado }: {
   const [concepto, setConcepto] = useState(examen?.concepto ?? '')
   const [prestador, setPrestador] = useState(examen?.prestador ?? '')
   const [recomendaciones, setRecomendaciones] = useState(examen?.recomendaciones ?? '')
-  const [accion, setAccion] = useState(examen?.accion ?? '')
+  const [accionId, setAccionId] = useState(() => idDeAccion(examen?.accion))
+  const [accionOtra, setAccionOtra] = useState(() => (idDeAccion(examen?.accion) === 'otra' ? (examen?.accion ?? '') : ''))
   const [seguimiento, setSeguimiento] = useState(examen?.seguimiento ?? '')
   const [observacion, setObservacion] = useState(examen?.observacion ?? '')
   const [requiereFirma, setRequiereFirma] = useState(examen?.requiere_firma !== false)
@@ -167,7 +175,7 @@ function ModalExamen({ trabajadores, examen, userId, onCerrar, onGuardado }: {
       prestador: prestador || null,
       recomendaciones: recomendaciones || null,
       requiere_firma: requiereFirma,
-      accion: accion || null,
+      accion: textoDeAccion(accionId, accionOtra) || null,
       seguimiento: seguimiento || null,
       observacion: observacion || null,
     }
@@ -234,8 +242,21 @@ function ModalExamen({ trabajadores, examen, userId, onCerrar, onGuardado }: {
         <span>Requiere firma del trabajador (sale en el formato AVC-FR45 para firmar). Si no lo marca, la recomendación queda divulgada: el trabajador la ve, sin firma.</span>
       </label>
       <Campo etiqueta="Acción">
-        <input className={campo} value={accion} onChange={e => setAccion(e.target.value)} />
+        <select className={campo} value={accionId} onChange={e => {
+          const id = e.target.value
+          setAccionId(id)
+          const regla = ACCIONES_EXAMEN.find(a => a.id === id)?.requiereFirma
+          if (regla !== null && regla !== undefined) setRequiereFirma(regla)
+        }}>
+          <option value="">Sin registrar</option>
+          {ACCIONES_EXAMEN.map(a => <option key={a.id} value={a.id}>{a.etiqueta}</option>)}
+        </select>
       </Campo>
+      {accionId === 'otra' && (
+        <Campo etiqueta="Escriba la acción">
+          <input className={campo} value={accionOtra} maxLength={300} onChange={e => setAccionOtra(e.target.value)} />
+        </Campo>
+      )}
       <Campo etiqueta="Seguimiento (qué se hizo después)">
         <textarea className={campo} rows={3} value={seguimiento} onChange={e => setSeguimiento(e.target.value)} />
       </Campo>
