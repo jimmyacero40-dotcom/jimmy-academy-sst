@@ -236,7 +236,8 @@ export default function BibliotecaPage() {
   const { data: session } = useSession()
   // Nunca 'worker' por omisión: eso le quitaba los botones de administración
   // al administrador mientras la sesión se volvía a confirmar.
-  const { rol: userRole, esAdmin: isAdmin } = useRol()
+  const { rol: userRole, puede } = useRol()
+  const isAdmin = puede('formacion.editar')
   const [trainings, setTrainings] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')

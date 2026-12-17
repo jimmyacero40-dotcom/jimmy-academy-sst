@@ -98,6 +98,7 @@ const PERMISO_DE_RUTA: Record<string, string> = {
   '/dashboard/gestion-sst/contratistas': 'contratistas.ver',
   '/dashboard/gestion-sst/matriz': 'radar.ver',
   '/dashboard/gestion-sst/matriz/fincas': 'fincas.ver',
+  '/dashboard': 'reportes.ver',
   '/dashboard/gestion-sst/salud': 'sst.salud.ver',
   '/dashboard/gestion-sst/entregas': 'sst.entregas.ver',
   '/dashboard/inspecciones': 'inspecciones.ver',
@@ -364,6 +365,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     return !superadminOnly || isSuperAdmin
   }
   const soloVisibles = <T extends { href: string }>(lista: T[]) => lista.filter(x => navVisible(x.href, false))
+  // Los módulos de administración salen para el superadministrador y para las cuentas de
+  // gestión, según lo que cada una tenga. Lo que no tenga, no aparece; los módulos vacíos tampoco.
+  const menuPorPermisos = isSuperAdmin || ['portero', 'consulta', 'talento_humano', 'analista_sst'].includes(userRole ?? '')
+  const navAdminVisible = ADMIN_NAV.filter(entry => entry.kind === 'link'
+    ? navVisible(entry.href)
+    : entry.items.some(item => navVisible((item as any).href ?? '', 'superadminOnly' in item && !!item.superadminOnly)))
 
   const [activeCompany, setActiveCompany] = useState<{ name: string; logo_url?: string } | null>(null)
   const [workerDisplayName, setWorkerDisplayName] = useState<string | null>(null)
@@ -387,7 +394,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [pendientesMios, setPendientesMios] = useState(
     { sstudio: 0, tu_cuentas: 0, entregas: 0, salud: 0 })
   useEffect(() => {
-    if (sessionLoading || isAdmin || esComite || esCuentaDeOficio || isPortero || isConsulta) return
+    if (sessionLoading || menuPorPermisos || esComite || esCuentaDeOficio || isPortero || isConsulta) return
     fetch('/api/mis-pendientes')
       .then(r => (r.ok ? r.json() : null))
       .then(d => { if (d) setPendientesMios({
@@ -396,9 +403,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       .catch(() => {})
     // Se vuelve a contar al cambiar de pantalla: si acaba de confirmar una
     // entrega, el número tiene que bajar sin recargar la página.
-  }, [pathname, sessionLoading, isAdmin, esComite, esCuentaDeOficio, isPortero, isConsulta])
+  }, [pathname, sessionLoading, menuPorPermisos, esComite, esCuentaDeOficio, isPortero, isConsulta])
   useEffect(() => {
-    if (sessionLoading || isAdmin || esComite || esCuentaDeOficio || isPortero || isConsulta) return
+    if (sessionLoading || menuPorPermisos || esComite || esCuentaDeOficio || isPortero || isConsulta) return
     fetch('/api/mi-comite')
       .then(r => (r.ok ? r.json() : null))
       // También a quien solo fue invitado a una reunión: tiene que poder
@@ -408,9 +415,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         porFirmar: (d?.porFirmar ?? []).length,
       }))
       .catch(() => {})
-  }, [sessionLoading, isAdmin, esComite, esCuentaDeOficio, isPortero, isConsulta])
+  }, [sessionLoading, menuPorPermisos, esComite, esCuentaDeOficio, isPortero, isConsulta])
+  // El contador de registros pendientes lo ve quien puede ver personal.
+  const puedePersonal = puede('personal.ver')
   useEffect(() => {
-    if (!isAdmin) return
+    if (!puedePersonal) return
     let vivo = true
     const contar = () => fetch('/api/users?pendientes=1')
       .then(r => r.ok ? r.json() : null)
@@ -421,7 +430,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     // esperar a que el administrador recargue la página.
     const reloj = setInterval(contar, 3 * 60 * 1000)
     return () => { vivo = false; clearInterval(reloj) }
-  }, [isAdmin])
+  }, [puedePersonal])
 
   // AgroVenture ya viene dentro del bloque de marca; otra empresa sí lleva el suyo.
   const otraEmpresa = !!activeCompany?.logo_url && !/agroventure/i.test(activeCompany.name)
@@ -485,12 +494,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     // TRABAJO». Esas se saludan con su nombre completo.
     // Hasta no saber el rol no se pide nada: si no, el primer render dispara
     // la consulta y la cuenta de oficio termina saludada como persona.
-    if (sessionLoading || isAdmin || esComite || esCuentaDeOficio) return
+    if (sessionLoading || menuPorPermisos || esComite || esCuentaDeOficio) return
     fetch('/api/profile')
       .then(r => r.ok ? r.json() : {})
       .then((d: any) => { const f = d?.nombres?.trim(); if (f) setWorkerDisplayName(f) })
       .catch(() => {})
-  }, [sessionLoading, isAdmin, esComite, esCuentaDeOficio])
+  }, [sessionLoading, menuPorPermisos, esComite, esCuentaDeOficio])
 
   useEffect(() => { setMobileOpen(false) }, [pathname])
 
@@ -571,7 +580,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       : isConsulta ? soloVisibles(CONSULTA_NAV)
         : esTalento ? soloVisibles(TALENTO_NAV)
           : enlacesTrabajador
-  const conBarraInferior = !sessionLoading && !isAdmin && enlacesDeLaBarra.length > 0
+  const conBarraInferior = !sessionLoading && !isSuperAdmin && enlacesDeLaBarra.length > 0
 
   return (
     <div className="flex h-screen overflow-hidden" style={{ background: 'var(--bg)' }}
@@ -621,7 +630,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               )}
               <div className="text-[8px] font-bold uppercase tracking-[0.16em]"
                 style={{ color: 'var(--sidebar-faint)' }}>
-                {sessionLoading ? ' ' : isAdmin ? 'Gestión del Personal'
+                {sessionLoading ? ' ' : menuPorPermisos ? 'Gestión del Personal'
                   : isPortero ? 'Control de Acceso'
                   : isConsulta ? 'Consulta'
                   : esComite ? 'Comités'
@@ -647,28 +656,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 <div key={i} className="h-8 rounded-lg animate-pulse" style={{ background: 'var(--sidebar-skeleton, rgba(255,255,255,0.06))' }} />
               ))}
             </div>
-          ) : isPortero || isConsulta || esTalento ? (
-            /* ── Portero (ingreso/salida) y Consulta (solo lectura) ── */
-            <div className="pt-1 space-y-0.5">
-              {soloVisibles(esTalento ? TALENTO_NAV : isConsulta ? CONSULTA_NAV : PORTERO_NAV).map(({ href, icon: Icon, label }) => {
-                const active = isActive(href)
-                return (
-                  <Link key={href} href={href}
-                    className={`nav-item ${active ? 'active' : ''} ${collapsed ? 'justify-center' : ''}`}
-                    title={collapsed ? label : undefined}>
-                    <Icon size={16} strokeWidth={2} className="flex-shrink-0" />
-                    {!collapsed && <span className="truncate">{label}</span>}
-                    {active && !collapsed && (
-                      <div className="ml-auto w-1.5 h-1.5 rounded-full flex-shrink-0"
-                        style={{ background: 'var(--sidebar-active-text)' }} />
-                    )}
-                  </Link>
-                )
-              })}
-            </div>
-          ) : isAdmin ? (
+          ) : menuPorPermisos ? (
             <div className="space-y-0.5">
-              {ADMIN_NAV.map((entry, ei) => {
+              {navAdminVisible.map((entry, ei) => {
 
                 /* ── Standalone link ── */
                 if (entry.kind === 'link') {
@@ -925,7 +915,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <LogOut size={14} strokeWidth={2} />
               {!collapsed && 'Cerrar sesión'}
             </button>
-            {isAdmin && (
+            {menuPorPermisos && (
               <button
                 onClick={() => setCollapsed(!collapsed)}
                 className="hidden lg:flex w-8 h-8 rounded-lg items-center justify-center transition-all flex-shrink-0"
@@ -955,7 +945,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <Menu size={18} />
             </button>
 
-            {isAdmin ? (
+            {menuPorPermisos ? (
               <button
                 onClick={() => setSearchOpen(true)}
                 className="relative hidden sm:flex items-center gap-2 px-3 py-2 rounded-lg transition-all w-64"
@@ -989,7 +979,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
 
           <div className="flex items-center gap-2">
-            {isAdmin && (
+            {menuPorPermisos && (
               <Link href="/dashboard/notifications"
                 className="relative w-9 h-9 rounded-lg flex items-center justify-center transition-all"
                 style={{ background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
@@ -1002,7 +992,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               style={{ background: 'var(--primary-dim)', border: '1px solid var(--primary-border)' }}>
               <div className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--primary)' }} />
               <span className="text-xs font-semibold" style={{ color: 'var(--primary)' }}>
-                {isAdmin ? 'Sistema activo' : 'En línea'}
+                {menuPorPermisos ? 'Sistema activo' : 'En línea'}
               </span>
             </div>
           </div>

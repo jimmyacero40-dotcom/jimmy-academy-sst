@@ -10,7 +10,7 @@ export async function setupDatabase() {
         password TEXT NOT NULL,
         name TEXT NOT NULL,
         cedula TEXT,
-        role TEXT NOT NULL DEFAULT 'worker' CHECK (role IN ('superadmin', 'admin', 'worker')),
+        role TEXT NOT NULL DEFAULT 'worker' CHECK (role IN ('superadmin', 'worker')),
         area TEXT,
         active BOOLEAN DEFAULT true,
         company_id UUID,

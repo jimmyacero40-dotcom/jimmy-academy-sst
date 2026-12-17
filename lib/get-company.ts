@@ -54,7 +54,7 @@ export async function isAdminOrSuper(...permisos: string[]) {
 
   const autorizado = permisos.length
     ? (user.role === 'superadmin' || permisos.some(p => tienePermiso(user.role, (user as any).permissions, p)))
-    : (user.role === 'admin' || user.role === 'superadmin')
+    : user.role === 'superadmin'
   if (!autorizado) {
     return { authorized: false, user, companyId: null } as const
   }
@@ -82,7 +82,7 @@ export async function requierePermiso(...permisos: string[]) {
   if (!user) return { authorized: false, user: null, companyId: null, isAdmin: false } as const
 
   const autorizado = permisos.some(p => tienePermiso(user.role, user.permissions, p))
-  const isAdmin = user.role === 'admin' || user.role === 'superadmin'
+  const isAdmin = user.role === 'superadmin'
   if (!autorizado) return { authorized: false, user, companyId: null, isAdmin } as const
 
   let companyId = user.company_id
@@ -134,7 +134,7 @@ export async function isOperatorOrAdmin() {
   const user = await getCurrentUser()
   if (!user) return { authorized: false, user: null, companyId: null, isAdmin: false } as const
 
-  const isAdmin = user.role === 'admin' || user.role === 'superadmin'
+  const isAdmin = user.role === 'superadmin'
   const isPortero = user.role === 'portero'
 
   if (!isAdmin && !isPortero) {

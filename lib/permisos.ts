@@ -209,7 +209,7 @@ export const CATALOGO_PERMISOS: GrupoPermisos[] = [
   {
     grupo: 'Configuración',
     permisos: [
-      { id: 'config.usuarios', label: 'Administrar cuentas', descripcion: 'Crear cuentas de acceso, cambiar su rol y asignarles permisos' },
+      { id: 'config.usuarios', label: 'Administrar cuentas', descripcion: 'Crear cuentas de acceso, cambiar su rol y asignarles permisos. Solo el superadministrador' },
       { id: 'config.empresa', label: 'Ajustes de empresa', descripcion: 'Datos de la empresa y tema visual' },
       { id: 'tablero.editar', label: 'Editar la pantalla de inicio', descripcion: 'Cambiar las tarjetas y las imágenes de la cartelera que ven los trabajadores' },
     ],
@@ -229,6 +229,8 @@ export const TODOS_LOS_PERMISOS = CATALOGO_PERMISOS.flatMap(g => g.permisos.map(
  * a mano, a quien corresponda.
  */
 export const SOLO_SUPERADMIN = [
+  // Crear cuentas, asignar roles y habilitar permisos: lo hace solo el superadministrador.
+  'config.usuarios',
   'config.empresa',
   // Escribir una hora de entrada o de salida a mano reescribe la evidencia de
   // quién estuvo en la finca, así que no lo puede hacer quien opera la portería.
@@ -251,7 +253,6 @@ export const SOLO_SUPERADMIN = [
 /** Plantilla inicial que se propone al elegir un rol. Es editable. */
 export const PERMISOS_POR_ROL: Record<string, string[]> = {
   superadmin: TODOS_LOS_PERMISOS,
-  admin: TODOS_LOS_PERMISOS.filter(p => !SOLO_SUPERADMIN.includes(p)),
   portero: ['accesos.ver', 'accesos.ingreso', 'accesos.salida'],
   // Cuenta de solo lectura: consulta el movimiento de todas las porterías sin
   // tener ninguna asignada y sin poder registrar ingresos ni salidas.
@@ -296,7 +297,6 @@ export const ROLES: { id: string; label: string; descripcion: string; color: str
   { id: 'responsable', label: 'Responsable de acción', color: '#6366F1', descripcion: 'ejecuta las acciones de los reportes que se le asignan' },
   { id: 'comite',     label: 'Comités',            color: '#A855F7', descripcion: 'levanta las actas de su comité y propone acciones a la matriz' },
   { id: 'talento_humano', label: 'Talento humano', color: '#EC4899', descripcion: 'consulta y edita personal y exámenes médicos, sin cambiar cuentas ni permisos' },
-  { id: 'admin',      label: 'Administrador',      color: '#F59E0B', descripcion: 'gestión del personal y SSTudio' },
   { id: 'superadmin', label: 'Superadministrador', color: '#EF4444', descripcion: 'control total de la plataforma' },
 ]
 

@@ -586,7 +586,7 @@ export default function UsersPage() {
       setUsers(data.map((u: any) => ({
         id: u.id, name: u.name, email: u.email, correo: u.correo || '',
         empresa: u.area || '', area_id: u.area_id || '', area_name: u.area || '',
-        role: u.role === 'admin' ? 'Administrador' : (u.area || 'Trabajador'),
+        role: u.role === 'superadmin' ? 'Superadministrador' : (u.area || 'Trabajador'),
         cargo: u.cargo || '',
         nombres: u.nombres || '',
         apellidos: u.apellidos || '',

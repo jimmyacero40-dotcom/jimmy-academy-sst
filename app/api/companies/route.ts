@@ -15,7 +15,7 @@ export async function GET() {
     return NextResponse.json(data || [])
   }
 
-  if (user.role === 'admin' && user.company_id) {
+  if (user.company_id) {
     const { data } = await supabase
       .from('companies')
       .select('*')

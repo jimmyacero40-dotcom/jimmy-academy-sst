@@ -34,7 +34,7 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
     .select('id, area_id, cargo')
     .eq('company_id', companyId)
     .eq('active', true)
-    .in('role', ['worker', 'admin'])
+    .in('role', ['worker'])
 
   if (!allWorkers?.length) return NextResponse.json({ error: 'No hay trabajadores en esta empresa' }, { status: 400 })
 

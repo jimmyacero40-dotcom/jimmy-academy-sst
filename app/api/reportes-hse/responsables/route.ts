@@ -17,7 +17,7 @@ export async function GET() {
     // Además de quien administra, las cuentas de responsable: mantenimiento,
     // el jefe de campo, gerencia. Son cuentas de puesto, creadas para recibir
     // acciones, y antes no aparecían en esta lista.
-    .in('role', ['superadmin', 'admin', 'responsable'])
+    .in('role', ['superadmin', 'responsable'])
     .order('name')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 

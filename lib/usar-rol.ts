@@ -2,6 +2,7 @@
 
 import { useSession } from 'next-auth/react'
 import { useEffect, useState } from 'react'
+import { tienePermiso } from '@/lib/permisos'
 
 /**
  * Quién es el que está mirando la pantalla.
@@ -36,6 +37,8 @@ export interface Rol {
   esTrabajador: boolean
   esPortero: boolean
   esConsulta: boolean
+  /** ¿Puede esta cuenta hacer esto? Lo marca el superadministrador en la ficha de la cuenta. */
+  puede: (permiso: string) => boolean
 }
 
 export function useRol(): Rol {
@@ -58,11 +61,13 @@ export function useRol(): Rol {
   }, [deLaSesion])
 
   const rol = deLaSesion ?? recordado ?? null
+  const permisos = ((session?.user as any)?.permissions ?? null) as string[] | null
 
   return {
+    puede: (permiso: string) => !!rol && tienePermiso(rol, permisos, permiso),
     rol,
     cargando: !rol,
-    esAdmin: rol === 'admin' || rol === 'superadmin',
+    esAdmin: rol === 'superadmin',
     esSuperAdmin: rol === 'superadmin',
     esTrabajador: rol === 'worker',
     esPortero: rol === 'portero',

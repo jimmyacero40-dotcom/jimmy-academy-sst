@@ -1,5 +1,6 @@
 'use client'
 
+import { tienePermiso } from '@/lib/permisos'
 import { useState, useEffect, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
@@ -304,7 +305,7 @@ export default function ExperienceDesigner() {
   }
 
   const userRole = (session?.user as any)?.role
-  if (userRole !== 'admin' && userRole !== 'superadmin') {
+  if (!tienePermiso(userRole ?? '', (session?.user as any)?.permissions ?? null, 'formacion.editar')) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <p style={{ color: 'var(--text-dim)' }}>Acceso restringido a administradores.</p>

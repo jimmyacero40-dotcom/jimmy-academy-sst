@@ -62,7 +62,8 @@ const Diseno = createContext<{
 })
 
 export default function InicioPage() {
-  const { esAdmin } = useRol()
+  const { puede } = useRol()
+  const esAdmin = puede('tablero.editar')
   const [tarjetas, setTarjetas] = useState<Tarjeta[]>([])
   const [opciones, setOpciones] = useState<Opciones>({ centros: [], areas: [] })
   const [cargando, setCargando] = useState(true)

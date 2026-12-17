@@ -269,7 +269,8 @@ function generateQuestionsFromContent(texts: string[], title: string): Question[
 
 export default function TrainingDetailPage() {
   const { data: session } = useSession()
-  const { rol: rolActual, esAdmin: puedeEditarCurso, esTrabajador } = useRol()
+  const { rol: rolActual, puede, esTrabajador } = useRol()
+  const puedeEditarCurso = puede('formacion.editar')
   const params = useParams()
   const router = useRouter()
   const courseId = parseInt(params.id as string)

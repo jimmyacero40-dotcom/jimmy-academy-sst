@@ -77,7 +77,7 @@ export async function GET() {
     .select('id, name, cargo, role, permissions')
     .eq('company_id', (user as any).company_id).eq('active', true)
     .is('retired_at', null)
-    .in('role', ['superadmin', 'admin', 'responsable'])
+    .in('role', ['superadmin', 'responsable'])
     .order('name')
   const aQuienDerivar = (cuentas ?? [])
     .filter((u: any) => u.id !== user.id)
