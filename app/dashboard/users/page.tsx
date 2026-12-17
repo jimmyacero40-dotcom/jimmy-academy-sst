@@ -572,7 +572,7 @@ export default function UsersPage() {
   const { data: session } = useSession()
   // Del hook, no de la sesión cruda: un tropiezo de red no le quita al
   // superadmin sus acciones.
-  const { esSuperAdmin: isSuperadmin } = useRol()
+  const { esSuperAdmin: isSuperadmin, puede } = useRol()
   const [groupPopover, setGroupPopover] = useState<string | null>(null)
   const [corrigiendo, setCorrigiendo] = useState(false)
   const columnas = useAnchosColumnas('personas', COLUMNAS_PERSONAS)
@@ -1070,16 +1070,16 @@ const voltear = async (u: any) => {
           <button onClick={downloadTemplate} className="terra-btn-outline" style={{ padding: '8px 14px', fontSize: 12 }}>
             <Download size={13} /> Plantilla
           </button>
-          <label className={`terra-btn-outline ${importando ? 'pointer-events-none opacity-60' : 'cursor-pointer'}`}
+          {puede('personal.crear') && <label className={`terra-btn-outline ${importando ? 'pointer-events-none opacity-60' : 'cursor-pointer'}`}
             style={{ padding: '8px 14px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
             {importando
               ? <><Loader2 size={13} className="animate-spin" /> Importando {importando.hechas} de {importando.total}…</>
               : <><FileSpreadsheet size={13} /> Importar Excel</>}
             <input ref={fileRef} type="file" accept=".xlsx,.xls" onChange={handleExcel} className="hidden" disabled={!!importando} />
-          </label>
-          <button onClick={openNew} className="terra-btn" style={{ padding: '8px 16px', fontSize: 13 }}>
+          </label>}
+          {puede('personal.crear') && <button onClick={openNew} className="terra-btn" style={{ padding: '8px 16px', fontSize: 13 }}>
             <UserPlus size={14} /> Nuevo
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -1236,11 +1236,11 @@ const voltear = async (u: any) => {
               style={{ background: 'rgba(16,185,129,0.14)', color: '#10B981', border: '1px solid rgba(16,185,129,0.25)' }}>
               <GraduationCap size={12} /> {asignando ? 'Asignando…' : 'Asignar inducción'}
             </button>
-            <button onClick={handleBulkDelete}
+            {puede('personal.retirar') && <button onClick={handleBulkDelete}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold"
               style={{ background: 'var(--red-dim)', color: '#FCA5A5', border: '1px solid rgba(239,68,68,0.2)' }}>
               <Trash2 size={12} /> Retirar seleccionados
-            </button>
+            </button>}
             <button onClick={() => setSelected(new Set())} style={{ color: 'var(--text-dim)' }}><X size={15} /></button>
           </motion.div>
         )}
@@ -1347,7 +1347,7 @@ const voltear = async (u: any) => {
           </div>
           <p className="font-semibold mb-1" style={{ color: 'var(--text)' }}>Sin trabajadores registrados</p>
           <p className="text-sm mb-5" style={{ color: 'var(--text-dim)' }}>Agrega el primero manualmente o importa desde Excel</p>
-          <button onClick={openNew} className="terra-btn"><UserPlus size={14} /> Agregar trabajador</button>
+          {puede('personal.crear') && <button onClick={openNew} className="terra-btn"><UserPlus size={14} /> Agregar trabajador</button>}
         </motion.div>
       ) : (
         <>
@@ -1616,38 +1616,38 @@ const voltear = async (u: any) => {
                             onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-faint)' }}>
                             <Eye size={14} />
                           </button>
-                          <button onClick={() => openEdit(u)}
+                          {puede('personal.editar') && <button onClick={() => openEdit(u)}
                             title="Editar datos"
                             className="w-7 h-7 rounded-lg flex items-center justify-center transition-colors"
                             style={{ color: 'var(--text-faint)' }}
                             onMouseEnter={e => { e.currentTarget.style.background = 'var(--bg-card)'; e.currentTarget.style.color = 'var(--primary)' }}
                             onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-faint)' }}>
                             <Edit2 size={14} />
-                          </button>
-                          <button onClick={() => toggleStatus(u.id)}
+                          </button>}
+                          {puede('personal.editar') && <button onClick={() => toggleStatus(u.id)}
                             title={u.status === 'activo' ? 'Desactivar' : 'Activar'}
                             className="w-7 h-7 rounded-lg flex items-center justify-center transition-colors"
                             style={{ color: 'var(--text-faint)' }}
                             onMouseEnter={e => { e.currentTarget.style.background = 'var(--bg-card)'; e.currentTarget.style.color = u.status === 'activo' ? '#FCA5A5' : '#6EE7B7' }}
                             onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-faint)' }}>
                             <CheckCircle size={14} />
-                          </button>
-                          <button onClick={() => setRetireConfirm(u)}
+                          </button>}
+                          {puede('personal.retirar') && <button onClick={() => setRetireConfirm(u)}
                             title="Retirar trabajador"
                             className="w-7 h-7 rounded-lg flex items-center justify-center transition-colors"
                             style={{ color: 'var(--text-faint)' }}
                             onMouseEnter={e => { e.currentTarget.style.background = 'rgba(245,158,11,0.1)'; e.currentTarget.style.color = '#F59E0B' }}
                             onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-faint)' }}>
                             <UserX size={14} />
-                          </button>
-                          <button onClick={() => setDeleteConfirm(u.id)}
+                          </button>}
+                          {puede('personal.retirar') && <button onClick={() => setDeleteConfirm(u.id)}
                             title="Retirar"
                             className="w-7 h-7 rounded-lg flex items-center justify-center transition-colors"
                             style={{ color: 'var(--text-faint)' }}
                             onMouseEnter={e => { e.currentTarget.style.background = 'rgba(239,68,68,0.1)'; e.currentTarget.style.color = '#FCA5A5' }}
                             onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-faint)' }}>
                             <Trash2 size={14} />
-                          </button>
+                          </button>}
                         </div>
                       </td>
                     </motion.tr>
@@ -1723,11 +1723,11 @@ const voltear = async (u: any) => {
                   <div className="flex gap-2 mt-3 flex-wrap">
                     <button onClick={() => router.push(`/dashboard/users/${u.id}`)}
                       className="terra-btn flex-1 text-xs py-2 justify-center"><BookOpen size={12} /> Hoja de vida</button>
-                    <button onClick={() => openEdit(u)} className="terra-btn-outline flex-1 text-xs py-2 justify-center"><Edit2 size={12} /> Editar</button>
-                    <button onClick={() => toggleStatus(u.id)} className="terra-btn-outline flex-1 text-xs py-2 justify-center"><CheckCircle size={12} /> {u.status === 'activo' ? 'Desactivar' : 'Activar'}</button>
-                    <button onClick={() => setDeleteConfirm(u.id)} className="px-3 py-2 rounded-lg text-xs" style={{ background: 'var(--red-dim)', color: '#FCA5A5' }}>
+                    {puede('personal.editar') && <button onClick={() => openEdit(u)} className="terra-btn-outline flex-1 text-xs py-2 justify-center"><Edit2 size={12} /> Editar</button>}
+                    {puede('personal.editar') && <button onClick={() => toggleStatus(u.id)} className="terra-btn-outline flex-1 text-xs py-2 justify-center"><CheckCircle size={12} /> {u.status === 'activo' ? 'Desactivar' : 'Activar'}</button>}
+                    {puede('personal.retirar') && <button onClick={() => setDeleteConfirm(u.id)} className="px-3 py-2 rounded-lg text-xs" style={{ background: 'var(--red-dim)', color: '#FCA5A5' }}>
                       <Trash2 size={12} />
-                    </button>
+                    </button>}
                   </div>
                 </motion.div>
               ))}

@@ -51,7 +51,7 @@ const COLUMNAS_RETIRADOS: ColumnaAncho[] = [
 export default function RetiradosPage() {
   const columnas = useAnchosColumnas('retirados', COLUMNAS_RETIRADOS)
   const { data: session } = useSession()
-  const { esSuperAdmin: isSuperAdmin } = useRol()
+  const { esSuperAdmin: isSuperAdmin, puede } = useRol()
 
   const [workers, setWorkers] = useState<RetiredUser[]>([])
   const [loading, setLoading] = useState(true)
@@ -395,7 +395,7 @@ export default function RetiradosPage() {
                           style={{ background: 'rgba(16,185,129,0.1)', color: '#10B981', border: '1px solid rgba(16,185,129,0.25)' }}>
                           <RotateCcw size={12} /> Reactivar
                         </button>
-                        {isSuperAdmin && (
+                        {puede('personal.eliminar') && (
                           <button
                             onClick={() => setPermanentDeleteConfirm(w)}
                             title="Retirar definitivamente (borra sus datos personales, no se puede deshacer)"
