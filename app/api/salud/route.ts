@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { requierePermiso } from '@/lib/get-company'
-import { puedeUsuario } from '@/lib/permisos'
+import { puedeUsuario, SALUD_ESCRIBIR } from '@/lib/permisos'
 
 /**
  * La matriz de salud ocupacional de la empresa: los trabajadores activos, sus
@@ -51,6 +51,7 @@ export async function GET() {
     recomendaciones: recomendaciones.data ?? [],
     citas: citas.data ?? [],
     // Talento humano consulta el profesiograma por cargo; no administra la matriz.
-    consulta: !puedeUsuario(user, 'sst.salud.examen.editar'),
+    // Solo lectura: la vista de consulta por cargo es para quien no escribe nada de salud.
+    consulta: !SALUD_ESCRIBIR.some(p => puedeUsuario(user, p)),
   })
 }

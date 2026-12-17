@@ -33,6 +33,13 @@ export const CATALOGO_PERMISOS: GrupoPermisos[] = [
     ],
   },
   {
+    grupo: 'Tablero',
+    permisos: [
+      { id: 'tablero.ver', label: 'Ver', descripcion: 'Ver la pantalla de inicio (tablero) en el menú' },
+      { id: 'tablero.editar', label: 'Editar', descripcion: 'Cambiar las tarjetas y las imágenes de la cartelera que ven los trabajadores' },
+    ],
+  },
+  {
     grupo: 'Personas',
     permisos: [
       ver('personal', 'Ver el listado, las hojas de vida y la información sociodemográfica'),
@@ -101,6 +108,7 @@ export const CATALOGO_PERMISOS: GrupoPermisos[] = [
     permisos: [
       { id: 'firmas.ver', label: 'Ver', descripcion: 'Ver las firmas registradas de las personas' },
       { id: 'firmas.editar', label: 'Editar', descripcion: 'Registrar y cambiar firmas de capacitador' },
+      { id: 'firma.propia', label: 'Registrar su propia firma', descripcion: 'Registrar la firma de su cuenta (Mi Firma). Es la que sale en las órdenes y documentos que firma' },
     ],
   },
   {
@@ -229,7 +237,6 @@ export const CATALOGO_PERMISOS: GrupoPermisos[] = [
     permisos: [
       { id: 'config.usuarios', label: 'Administrar cuentas', descripcion: 'Crear cuentas de acceso, cambiar su rol y asignarles permisos. Solo el superadministrador' },
       { id: 'config.empresa', label: 'Ajustes de empresa', descripcion: 'Datos de la empresa y tema visual' },
-      { id: 'tablero.editar', label: 'Editar la pantalla de inicio', descripcion: 'Cambiar las tarjetas y las imágenes de la cartelera que ven los trabajadores' },
     ],
   },
   {
@@ -289,10 +296,10 @@ export const PERMISOS_POR_ROL: Record<string, string[]> = {
   // Dos cuentas de oficio, no de persona: el almacén y el analista de SST.
   almacen: [
     'personal.ver',
-    'sst.entregas.ver', 'sst.entregas.registrar',
+    'sst.entregas.ver', 'sst.entregas.registrar', 'firma.propia',
   ],
   // Quien ejecuta lo que sale de un reporte. Solo ve lo que se le asignó.
-  responsable: ['sst.reportes.responder'],
+  responsable: ['sst.reportes.responder', 'firma.propia'],
   // Cuenta de oficio del comité: levanta sus actas, pero no entra a la matriz ni al Radar.
   comite: ['comites.ver', 'comites.actas', 'organizacion.ver'],
   // Talento humano: personal y exámenes médicos, sin cambiar cuentas ni permisos.
@@ -301,7 +308,7 @@ export const PERMISOS_POR_ROL: Record<string, string[]> = {
     'sst.salud.ver', 'sst.salud.examen.crear', 'sst.salud.examen.editar',
     'sst.salud.recomendacion.crear', 'sst.salud.recomendacion.editar',
     'sst.salud.recomendacion.publicar', 'sst.salud.recomendacion.seguimiento',
-    'sst.salud.cita.editar', 'sst.salud.ordenes.crear',
+    'sst.salud.cita.editar', 'sst.salud.ordenes.crear', 'firma.propia',
   ],
   analista_sst: [
     'personal.ver', 'formacion.ver',
@@ -349,7 +356,7 @@ const PERMISOS_DE_LECTURA = new Set(
  * dividir los permisos siguen funcionando: al leerlas, cada id viejo se cambia por
  * sus equivalentes nuevos. No se reescribe la base.
  */
-const SALUD_ESCRIBIR = [
+export const SALUD_ESCRIBIR = [
   'sst.salud.matriz.importar', 'sst.salud.examen.crear', 'sst.salud.examen.editar', 'sst.salud.examen.eliminar',
   'sst.salud.recomendacion.crear', 'sst.salud.recomendacion.editar', 'sst.salud.recomendacion.publicar',
   'sst.salud.recomendacion.seguimiento', 'sst.salud.recomendacion.eliminar',
@@ -360,6 +367,7 @@ const ALIAS_LEGADOS: Record<string, string[]> = {
   'sst.salud.gestionar': SALUD_ESCRIBIR,
   'organizacion.editar': ['organizacion.crear', 'organizacion.editar', 'organizacion.eliminar'],
   'formacion.gestionar': ['formacion.editar', 'formacion.asignar', 'formacion.asistencia'],
+  'firmas.editar': ['firmas.editar', 'firma.propia'],
 }
 
 /** Cambia los ids viejos por los nuevos y quita duplicados. */
@@ -402,6 +410,9 @@ export function puedeUsuario(
 */
 export const PERMISO_DE_RUTA: Record<string, string> = {
   '/dashboard/users': 'personal.ver',
+  '/dashboard/inicio': 'tablero.ver',
+  '/dashboard/my-signature': 'firma.propia',
+  '/dashboard/gestion-sst/tu-cuentas': 'sst.participacion.ver',
   '/dashboard/users/retirados': 'personal.ver',
   '/dashboard/worker-profiles': 'personal.ver',
   '/dashboard/areas': 'organizacion.ver',

@@ -324,8 +324,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const puede = (permiso: string) => isSuperAdmin || tienePermisoDeRol(userRole ?? '', permisosDelUsuario, permiso)
   const navVisible = (href: string, superadminOnly?: boolean) => {
     const permiso = PERMISO_DE_RUTA[href]
+    // Una entrada sin permiso asignado no se le muestra a nadie que no sea el
+    // superadministrador: antes aparecían "Tú Cuentas", "Documentos" y "Comunicaciones".
     if (permiso) return puede(permiso)
-    return !superadminOnly || isSuperAdmin
+    return isSuperAdmin
   }
   const soloVisibles = <T extends { href: string }>(lista: T[]) => lista.filter(x => navVisible(x.href, false))
   // Los módulos de administración salen para el superadministrador y para las cuentas de
@@ -498,14 +500,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     // entregas aunque su rol sea trabajador: lo que manda es el permiso.
     ...(puedeRepartir ? [{ href: '/dashboard/gestion-sst/entregas', icon: Package, label: 'Entregas' }] : []),
     // La firma de la cuenta: el almacén y el responsable la registran para usarla en lo que firman.
-    ...(['almacen', 'responsable'].includes(userRole ?? '') ? [{ href: '/dashboard/my-signature', icon: PenTool, label: 'Mi Firma' }] : []),
+    ...(['almacen', 'responsable'].includes(userRole ?? '') && puede('firma.propia') ? [{ href: '/dashboard/my-signature', icon: PenTool, label: 'Mi Firma' }] : []),
     /* El almacén solo entrega: su cuenta es de un puesto y no de una persona,
        así que no tiene perfil que llenar ni capacitaciones que hacer. El
        analista de SST sí consulta algunas cosas más. */
     ...WORKER_NAV.filter(x => {
       if (userRole === 'almacen' || esResponsable || esComite) return false
       if (userRole === 'analista_sst') {
-        return ['/dashboard/inicio', '/dashboard/my-profile', '/dashboard/my-plan'].includes(x.href)
+        return x.href === '/dashboard/inicio' ? puede('tablero.ver') : ['/dashboard/my-profile', '/dashboard/my-plan'].includes(x.href)
       }
       return true
     }).map(x => ({

@@ -167,9 +167,10 @@ export default withAuth(
     if (isResponsable) {
       const RUTAS_RESPONSABLE = [
         '/dashboard', '/dashboard/mis-acciones',
-        '/dashboard/settings', '/dashboard/configuracion', '/dashboard/my-signature',
+        '/dashboard/settings', '/dashboard/configuracion',
       ]
-      if (path === '/dashboard' || !permite(RUTAS_RESPONSABLE)) {
+      const firmaPropia = path === '/dashboard/my-signature' && tienePermiso(role ?? '', permisos, 'firma.propia')
+      if (path === '/dashboard' || (!permite(RUTAS_RESPONSABLE) && !firmaPropia)) {
         return NextResponse.redirect(new URL('/dashboard/mis-acciones', req.url))
       }
       return NextResponse.next()
@@ -195,14 +196,17 @@ export default withAuth(
       // El almacén solo entrega. El analista de SST además consulta lo suyo.
       const RUTAS_ENTREGADOR = role === 'almacen'
         ? ['/dashboard', '/dashboard/gestion-sst/entregas',
-          '/dashboard/settings', '/dashboard/configuracion', '/dashboard/my-signature']
-        : ['/dashboard', '/dashboard/inicio', '/dashboard/gestion-sst/entregas',
+          '/dashboard/settings', '/dashboard/configuracion']
+        : ['/dashboard', '/dashboard/gestion-sst/entregas',
           '/dashboard/mis-entregas', '/dashboard/my-profile', '/dashboard/my-plan',
           '/dashboard/settings', '/dashboard/configuracion']
       if (path === '/dashboard') {
         return NextResponse.redirect(new URL('/dashboard/gestion-sst/entregas', req.url))
       }
-      if (!permite(RUTAS_ENTREGADOR)) {
+      // Lo que se abre además de la lista del rol sale de los permisos: la firma propia y el tablero.
+      const extra = (path === '/dashboard/my-signature' && tienePermiso(role ?? '', permisos, 'firma.propia'))
+        || (path === '/dashboard/inicio' && tienePermiso(role ?? '', permisos, 'tablero.ver'))
+      if (!permite(RUTAS_ENTREGADOR) && !extra) {
         return NextResponse.redirect(new URL('/dashboard/gestion-sst/entregas', req.url))
       }
       return NextResponse.next()
@@ -212,7 +216,7 @@ export default withAuth(
       // Lo que puede abrir sale de sus permisos, igual que el menú. Antes una lista
       // fija dejaba entrar solo a Personas y Salud: Registro de Ingresos, Retirados o
       // Mi Firma devolvían a Personas aunque la cuenta tuviera el permiso.
-      const RUTAS_TALENTO = ['/dashboard/settings', '/dashboard/configuracion', '/dashboard/my-signature']
+      const RUTAS_TALENTO = ['/dashboard/settings', '/dashboard/configuracion']
       const permiso = permisoDeRuta(path)
       const permitida = permite(RUTAS_TALENTO) || (permiso !== null && tienePermiso(role ?? '', permisos, permiso))
       if (path === '/dashboard' || !permitida) {

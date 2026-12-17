@@ -731,13 +731,29 @@ export default function SettingsPage() {
                 </div>
                 <div className="mb-4">
                   <label className="text-[var(--text-dim)] text-xs font-semibold mb-1.5 block">Rol *</label>
-                  <select value={puForm.role} onChange={e => cambiarRol(e.target.value)}
-                    className="w-full bg-[var(--bg-card)] border border-[var(--border)] rounded-xl px-4 py-2.5 text-sm text-[var(--text)] focus:outline-none focus:border-amber-500/40 transition-all">
-                    {ROLES.map(r => (
-                      <option key={r.id} value={r.id}>{r.label} — {r.descripcion}</option>
-                    ))}
-                    <option value="worker">Trabajador — experiencia del trabajador</option>
-                  </select>
+                  <div className="grid sm:grid-cols-2 gap-2">
+                    {[...ROLES.filter(r => r.id !== 'superadmin'), { id: 'worker', label: 'Trabajador', color: '#10B981', descripcion: 'experiencia del trabajador' }].map(r => {
+                      const activo = puForm.role === r.id
+                      return (
+                        <button key={r.id} type="button" onClick={() => cambiarRol(r.id)}
+                          className="text-left rounded-xl px-3 py-2.5 transition-all"
+                          style={{ background: activo ? 'var(--bg-card)' : 'transparent', border: `1px solid ${activo ? r.color : 'var(--border)'}`, boxShadow: activo ? `0 0 0 1px ${r.color}` : 'none' }}>
+                          <span className="block text-sm font-semibold" style={{ color: 'var(--text)' }}>{r.label}</span>
+                          <span className="block text-[11px]" style={{ color: 'var(--text-faint)' }}>{r.descripcion}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <p className="text-[11px] mt-3" style={{ color: 'var(--text-dim)' }}>
+                    {puForm.role === 'superadmin'
+                      ? 'Abre todo el sistema.'
+                      : (() => {
+                          const grupos = CATALOGO_PERMISOS.filter(g => g.permisos.some(p => puForm.permissions.includes(p.id))).map(g => g.grupo)
+                          return grupos.length
+                            ? <>Abrirá: <strong style={{ color: 'var(--text)' }}>{grupos.join(' · ')}</strong></>
+                            : 'No abrirá ningún módulo todavía. Marque abajo lo que debe hacer.'
+                        })()}
+                  </p>
                 </div>
 
                 {/* Permisos */}
