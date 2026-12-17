@@ -203,7 +203,7 @@ export const ACCIONES_EXAMEN: { id: string; etiqueta: string; requiereFirma: boo
   {
     id: 'sin_accion',
     etiqueta: 'Sin acción especial: no requiere comunicar; se refuerza en capacitaciones',
-    requiereFirma: null,
+    requiereFirma: false,
     alias: ['Sin observación especial, no requiere comunicar, se refuerza en capacitaciones indicaciones ocupacionales'],
   },
   {
@@ -214,8 +214,9 @@ export const ACCIONES_EXAMEN: { id: string; etiqueta: string; requiereFirma: boo
   },
   {
     id: 'comunicar_copia',
-    etiqueta: 'Comunicar resultados y entregar copia de las órdenes médicas al trabajador, sin firma',
-    requiereFirma: false,
+    etiqueta: 'Comunicar resultados y entregar copia de las órdenes médicas al trabajador (debe pasar por SST a reclamarlas)',
+    requiereFirma: true,
+    alias: ['Comunicar resultados y entregar copia de las órdenes médicas al trabajador, sin firma'],
   },
   {
     id: 'remitir_eps',
