@@ -23,7 +23,7 @@ export interface DatosFR45 {
 
 // Medidas en puntos (la hoja es carta: 612 x 792). Los márgenes vienen del original.
 const PAGINA = { ancho: 612, alto: 792 }
-const MARGEN = { izq: 85, der: 85, arriba: 118, abajo: 72 }
+const MARGEN = { izq: 85, der: 85, arriba: 124, abajo: 72 }
 const ANCHO = PAGINA.ancho - MARGEN.izq - MARGEN.der
 const LIMITE = PAGINA.alto - MARGEN.abajo
 const INTERLINEADO = 13.5
@@ -140,10 +140,8 @@ export async function generarFR45(d: DatosFR45): Promise<Buffer> {
   parrafo('Estaremos realizando seguimiento a este compromiso.')
   espacio(10)
   parrafo('Atentamente')
-  espacio(34)
-  asegurar(60)
-  doc.line(MARGEN.izq, y, MARGEN.izq + 200, y)
-  espacio(12)
+  espacio(14)
+  asegurar(40)
   parrafo('Jimmy Acero- Líder SST')
   parrafo('C.C. 1052392965')
   espacio(12)
@@ -204,20 +202,20 @@ export async function generarFR45(d: DatosFR45): Promise<Buffer> {
     celdas[5][2] = restante
     let x = xTabla
     const yEtiqueta = 56
-    const altoCelda = 18
+    const altoCelda = 22
     for (const [etiqueta, valor, ancho] of celdas) {
       doc.rect(x, yEtiqueta, ancho, altoCelda)
-      doc.rect(x, yEtiqueta + altoCelda, ancho, altoCelda)
+      doc.rect(x, yEtiqueta + altoCelda, ancho, 26)
       doc.setFont('helvetica', 'bold')
-      doc.setFontSize(5.5)
-      doc.text(etiqueta, x + ancho / 2, yEtiqueta + 7, { align: 'center', maxWidth: ancho - 2 })
-      doc.setFont('helvetica', 'normal')
       doc.setFontSize(7)
-      doc.text(valor, x + ancho / 2, yEtiqueta + altoCelda + 12, { align: 'center', maxWidth: ancho - 2 })
+      doc.text(etiqueta, x + ancho / 2, yEtiqueta + 14, { align: 'center', maxWidth: ancho - 2 })
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(9)
+      doc.text(valor, x + ancho / 2, yEtiqueta + altoCelda + 17, { align: 'center', maxWidth: ancho - 2 })
       x += ancho
     }
     doc.setLineWidth(0.6)
-    doc.line(MARGEN.izq, 100, MARGEN.izq + ANCHO, 100)
+    doc.line(MARGEN.izq, 112, MARGEN.izq + ANCHO, 112)
     doc.setLineWidth(0.5)
   }
 
