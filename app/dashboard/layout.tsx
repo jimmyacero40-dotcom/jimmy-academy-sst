@@ -95,6 +95,7 @@ const PERMISO_DE_RUTA: Record<string, string> = {
   '/dashboard/gestion-sst/reportal': 'sst.reportes.ver',
   '/dashboard/gestion-sst/documentos': 'documentos.ver',
   '/dashboard/gestion-sst/radar': 'radar.ver',
+  '/dashboard/gestion-sst/contratistas': 'contratistas.ver',
   '/dashboard/gestion-sst/salud': 'sst.salud.ver',
   '/dashboard/gestion-sst/entregas': 'sst.entregas.ver',
   '/dashboard/inspecciones': 'inspecciones.ver',

@@ -25,6 +25,14 @@ const eliminar = (modulo: string, descripcion: string): Permiso =>
 
 export const CATALOGO_PERMISOS: GrupoPermisos[] = [
   {
+    grupo: 'Contratistas',
+    permisos: [
+      { id: 'contratistas.ver', label: 'Ver', descripcion: 'Ver la bandeja de hallazgos que llegan desde Gestión de Contratistas' },
+      { id: 'contratistas.gestionar', label: 'Aceptar o rechazar', descripcion: 'Aceptar un hallazgo (crea el registro en la Matriz) o rechazarlo con motivo' },
+      { id: 'contratistas.eliminar', label: 'Eliminar', descripcion: 'Borrar hallazgos de la bandeja. No tiene vuelta atrás' },
+    ],
+  },
+  {
     grupo: 'Personas',
     permisos: [
       ver('personal', 'Ver el listado, las hojas de vida y la información sociodemográfica'),
@@ -236,6 +244,7 @@ export const SOLO_SUPERADMIN = [
   'inspecciones.ver', 'inspecciones.crear', 'inspecciones.editar', 'inspecciones.eliminar',
   'emergencias.ver', 'emergencias.crear', 'emergencias.editar', 'emergencias.eliminar',
   'fincas.ver', 'fincas.crear', 'fincas.editar', 'fincas.eliminar',
+  'contratistas.ver', 'contratistas.gestionar', 'contratistas.eliminar',
   'sistema.mantenimiento',
 ]
 
@@ -266,6 +275,7 @@ export const PERMISOS_POR_ROL: Record<string, string[]> = {
   talento_humano: ['personal.ver', 'personal.editar', 'sst.salud.ver', 'sst.salud.gestionar'],
   analista_sst: [
     'personal.ver', 'formacion.ver',
+    'contratistas.ver', 'contratistas.gestionar',
     'sst.entregas.ver', 'sst.entregas.registrar',
     'sst.participacion.ver', 'sst.modulos.ver', 'sst.reportes.ver',
   ],

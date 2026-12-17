@@ -1,14 +1,14 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
+import { tienePermiso } from '@/lib/permisos'
 
 export const dynamic = 'force-dynamic'
-const ROLES = ['superadmin', 'admin', 'analista_sst']
 
 // Lista los hallazgos externos (de Gestión de Contratistas) para que SST los revise.
 export async function GET() {
   const user = await getCurrentUser()
-  if (!user || !ROLES.includes(user.role)) return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
+  if (!user || !tienePermiso(user.role, (user as any).permissions, 'contratistas.ver')) return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
   const companyId = await getActiveCompanyId()
 
   let q = supabase.from('integracion_hallazgos').select('*').order('created_at', { ascending: false }).limit(300)

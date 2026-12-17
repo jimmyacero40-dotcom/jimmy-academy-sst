@@ -2,9 +2,9 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
 import { notificarGestion, siguienteConsecutivo, descripcionDeHallazgo } from '@/lib/integracion'
+import { tienePermiso } from '@/lib/permisos'
 
 export const dynamic = 'force-dynamic'
-const ROLES = ['superadmin', 'admin', 'analista_sst']
 const MESES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE']
 const mesDe = (f: string) => { try { return MESES[new Date(f + 'T12:00:00').getMonth()] } catch { return null } }
 
@@ -18,7 +18,7 @@ const normalizar = (v: unknown) => String(v ?? '')
 // Ambos avisan de vuelta a Gestión (consecutivo o motivo de rechazo).
 export async function POST(req: Request, { params }: { params: { id: string } }) {
   const user = await getCurrentUser()
-  if (!user || !ROLES.includes(user.role)) return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
+  if (!user || !tienePermiso(user.role, (user as any).permissions, 'contratistas.gestionar')) return NextResponse.json({ error: 'no autorizado' }, { status: 401 })
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let b: any
@@ -163,8 +163,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
  */
 export async function DELETE(req: Request, { params }: { params: { id: string } }) {
   const user = await getCurrentUser()
-  if (!user || user.role !== 'superadmin') {
-    return NextResponse.json({ error: 'Solo el superadministrador puede borrar hallazgos' }, { status: 403 })
+  if (!user || !tienePermiso(user.role, (user as any).permissions, 'contratistas.eliminar')) {
+    return NextResponse.json({ error: 'No tiene permiso para borrar hallazgos' }, { status: 403 })
   }
 
   const { data: h } = await supabase.from('integracion_hallazgos')
