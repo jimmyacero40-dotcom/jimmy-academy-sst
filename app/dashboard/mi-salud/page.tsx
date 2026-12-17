@@ -57,7 +57,6 @@ function Seccion({ titulo, ayuda, children }: { titulo: string; ayuda?: string; 
 
 function TarjetaRecomendacion({ rec, onFirmada }: { rec: Recomendacion; onFirmada: () => void }) {
   const [abierta, setAbierta] = useState(rec.estado === 'por_firmar' || rec.estado === 'divulgada')
-  const [leida, setLeida] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
   const est = ESTADOS_RECOMENDACION[rec.estado] ?? { label: rec.estado, color: '#94A3B8' }
@@ -66,7 +65,6 @@ function TarjetaRecomendacion({ rec, onFirmada }: { rec: Recomendacion; onFirmad
 
   async function firmar(firma: string) {
     setError(null)
-    if (!leida) { setError('Antes de firmar, marque que leyó la recomendación.'); return }
     setEnviando(true)
     const r = await fetch('/api/mi-salud/firmar', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -115,10 +113,6 @@ function TarjetaRecomendacion({ rec, onFirmada }: { rec: Recomendacion; onFirmad
           </button>
           {abierta && (
             <div className="mt-3 pt-3" style={{ borderTop: '1px solid var(--border)' }}>
-              <label className="flex items-start gap-2 text-xs mb-3" style={{ color: 'var(--text-dim)' }}>
-                <input type="checkbox" className="mt-0.5" checked={leida} onChange={e => setLeida(e.target.checked)} />
-                <span>La revisé con SST y recibí copia de esta recomendación médica.</span>
-              </label>
               <p className="text-xs mb-2" style={{ color: 'var(--text-dim)' }}>
                 Dibuje su firma y pulse guardar para firmar. Una vez firmada, la recomendación queda registrada.
               </p>
