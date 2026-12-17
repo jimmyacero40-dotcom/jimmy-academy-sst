@@ -27,7 +27,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const autorizacion = await requierePermiso('formacion.editar')
+  const autorizacion = await requierePermiso('formacion.asistencia')
   if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user)

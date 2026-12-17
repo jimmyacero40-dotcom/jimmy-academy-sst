@@ -19,7 +19,7 @@ function nombreLimpio(v: unknown): { error?: string; nombre?: string } {
 }
 
 export async function GET() {
-  const { authorized, companyId } = await requierePermiso('sst.salud.ver', 'sst.salud.gestionar')
+  const { authorized, companyId } = await requierePermiso('sst.salud.ver')
   if (!authorized || !companyId) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   const { data, error } = await supabase.from('salud_prestadores')
     .select('id, nombre, activo').eq('company_id', companyId).order('nombre')
@@ -28,7 +28,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const { authorized, companyId } = await requierePermiso('sst.salud.gestionar')
+  const { authorized, companyId } = await requierePermiso('sst.salud.ips.editar')
   if (!authorized || !companyId) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   const b = await req.json().catch(() => ({}))
   const n = nombreLimpio(b.nombre)
@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const { authorized, companyId } = await requierePermiso('sst.salud.gestionar')
+  const { authorized, companyId } = await requierePermiso('sst.salud.ips.editar')
   if (!authorized || !companyId) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   const b = await req.json().catch(() => ({}))
   if (typeof b.id !== 'string') return NextResponse.json({ error: 'Falta la IPS' }, { status: 400 })

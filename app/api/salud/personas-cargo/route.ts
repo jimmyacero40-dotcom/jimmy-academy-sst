@@ -8,7 +8,7 @@ import { requierePermiso } from '@/lib/get-company'
  * que Personal y la matriz digan lo mismo.
  */
 export async function PATCH(req: NextRequest) {
-  const { authorized, companyId } = await requierePermiso('sst.salud.gestionar')
+  const { authorized, companyId } = await requierePermiso('sst.salud.cargos.editar')
   if (!authorized || !companyId) return NextResponse.json({ error: 'No tiene permiso para asignar cargos' }, { status: 403 })
 
   const b = await req.json().catch(() => ({}))

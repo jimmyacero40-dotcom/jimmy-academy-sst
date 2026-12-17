@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { requierePermiso } from '@/lib/get-company'
+import { tienePermiso } from '@/lib/permisos'
 import { TIPOS_RECOMENDACION } from '@/lib/salud'
 
 /**
@@ -30,7 +31,7 @@ async function examenDeLaPersona(examenId: string, userId: string, companyId: st
 }
 
 export async function POST(req: NextRequest) {
-  const { authorized, companyId } = await requierePermiso('sst.salud.gestionar')
+  const { authorized, companyId } = await requierePermiso('sst.salud.recomendacion.crear')
   if (!authorized || !companyId) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const b = await req.json().catch(() => ({}))
@@ -65,8 +66,12 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const { authorized, companyId } = await requierePermiso('sst.salud.gestionar')
-  if (!authorized || !companyId) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+  // Tres acciones distintas comparten esta ruta: editar el texto, publicar para
+  // firma y registrar seguimiento. Cada una tiene su permiso; aquí se pide que
+  // tenga al menos una, y abajo se verifica la que corresponde a lo enviado.
+  const { authorized, companyId, user } = await requierePermiso(
+    'sst.salud.recomendacion.editar', 'sst.salud.recomendacion.publicar', 'sst.salud.recomendacion.seguimiento')
+  if (!authorized || !companyId || !user) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
 
   const id = req.nextUrl.searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'Falta la recomendación' }, { status: 400 })
@@ -78,6 +83,13 @@ export async function PATCH(req: NextRequest) {
   const b = await req.json().catch(() => ({}))
   const firmada = Boolean(actual.firmada_at)
   const cambios: Record<string, any> = {}
+  const quiere = b.accion === 'publicar' ? 'sst.salud.recomendacion.publicar'
+    : ('seguimiento' in b || b.estado === 'cumplida' || b.estado === 'no_aplica') && !CAMPOS_TEXTO.some(c => c in b)
+      ? 'sst.salud.recomendacion.seguimiento'
+      : 'sst.salud.recomendacion.editar'
+  if (!tienePermiso(user.role, (user as any).permissions, quiere)) {
+    return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  }
 
   // Publicar: pasa de borrador a por firmar. Es la única forma de que el trabajador la vea.
   if (b.accion === 'publicar') {
@@ -138,7 +150,7 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const { authorized, companyId } = await requierePermiso('sst.salud.gestionar')
+  const { authorized, companyId } = await requierePermiso('sst.salud.recomendacion.eliminar')
   if (!authorized || !companyId) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const id = req.nextUrl.searchParams.get('id')

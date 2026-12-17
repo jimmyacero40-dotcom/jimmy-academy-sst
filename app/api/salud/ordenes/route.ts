@@ -23,7 +23,7 @@ function texto(v: unknown, max: number): string | null {
 }
 
 export async function GET() {
-  const { authorized, companyId } = await requierePermiso('sst.salud.ver', 'sst.salud.gestionar')
+  const { authorized, companyId } = await requierePermiso('sst.salud.ver')
   if (!authorized || !companyId) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   const { data, error } = await supabase.from('salud_ordenes')
     .select(SELECT_ORDEN).eq('company_id', companyId)
@@ -33,7 +33,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const { authorized, companyId, user } = await requierePermiso('sst.salud.gestionar')
+  const { authorized, companyId, user } = await requierePermiso('sst.salud.ordenes.crear')
   if (!authorized || !companyId || !user) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const b = await req.json().catch(() => ({}))
@@ -114,7 +114,7 @@ export async function POST(req: NextRequest) {
 
 /** Borra una orden de prueba o equivocada. Solo quien gestiona salud ocupacional; la orden no se recupera. */
 export async function DELETE(req: NextRequest) {
-  const autorizacion = await requierePermiso('sst.salud.gestionar')
+  const autorizacion = await requierePermiso('sst.salud.ordenes.eliminar')
   if (!autorizacion.authorized || !autorizacion.companyId) {
     return NextResponse.json({ error: 'No tiene permiso para eliminar órdenes' }, { status: 403 })
   }

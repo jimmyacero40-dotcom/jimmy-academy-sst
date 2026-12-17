@@ -55,7 +55,7 @@ function validarPeriodicidad(v: unknown): { error?: string; meses?: number } {
 }
 
 export async function GET() {
-  const { authorized, companyId } = await requierePermiso('sst.salud.ver', 'sst.salud.gestionar')
+  const { authorized, companyId } = await requierePermiso('sst.salud.ver')
   if (!authorized || !companyId) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const [cargos, examenes, personas] = await Promise.all([
@@ -90,7 +90,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const { authorized, companyId } = await requierePermiso('sst.salud.gestionar')
+  const { authorized, companyId } = await requierePermiso('sst.salud.cargos.editar')
   if (!authorized || !companyId) return NextResponse.json({ error: 'No tiene permiso para gestionar el profesiograma' }, { status: 403 })
 
   const b = await req.json().catch(() => ({}))
@@ -127,7 +127,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const { authorized, companyId } = await requierePermiso('sst.salud.gestionar')
+  const { authorized, companyId } = await requierePermiso('sst.salud.cargos.editar')
   if (!authorized || !companyId) return NextResponse.json({ error: 'No tiene permiso para gestionar el profesiograma' }, { status: 403 })
 
   const id = req.nextUrl.searchParams.get('id')
@@ -182,7 +182,7 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const { authorized, companyId } = await requierePermiso('sst.salud.gestionar')
+  const { authorized, companyId } = await requierePermiso('sst.salud.cargos.editar')
   if (!authorized || !companyId) return NextResponse.json({ error: 'No tiene permiso para gestionar el profesiograma' }, { status: 403 })
 
   const id = req.nextUrl.searchParams.get('id')

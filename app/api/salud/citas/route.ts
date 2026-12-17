@@ -9,7 +9,7 @@ import { ESTADOS_CITA } from '@/lib/salud'
  * aquí no se cambian.
  */
 export async function PATCH(req: NextRequest) {
-  const { authorized, companyId } = await requierePermiso('sst.salud.gestionar')
+  const { authorized, companyId } = await requierePermiso('sst.salud.cita.editar')
   if (!authorized || !companyId) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const id = req.nextUrl.searchParams.get('id')

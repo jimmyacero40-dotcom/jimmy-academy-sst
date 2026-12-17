@@ -20,9 +20,9 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const autorizacion = await requierePermiso('organizacion.editar')
+  const autorizacion = await requierePermiso('organizacion.crear')
   if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
-  const { authorized, companyId } = await isAdminOrSuper('organizacion.editar')
+  const { authorized, companyId } = await isAdminOrSuper('organizacion.crear')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   if (!companyId) return NextResponse.json({ error: 'Selecciona una empresa primero' }, { status: 400 })
 
@@ -60,9 +60,9 @@ export async function PUT(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const autorizacion = await requierePermiso('organizacion.editar')
+  const autorizacion = await requierePermiso('organizacion.eliminar')
   if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
-  const { authorized, companyId } = await isAdminOrSuper('organizacion.editar')
+  const { authorized, companyId } = await isAdminOrSuper('organizacion.eliminar')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const { id } = await req.json()

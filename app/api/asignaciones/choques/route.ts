@@ -10,7 +10,7 @@ import { requierePermiso } from '@/lib/get-company'
  * así que se avisa antes de guardar en vez de bloquearlo.
  */
 export async function GET(req: NextRequest) {
-  const { authorized, companyId } = await requierePermiso('formacion.editar')
+  const { authorized, companyId } = await requierePermiso('formacion.asignar')
   if (!authorized || !companyId) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const fecha = req.nextUrl.searchParams.get('fecha')

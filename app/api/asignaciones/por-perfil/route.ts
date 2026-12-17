@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
 
 /** Agrega la capacitación a la plantilla de los perfiles indicados. */
 export async function POST(req: NextRequest) {
-  const { authorized, companyId } = await requierePermiso('formacion.editar')
+  const { authorized, companyId } = await requierePermiso('formacion.asignar')
   if (!authorized) return NextResponse.json({ error: 'No tiene permiso' }, { status: 403 })
   if (!companyId) return NextResponse.json({ error: 'Sin empresa activa' }, { status: 400 })
 

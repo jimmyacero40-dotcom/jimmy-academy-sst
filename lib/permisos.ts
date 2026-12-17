@@ -46,7 +46,9 @@ export const CATALOGO_PERMISOS: GrupoPermisos[] = [
     grupo: 'Organización',
     permisos: [
       { id: 'organizacion.ver', label: 'Ver', descripcion: 'Ver áreas y grupos de trabajo' },
-      { id: 'organizacion.editar', label: 'Crear y editar', descripcion: 'Crear, renombrar y eliminar áreas y grupos, y asignar personas a ellos' },
+      { id: 'organizacion.crear', label: 'Crear', descripcion: 'Crear áreas y grupos' },
+      { id: 'organizacion.editar', label: 'Editar', descripcion: 'Renombrar áreas y grupos, y asignar personas a ellos' },
+      { id: 'organizacion.eliminar', label: 'Eliminar', descripcion: 'Borrar áreas y grupos' },
     ],
   },
   {
@@ -56,14 +58,17 @@ export const CATALOGO_PERMISOS: GrupoPermisos[] = [
       crear('formacion', 'Crear capacitaciones, subir material y diapositivas'),
       editar('formacion', 'Editar capacitaciones, bloques, perfiles y la trazabilidad de cada persona'),
       eliminar('formacion', 'Eliminar capacitaciones y su material'),
-      { id: 'formacion.certificar', label: 'Emitir certificados', descripcion: 'Emitir certificados y listas de asistencia' },
+      { id: 'formacion.asignar', label: 'Asignar', descripcion: 'Asignar capacitaciones a personas, a perfiles y al plan, y cambiar las fechas' },
+      { id: 'formacion.asistencia', label: 'Tomar asistencia', descripcion: 'Registrar la lista de asistencia de una capacitación' },
+      { id: 'formacion.certificar', label: 'Emitir certificados', descripcion: 'Emitir certificados' },
     ],
   },
   {
     grupo: 'Plan anual',
     permisos: [
       ver('plan', 'Ver el plan anual de trabajo y su cobertura'),
-      editar('plan', 'Crear y editar planes, actividades y fechas, y activarlos'),
+      editar('plan', 'Crear y editar planes, actividades y fechas'),
+      { id: 'plan.activar', label: 'Activar', descripcion: 'Poner en marcha un plan anual' },
       eliminar('plan', 'Eliminar actividades del plan'),
     ],
   },
@@ -158,8 +163,21 @@ export const CATALOGO_PERMISOS: GrupoPermisos[] = [
   {
     grupo: 'Salud ocupacional',
     permisos: [
-      { id: 'sst.salud.ver', label: 'Ver', descripcion: 'Ver la matriz de exámenes médicos, las recomendaciones de cada trabajador y sus citas' },
-      { id: 'sst.salud.gestionar', label: 'Gestionar', descripcion: 'Registrar exámenes, recomendaciones, IPS, cargos del profesiograma y órdenes a IPS. Lo que el trabajador firmó no se edita' },
+      { id: 'sst.salud.ver', label: 'Ver', descripcion: 'Ver la matriz de exámenes, las recomendaciones, las citas, las órdenes y el formato FR45' },
+      { id: 'sst.salud.matriz.importar', label: 'Subir la matriz (Excel)', descripcion: 'Cargar la matriz de exámenes desde un Excel' },
+      { id: 'sst.salud.examen.crear', label: 'Registrar exámenes', descripcion: 'Anotar un examen realizado a una persona' },
+      { id: 'sst.salud.examen.editar', label: 'Editar exámenes', descripcion: 'Corregir fecha, concepto o datos de un examen' },
+      { id: 'sst.salud.examen.eliminar', label: 'Eliminar exámenes', descripcion: 'Borrar un examen registrado' },
+      { id: 'sst.salud.recomendacion.crear', label: 'Crear recomendaciones', descripcion: 'Escribir una recomendación en borrador' },
+      { id: 'sst.salud.recomendacion.editar', label: 'Editar el texto', descripcion: 'Cambiar el texto de una recomendación que aún no está firmada' },
+      { id: 'sst.salud.recomendacion.publicar', label: 'Publicar para firma', descripcion: 'Enviar la recomendación al trabajador para que la firme' },
+      { id: 'sst.salud.recomendacion.seguimiento', label: 'Registrar seguimiento', descripcion: 'Anotar el seguimiento y marcar si se cumplió o no aplica' },
+      { id: 'sst.salud.recomendacion.eliminar', label: 'Eliminar recomendaciones', descripcion: 'Borrar una recomendación que no se ha firmado' },
+      { id: 'sst.salud.cita.editar', label: 'Gestionar citas', descripcion: 'Cambiar el estado de las citas médicas' },
+      { id: 'sst.salud.cargos.editar', label: 'Profesiograma', descripcion: 'Crear, renombrar y eliminar cargos, asignar exámenes y el cargo de cada persona' },
+      { id: 'sst.salud.ips.editar', label: 'IPS', descripcion: 'Registrar, renombrar y activar o desactivar las IPS' },
+      { id: 'sst.salud.ordenes.crear', label: 'Crear órdenes a IPS', descripcion: 'Generar una orden de examen para una IPS' },
+      { id: 'sst.salud.ordenes.eliminar', label: 'Eliminar órdenes', descripcion: 'Borrar una orden de IPS' },
     ],
   },
   {
@@ -241,7 +259,12 @@ export const SOLO_SUPERADMIN = [
   'sst.reportes.eliminar',
   // Datos de salud del trabajador: el superadministrador los concede a mano.
   'sst.salud.ver',
-  'sst.salud.gestionar',
+  'sst.salud.matriz.importar',
+  'sst.salud.examen.crear', 'sst.salud.examen.editar', 'sst.salud.examen.eliminar',
+  'sst.salud.recomendacion.crear', 'sst.salud.recomendacion.editar', 'sst.salud.recomendacion.publicar',
+  'sst.salud.recomendacion.seguimiento', 'sst.salud.recomendacion.eliminar',
+  'sst.salud.cita.editar', 'sst.salud.cargos.editar', 'sst.salud.ips.editar',
+  'sst.salud.ordenes.crear', 'sst.salud.ordenes.eliminar',
   // Radar, emergencias e inspecciones: el menú los reservaba al superadministrador.
   'inspecciones.ver', 'inspecciones.crear', 'inspecciones.editar', 'inspecciones.eliminar',
   'emergencias.ver', 'emergencias.crear', 'emergencias.editar', 'emergencias.eliminar',
@@ -273,7 +296,13 @@ export const PERMISOS_POR_ROL: Record<string, string[]> = {
   // Cuenta de oficio del comité: levanta sus actas, pero no entra a la matriz ni al Radar.
   comite: ['comites.ver', 'comites.actas', 'organizacion.ver'],
   // Talento humano: personal y exámenes médicos, sin cambiar cuentas ni permisos.
-  talento_humano: ['personal.ver', 'personal.editar', 'sst.salud.ver', 'sst.salud.gestionar'],
+  talento_humano: [
+    'personal.ver', 'personal.editar',
+    'sst.salud.ver', 'sst.salud.examen.crear', 'sst.salud.examen.editar',
+    'sst.salud.recomendacion.crear', 'sst.salud.recomendacion.editar',
+    'sst.salud.recomendacion.publicar', 'sst.salud.recomendacion.seguimiento',
+    'sst.salud.cita.editar',
+  ],
   analista_sst: [
     'personal.ver', 'formacion.ver',
     'contratistas.ver', 'contratistas.gestionar',
@@ -316,12 +345,41 @@ const PERMISOS_DE_LECTURA = new Set(
 )
 
 /**
+ * Ids que ya no existen, con lo que los reemplaza. Las cuentas guardadas antes de
+ * dividir los permisos siguen funcionando: al leerlas, cada id viejo se cambia por
+ * sus equivalentes nuevos. No se reescribe la base.
+ */
+const SALUD_ESCRIBIR = [
+  'sst.salud.matriz.importar', 'sst.salud.examen.crear', 'sst.salud.examen.editar', 'sst.salud.examen.eliminar',
+  'sst.salud.recomendacion.crear', 'sst.salud.recomendacion.editar', 'sst.salud.recomendacion.publicar',
+  'sst.salud.recomendacion.seguimiento', 'sst.salud.recomendacion.eliminar',
+  'sst.salud.cita.editar', 'sst.salud.cargos.editar', 'sst.salud.ips.editar',
+  'sst.salud.ordenes.crear', 'sst.salud.ordenes.eliminar',
+]
+const ALIAS_LEGADOS: Record<string, string[]> = {
+  'sst.salud.gestionar': SALUD_ESCRIBIR,
+  'organizacion.editar': ['organizacion.crear', 'organizacion.editar', 'organizacion.eliminar'],
+  'formacion.gestionar': ['formacion.editar', 'formacion.asignar', 'formacion.asistencia'],
+}
+
+/** Cambia los ids viejos por los nuevos y quita duplicados. */
+export function normalizarPermisos(lista: string[] | null | undefined): string[] {
+  if (!lista || !lista.length) return []
+  const salida = new Set<string>()
+  for (const p of lista) {
+    if (ALIAS_LEGADOS[p]) ALIAS_LEGADOS[p].forEach(n => salida.add(n))
+    else salida.add(p)
+  }
+  return [...salida]
+}
+
+/**
  * El superadmin siempre puede todo, según regla del negocio. Para los demás, si
  * no se ha guardado una lista propia se usa la plantilla de su rol.
  */
 export function permisosEfectivos(role: string, permissions?: string[] | null): string[] {
   if (role === 'superadmin') return TODOS_LOS_PERMISOS
-  const propios = permissions && permissions.length ? permissions : (PERMISOS_POR_ROL[role] ?? [])
+  const propios = permissions && permissions.length ? normalizarPermisos(permissions) : (PERMISOS_POR_ROL[role] ?? [])
   if (SOLO_LECTURA.has(role)) return propios.filter(p => PERMISOS_DE_LECTURA.has(p))
   return propios
 }

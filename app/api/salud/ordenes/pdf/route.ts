@@ -7,7 +7,7 @@ import { nombrePropio } from '@/lib/mayusculas'
 
 /** La orden de una IPS en PDF. Sale de una vez: el PDF no se guarda en ningún lado. */
 export async function GET(req: NextRequest) {
-  const { authorized, companyId } = await requierePermiso('sst.salud.ver', 'sst.salud.gestionar')
+  const { authorized, companyId } = await requierePermiso('sst.salud.ver')
   if (!authorized || !companyId) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const id = req.nextUrl.searchParams.get('id')

@@ -17,7 +17,7 @@ import { publicarRecomendacionDelExamen } from '@/lib/salud-recomendacion-sync'
 const TAMANO_MAX = 5 * 1024 * 1024
 
 export async function GET() {
-  const { authorized, companyId } = await requierePermiso('sst.salud.ver', 'sst.salud.gestionar')
+  const { authorized, companyId } = await requierePermiso('sst.salud.ver')
   if (!authorized || !companyId) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const [usuarios, examenes] = await Promise.all([
@@ -72,7 +72,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const { authorized, companyId } = await requierePermiso('sst.salud.gestionar')
+  const { authorized, companyId } = await requierePermiso('sst.salud.matriz.importar')
   if (!authorized || !companyId) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const form = await req.formData().catch(() => null)

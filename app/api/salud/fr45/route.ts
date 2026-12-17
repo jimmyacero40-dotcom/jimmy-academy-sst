@@ -23,7 +23,7 @@ const BLOQUE_DE_TIPO: Record<string, string> = {
 }
 
 export async function GET(req: NextRequest) {
-  const { authorized, companyId } = await requierePermiso('sst.salud.ver', 'sst.salud.gestionar')
+  const { authorized, companyId } = await requierePermiso('sst.salud.ver')
   if (!authorized || !companyId) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const examenId = req.nextUrl.searchParams.get('examen_id')

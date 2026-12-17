@@ -14,6 +14,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useRol } from '@/lib/usar-rol'
 import { HeartPulse, Plus, Search, X, Loader2, Pencil, Trash2, Send, FileCheck2, Download, Upload } from 'lucide-react'
 import {
   TIPOS_EXAMEN, CONCEPTOS, TIPOS_RECOMENDACION, ESTADOS_RECOMENDACION, ESTADOS_CITA,
@@ -530,6 +531,7 @@ function ModalCargo({ cargo, nombreInicial = '', onCerrar, onGuardado }: { cargo
 
 /** Registro de las IPS que hacen los exámenes. Se activan o desactivan; no se borran. */
 function PanelIps({ prestadores, onCambio }: { prestadores: Prestador[]; onCambio: () => void }) {
+  const { puede } = useRol()
   const [nombre, setNombre] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
@@ -589,7 +591,7 @@ function PanelIps({ prestadores, onCambio }: { prestadores: Prestador[]; onCambi
         Activas: {activas}.
       </p>
 
-      <form onSubmit={agregar} className="flex gap-2 mb-4">
+      {puede('sst.salud.ips.editar') && <form onSubmit={agregar} className="flex gap-2 mb-4">
         <input className="terra-input flex-1 py-2 text-sm" value={nombre} maxLength={160}
           placeholder="Nombre de la IPS" onChange={e => setNombre(e.target.value)} />
         <button type="submit" disabled={enviando || !nombre.trim()}
@@ -597,7 +599,7 @@ function PanelIps({ prestadores, onCambio }: { prestadores: Prestador[]; onCambi
           style={{ background: 'var(--primary)' }}>
           {enviando ? 'Registrando…' : 'Registrar IPS'}
         </button>
-      </form>
+      </form>}
 
       {error && <p className="text-xs mb-3" style={{ color: '#DC2626' }}>{error}</p>}
 
@@ -619,13 +621,13 @@ function PanelIps({ prestadores, onCambio }: { prestadores: Prestador[]; onCambi
               ) : (
                 <>
                   <span className="flex-1 text-sm" style={{ color: p.activo ? 'var(--text)' : 'var(--text-faint)' }}>{p.nombre}</span>
-                  <button onClick={() => { setEditandoId(p.id); setNombreEditado(p.nombre); setError(null) }}
+                  {puede('sst.salud.ips.editar') && <button onClick={() => { setEditandoId(p.id); setNombreEditado(p.nombre); setError(null) }}
                     className="px-3 py-1 rounded-lg text-xs font-semibold"
-                    style={{ border: '1px solid var(--border)', color: 'var(--text-dim)' }}>Editar</button>
-                  <button onClick={() => cambiarActiva(p)} className="px-3 py-1 rounded-lg text-xs font-semibold"
+                    style={{ border: '1px solid var(--border)', color: 'var(--text-dim)' }}>Editar</button>}
+                  {puede('sst.salud.ips.editar') && <button onClick={() => cambiarActiva(p)} className="px-3 py-1 rounded-lg text-xs font-semibold"
                     style={{ border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
                     {p.activo ? 'Desactivar' : 'Activar'}
-                  </button>
+                  </button>}
                 </>
               )}
             </li>
@@ -639,6 +641,7 @@ function PanelIps({ prestadores, onCambio }: { prestadores: Prestador[]; onCambi
 function PanelProfesiograma({ datos, catalogo, onCambio }: {
   datos: Datos; catalogo: CargoRow[]; onCambio: () => void
 }) {
+  const { puede } = useRol()
   const [busqueda, setBusqueda] = useState('')
   const [edicion, setEdicion] = useState<CargoRow | 'nuevo' | null>(null)
   const [nombreNuevo, setNombreNuevo] = useState('')
@@ -668,9 +671,9 @@ function PanelProfesiograma({ datos, catalogo, onCambio }: {
         <p className="text-xs" style={{ color: 'var(--text-dim)' }}>
           Profesiograma AVC-MT12 · {catalogo.length} cargo(s)
         </p>
-        <button onClick={() => { setNombreNuevo(''); setEdicion('nuevo') }} className="terra-btn px-3 py-2 text-xs">
+        {puede('sst.salud.cargos.editar') && <button onClick={() => { setNombreNuevo(''); setEdicion('nuevo') }} className="terra-btn px-3 py-2 text-xs">
           <Plus size={14} /> Nuevo cargo
-        </button>
+        </button>}
       </div>
 
       <div className="rounded-xl overflow-x-auto mb-6" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
@@ -695,8 +698,8 @@ function PanelProfesiograma({ datos, catalogo, onCambio }: {
                   <td className="px-3 py-2.5 text-center" style={{ color: 'var(--text-dim)' }}>{c.factores.length}</td>
                   <td className="px-3 py-2.5 text-center" style={{ color: 'var(--text-dim)' }}>{c.personas}</td>
                   <td className="px-3 py-2.5">
-                    <button onClick={() => setEdicion(c)} className="px-2 py-1 rounded-md font-semibold"
-                      style={{ border: '1px solid var(--border)', color: 'var(--text)' }}>Editar</button>
+                    {puede('sst.salud.cargos.editar') && <button onClick={() => setEdicion(c)} className="px-2 py-1 rounded-md font-semibold"
+                      style={{ border: '1px solid var(--border)', color: 'var(--text)' }}>Editar</button>}
                   </td>
                 </tr>
               )
@@ -727,10 +730,10 @@ function PanelProfesiograma({ datos, catalogo, onCambio }: {
                   </p>
                   <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-dim)' }}>{quienes.map(p => p.name).join(' · ')}</p>
                 </div>
-                <button onClick={() => { setNombreNuevo(texto); setEdicion('nuevo') }}
+                {puede('sst.salud.cargos.editar') && <button onClick={() => { setNombreNuevo(texto); setEdicion('nuevo') }}
                   className="px-3 py-1.5 rounded-md text-xs font-semibold" style={{ border: '1px solid var(--border)', color: 'var(--text)' }}>
                   Crear en el profesiograma
-                </button>
+                </button>}
               </div>
             ))}
           </div>
@@ -920,6 +923,7 @@ const CAMPO_ORDEN = 'terra-input w-full py-2 text-sm'
 const numeroOrden = (n: number) => `N° ${String(n).padStart(4, '0')}`
 
 function PanelOrdenes({ datos, catalogo }: { datos: Datos; catalogo: CargoRow[] }) {
+  const { puede } = useRol()
   const [ordenes, setOrdenes] = useState<Orden[] | null>(null)
   const [nueva, setNueva] = useState(false)
   const [aviso, setAviso] = useState<string | null>(null)
@@ -947,9 +951,9 @@ function PanelOrdenes({ datos, catalogo }: { datos: Datos; catalogo: CargoRow[] 
         <p className="text-xs flex-1 min-w-[260px]" style={{ color: 'var(--text-dim)' }}>
           Órdenes de examen que se envían a una IPS para las personas que la empresa va a contratar o ya tiene vinculadas. Cada una sale en PDF con su número.
         </p>
-        <button onClick={() => setNueva(true)} className="terra-btn px-3 py-2 text-xs">
+        {puede('sst.salud.ordenes.crear') && <button onClick={() => setNueva(true)} className="terra-btn px-3 py-2 text-xs">
           <Plus size={14} /> Nueva orden
-        </button>
+        </button>}
       </div>
 
       {aviso && (
@@ -994,9 +998,9 @@ function PanelOrdenes({ datos, catalogo }: { datos: Datos; catalogo: CargoRow[] 
                   <div className="flex items-center gap-1.5">
                     <a href={`/api/salud/ordenes/pdf?id=${o.id}`} download className="px-2 py-1 rounded-md font-semibold inline-flex items-center gap-1"
                       style={{ border: '1px solid var(--border)', color: 'var(--text)' }}><Download size={11} /> PDF</a>
-                    <button type="button" title="Eliminar la orden" onClick={() => eliminar(o)}
+                    {puede('sst.salud.ordenes.eliminar') && <button type="button" title="Eliminar la orden" onClick={() => eliminar(o)}
                       className="px-2 py-1 rounded-md font-semibold inline-flex items-center gap-1"
-                      style={{ border: '1px solid rgba(239,68,68,0.4)', color: '#EF4444' }}><Trash2 size={11} /> Eliminar</button>
+                      style={{ border: '1px solid rgba(239,68,68,0.4)', color: '#EF4444' }}><Trash2 size={11} /> Eliminar</button>}
                   </div>
                 </td>
               </tr>
@@ -1189,6 +1193,7 @@ function valoresUnicos(valores: (string | null | undefined)[]): string[] {
 }
 
 export default function MatrizExamenesMedicosPage() {
+  const { puede } = useRol()
   const [datos, setDatos] = useState<Datos | null>(null)
   const [catalogo, setCatalogo] = useState<CargoRow[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -1400,15 +1405,15 @@ export default function MatrizExamenesMedicosPage() {
           style={{ border: '1px solid var(--border)', color: 'var(--text)' }}>
           <Download size={14} /> Bajar matriz (Excel)
         </a>
-        <label className={`px-3 py-2 text-xs rounded-lg font-semibold flex items-center gap-1 cursor-pointer ${subiendo ? 'opacity-60 pointer-events-none' : ''}`}
+        {puede('sst.salud.matriz.importar') && <label className={`px-3 py-2 text-xs rounded-lg font-semibold flex items-center gap-1 cursor-pointer ${subiendo ? 'opacity-60 pointer-events-none' : ''}`}
           style={{ border: '1px solid var(--border)', color: 'var(--text)' }}>
           {subiendo ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} Subir matriz (Excel)
           <input type="file" accept=".xlsx" className="hidden"
             onChange={e => { const f = e.target.files?.[0]; if (f) subirMatriz(f); e.target.value = '' }} />
-        </label>
-        <button onClick={() => setVentana({ tipo: 'examen' })} className="terra-btn px-3 py-2 text-xs">
+        </label>}
+        {puede('sst.salud.examen.crear') && <button onClick={() => setVentana({ tipo: 'examen' })} className="terra-btn px-3 py-2 text-xs">
           <Plus size={14} /> Registrar examen
-        </button>
+        </button>}
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 mb-6">
@@ -1559,8 +1564,8 @@ export default function MatrizExamenesMedicosPage() {
                       <td className="px-3 py-2.5" style={{ color: 'var(--text-dim)', minWidth: 140 }}>{f.examen.accion ?? ''}</td>
                       <td className="px-3 py-2.5 whitespace-pre-line" style={{ color: 'var(--text-dim)', minWidth: 200 }}>{f.examen.seguimiento ?? ''}</td>
                       <td className="px-3 py-2.5 whitespace-nowrap">
-                        <button onClick={() => setVentana({ tipo: 'examen', examen: f.examen })} className="p-1" title="Editar"><Pencil size={13} /></button>
-                        <button onClick={() => eliminarExamen(f.examen)} className="p-1" title="Eliminar" style={{ color: '#EF4444' }}><Trash2 size={13} /></button>
+                        {puede('sst.salud.examen.editar') && <button onClick={() => setVentana({ tipo: 'examen', examen: f.examen })} className="p-1" title="Editar"><Pencil size={13} /></button>}
+                        {puede('sst.salud.examen.eliminar') && <button onClick={() => eliminarExamen(f.examen)} className="p-1" title="Eliminar" style={{ color: '#EF4444' }}><Trash2 size={13} /></button>}
                       </td>
                     </tr>
                   )
@@ -1572,14 +1577,14 @@ export default function MatrizExamenesMedicosPage() {
             </table>
           </div>
 
-          {sinExamen.length > 0 && (
+          {sinExamen.length > 0 && puede('sst.salud.examen.crear') && (
             <details className="mt-4 rounded-xl p-4" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
               <summary className="text-xs font-semibold cursor-pointer" style={{ color: 'var(--text-dim)' }}>
                 {sinExamen.length} trabajador(es) activo(s) sin examen registrado
               </summary>
               <div className="mt-3 flex flex-wrap gap-2">
                 {sinExamen.map(t => (
-                  <button key={t.id} onClick={() => setVentana({ tipo: 'examen', userId: t.id })}
+                  puede('sst.salud.examen.crear') && <button key={t.id} onClick={() => setVentana({ tipo: 'examen', userId: t.id })}
                     className="px-2 py-1 rounded-md text-xs" style={{ border: '1px solid var(--border)', color: 'var(--text)' }}>
                     + {t.name}
                   </button>
@@ -1609,11 +1614,11 @@ export default function MatrizExamenesMedicosPage() {
       {pestana === 'recomendaciones' && (
         <div className="rounded-xl overflow-x-auto" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
           <div className="flex justify-end p-3">
-            <button onClick={() => setVentana({ tipo: 'recomendacion' })}
+            {puede('sst.salud.recomendacion.crear') && <button onClick={() => setVentana({ tipo: 'recomendacion' })}
               className="px-3 py-2 text-xs rounded-lg font-semibold flex items-center gap-1"
               style={{ border: '1px solid var(--border)', color: 'var(--text)' }}>
               <FileCheck2 size={14} /> Nueva recomendación
-            </button>
+            </button>}
           </div>
           <table className="w-full text-xs">
             <thead>
@@ -1644,21 +1649,21 @@ export default function MatrizExamenesMedicosPage() {
                     <td className="px-3 py-2.5 whitespace-nowrap">
                       {r.estado === 'borrador' && (
                         <>
-                          <button onClick={() => publicar(r)} className="px-2 py-1 rounded-md font-semibold mr-1 inline-flex items-center gap-1"
-                            style={{ border: '1px solid var(--border)', color: 'var(--text)' }}><Send size={11} /> Publicar</button>
-                          <button onClick={() => setVentana({ tipo: 'recomendacion', recomendacion: r })} className="p-1" title="Editar"><Pencil size={13} /></button>
-                          <button onClick={() => eliminarRecomendacion(r)} className="p-1" title="Eliminar" style={{ color: '#EF4444' }}><Trash2 size={13} /></button>
+                          {puede('sst.salud.recomendacion.publicar') && <button onClick={() => publicar(r)} className="px-2 py-1 rounded-md font-semibold mr-1 inline-flex items-center gap-1"
+                            style={{ border: '1px solid var(--border)', color: 'var(--text)' }}><Send size={11} /> Publicar</button>}
+                          {puede('sst.salud.recomendacion.editar') && <button onClick={() => setVentana({ tipo: 'recomendacion', recomendacion: r })} className="p-1" title="Editar"><Pencil size={13} /></button>}
+                          {puede('sst.salud.recomendacion.eliminar') && <button onClick={() => eliminarRecomendacion(r)} className="p-1" title="Eliminar" style={{ color: '#EF4444' }}><Trash2 size={13} /></button>}
                         </>
                       )}
                       {r.estado === 'por_firmar' && (
                         <>
-                          <button onClick={() => setVentana({ tipo: 'recomendacion', recomendacion: r })} className="p-1" title="Editar"><Pencil size={13} /></button>
-                          <button onClick={() => setVentana({ tipo: 'seguimiento', recomendacion: r })}
-                            className="px-2 py-1 rounded-md font-semibold ml-1" style={{ border: '1px solid var(--border)', color: 'var(--text)' }}>Seguimiento</button>
+                          {puede('sst.salud.recomendacion.editar') && <button onClick={() => setVentana({ tipo: 'recomendacion', recomendacion: r })} className="p-1" title="Editar"><Pencil size={13} /></button>}
+                          {puede('sst.salud.recomendacion.seguimiento') && <button onClick={() => setVentana({ tipo: 'seguimiento', recomendacion: r })}
+                            className="px-2 py-1 rounded-md font-semibold ml-1" style={{ border: '1px solid var(--border)', color: 'var(--text)' }}>Seguimiento</button>}
                         </>
                       )}
                       {(r.estado === 'firmada' || r.estado === 'cumplida' || r.estado === 'no_aplica' || r.estado === 'divulgada') && (
-                        <button onClick={() => setVentana({ tipo: 'seguimiento', recomendacion: r })}
+                        puede('sst.salud.recomendacion.seguimiento') && <button onClick={() => setVentana({ tipo: 'seguimiento', recomendacion: r })}
                           className="px-2 py-1 rounded-md font-semibold" style={{ border: '1px solid var(--border)', color: 'var(--text)' }}>Seguimiento</button>
                       )}
                     </td>
@@ -1692,7 +1697,7 @@ export default function MatrizExamenesMedicosPage() {
                   <td className="px-3 py-2.5" style={{ color: 'var(--text-dim)' }}>{c.lugar ?? '—'}</td>
                   <td className="px-3 py-2.5 max-w-md" style={{ color: 'var(--text-dim)' }}>{c.motivo}</td>
                   <td className="px-3 py-2.5">
-                    <select value={c.estado} onChange={e => cambiarCita(c.id, e.target.value)} className="terra-input py-1 text-xs">
+                    <select value={c.estado} disabled={!puede('sst.salud.cita.editar')} onChange={e => cambiarCita(c.id, e.target.value)} className="terra-input py-1 text-xs">
                       {Object.entries(ESTADOS_CITA).map(([id, e]) => <option key={id} value={id}>{e.label}</option>)}
                     </select>
                   </td>

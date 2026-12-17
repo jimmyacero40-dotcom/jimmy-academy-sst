@@ -12,7 +12,7 @@ import { puedeUsuario } from '@/lib/permisos'
  * los concede a mano, no vienen con el rol de administrador.
  */
 export async function GET() {
-  const { authorized, companyId, user } = await requierePermiso('sst.salud.ver', 'sst.salud.gestionar')
+  const { authorized, companyId, user } = await requierePermiso('sst.salud.ver')
   if (!authorized || !companyId) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const [usuarios, examenes, recomendaciones, citas] = await Promise.all([
@@ -51,6 +51,6 @@ export async function GET() {
     recomendaciones: recomendaciones.data ?? [],
     citas: citas.data ?? [],
     // Talento humano consulta el profesiograma por cargo; no administra la matriz.
-    consulta: !puedeUsuario(user, 'sst.salud.gestionar'),
+    consulta: !puedeUsuario(user, 'sst.salud.examen.editar'),
   })
 }
