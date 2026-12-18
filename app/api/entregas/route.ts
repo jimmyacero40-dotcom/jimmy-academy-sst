@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { randomUUID } from 'crypto'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { requierePermiso, getCurrentUser } from '@/lib/get-company'
 
@@ -60,7 +61,7 @@ export async function GET(req: NextRequest) {
     .from('entregas')
     // `users!entregas_user_id_fkey`: la tabla apunta dos veces a users —quien
     // recibe y quien entrega—, así que hay que decir por cuál se une.
-    .select('id, user_id, cantidad, referencia, entregado_at, entregado_por_nombre, observacion, firma, confirmado_at, entrega_tipos(nombre, unidad), users!entregas_user_id_fkey(name, cedula, cargo, area)')
+    .select('id, user_id, cantidad, referencia, entregado_at, entregado_por_nombre, observacion, firma, confirmado_at, talla, lote_id, entrega_tipos(nombre, unidad), users!entregas_user_id_fkey(name, cedula, cargo, area)')
     .gte('entregado_at', `${desde}T00:00:00-05:00`)
     .lte('entregado_at', `${hasta}T23:59:59-05:00`)
     .order('entregado_at', { ascending: false })
@@ -101,7 +102,10 @@ export async function GET(req: NextRequest) {
       cantidad: Number(e.cantidad),
       elemento: e.entrega_tipos?.nombre ?? '',
       unidad: e.entrega_tipos?.unidad ?? 'unidad',
-      referencia: e.referencia,
+      // La talla va en la referencia: así la lista, el PDF y el FR06 la muestran sin cambios.
+      referencia: [e.talla ? `Talla ${e.talla}` : null, e.referencia].filter(Boolean).join(' · ') || null,
+      talla: e.talla ?? null,
+      lote_id: e.lote_id ?? null,
       entregado_at: e.entregado_at,
       entregado_por_nombre: e.entregado_por_nombre,
       observacion: e.observacion,
@@ -114,22 +118,41 @@ export async function GET(req: NextRequest) {
   })
 }
 
-/** Registrar la entrega a varias personas de una vez. */
+/**
+ * Registrar entregas. Acepta dos formas:
+ *  - una entrega: tipo_id, cantidad, referencia y talla, para varias personas;
+ *  - un lote: lineas (cada una con su elemento, talla, cantidad y referencia),
+ *    para una o varias personas. Cada persona recibe todas las líneas.
+ * Todo lo que se registra en un mismo envío comparte un número de lote: es la
+ * remisión de esa entrega.
+ */
 export async function POST(req: NextRequest) {
   const { authorized, companyId } = await requierePermiso('sst.entregas.registrar')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
-
   const b = await req.json().catch(() => ({}))
   const ids: string[] = Array.isArray(b.user_ids) ? b.user_ids.filter(Boolean).slice(0, 300) : []
-  if (!b.tipo_id) return NextResponse.json({ error: 'tipo_id requerido' }, { status: 400 })
   if (!ids.length) return NextResponse.json({ error: 'No se marcó a nadie' }, { status: 400 })
 
-  const { data: tipo } = await supabase
-    .from('entrega_tipos')
-    .select('id, nombre, referencia, unidad, company_id')
-    .eq('id', b.tipo_id)
-    .maybeSingle()
-  if (!tipo || (companyId && tipo.company_id !== companyId)) {
+  // Las líneas: la forma de lote, o la de una sola entrega convertida en una línea.
+  const crudas: any[] = Array.isArray(b.lineas)
+    ? b.lineas
+    : [{ tipo_id: b.tipo_id, cantidad: b.cantidad, referencia: b.referencia, talla: b.talla }]
+  if (!crudas.length) return NextResponse.json({ error: 'No hay nada que entregar' }, { status: 400 })
+  if (crudas.length > 30) return NextResponse.json({ error: 'Máximo 30 elementos por entrega' }, { status: 400 })
+  const lineas = crudas.map(l => ({
+    tipo_id: typeof l?.tipo_id === 'string' ? l.tipo_id : '',
+    cantidad: Number.isFinite(Number(l?.cantidad)) && Number(l?.cantidad) > 0 ? Number(l.cantidad) : 1,
+    referencia: String(l?.referencia ?? '').trim().slice(0, 200) || null,
+    talla: String(l?.talla ?? '').trim().slice(0, 30) || null,
+  }))
+  if (lineas.some(l => !l.tipo_id)) return NextResponse.json({ error: 'Falta el elemento de una línea' }, { status: 400 })
+
+  // Los elementos de la empresa: un id de otra empresa se rechaza aquí.
+  const tipoIds = [...new Set(lineas.map(l => l.tipo_id))]
+  let qt = supabase.from('entrega_tipos').select('id, referencia, company_id').in('id', tipoIds)
+  const { data: tipos } = await qt
+  const tipoPorId = new Map((tipos ?? []).map((t: any) => [t.id, t]))
+  if (tipoIds.some(id => !tipoPorId.has(id) || (companyId && tipoPorId.get(id)!.company_id !== companyId))) {
     return NextResponse.json({ error: 'Ese entregable no existe' }, { status: 404 })
   }
 
@@ -143,7 +166,6 @@ export async function POST(req: NextRequest) {
   if (companyId) qu = qu.eq('company_id', companyId)
   const { data: personas } = await qu
   if (!personas?.length) return NextResponse.json({ error: 'Nadie de esa lista está activo' }, { status: 400 })
-
   // La firma que cada uno tiene registrada, copiada al soporte. Si mañana
   // cambia su firma, la de ayer no puede cambiar con ella.
   const { data: firmas } = await supabase
@@ -151,9 +173,7 @@ export async function POST(req: NextRequest) {
     .select('user_id, signature_data')
     .in('user_id', personas.map(p => p.id))
   const firmaDe = new Map((firmas ?? []).map((f: any) => [f.user_id, f.signature_data]))
-
   const quien = await getCurrentUser()
-  const cantidad = Number(b.cantidad)
   /**
    * Cuándo se entregó, con su hora de verdad.
    *
@@ -175,35 +195,36 @@ export async function POST(req: NextRequest) {
       : b.fecha === hoyCol
         ? new Date().toISOString()
         : `${b.fecha}T12:00:00-05:00`
+  const loteId = randomUUID()
+  const observacion = String(b.observacion ?? '').trim() || null
+  const entregadoPor = String(b.entregado_por_nombre ?? '').trim() || quien?.name || null
 
-  const { data, error } = await supabase
-    .from('entregas')
-    .insert(personas.map(p => ({
-      company_id: companyId,
-      tipo_id: tipo.id,
-      user_id: p.id,
-      cantidad: Number.isFinite(cantidad) && cantidad > 0 ? cantidad : 1,
-      referencia: String(b.referencia ?? '').trim() || tipo.referencia || null,
-      entregado_at: cuando,
-      entregado_por: quien?.id ?? null,
-      // El formato pide nombres y apellidos de quien entregó. La cuenta
-      // puede ser la del almacén —un puesto, no una persona—, así que el
-      // nombre se escribe en cada entrega y solo si no viene se usa el de la
-      // cuenta.
-      entregado_por_nombre: String(b.entregado_por_nombre ?? '').trim() || quien?.name || null,
-      firma: firmaDe.get(p.id) ?? null,
-      observacion: String(b.observacion ?? '').trim() || null,
-    })))
-    .select('id')
-
+  const filas = personas.flatMap(p => lineas.map(l => ({
+    company_id: companyId,
+    tipo_id: l.tipo_id,
+    user_id: p.id,
+    cantidad: l.cantidad,
+    talla: l.talla,
+    referencia: l.referencia || tipoPorId.get(l.tipo_id)?.referencia || null,
+    lote_id: loteId,
+    entregado_at: cuando,
+    entregado_por: quien?.id ?? null,
+    // El formato pide nombres y apellidos de quien entregó. La cuenta
+    // puede ser la del almacén —un puesto, no una persona—, así que el
+    // nombre se escribe en cada entrega y solo si no viene se usa el de la
+    // cuenta.
+    entregado_por_nombre: entregadoPor,
+    firma: firmaDe.get(p.id) ?? null,
+    observacion,
+  })))
+  const { data, error } = await supabase.from('entregas').insert(filas).select('id')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-
   return NextResponse.json({
     registradas: data?.length ?? 0,
+    lote_id: loteId,
     sinFirma: personas.filter(p => !firmaDe.get(p.id)).map(p => p.name),
   }, { status: 201 })
 }
-
 /** Deshacer una entrega mal registrada. */
 export async function DELETE(req: NextRequest) {
   const { authorized, companyId } = await requierePermiso('sst.entregas.registrar')

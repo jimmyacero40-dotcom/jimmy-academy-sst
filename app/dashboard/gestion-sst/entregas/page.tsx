@@ -305,7 +305,6 @@ export default function EntregasPage() {
               // Estando en «todos los entregables» no se sabe qué se entrega,
               // pero el botón no puede desaparecer: se pide escoger el ítem.
               <button onClick={() => {
-                if (verTodos) { setPidaTipo(true); selectorTipo.current?.focus(); return }
                 setPidaTipo(false); setEntregando(true)
               }}
                 className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-bold"
@@ -474,9 +473,10 @@ export default function EntregasPage() {
         </>
       )}
 
-      {entregando && tipo && !verTodos && (
+      {entregando && (
         <DialogoEntrega
-          tipo={tipo}
+          tipo={verTodos ? null : (tipo ?? null)}
+          tipos={tipos.filter(t => t.activo)}
           recientes={recientes}
           prefijoDeOficio={prefijoDeOficio}
           onCerrar={() => setEntregando(false)}
@@ -513,21 +513,41 @@ function Dato({ valor, rotulo, color, nota }: {
 }
 
 /** Registrar: a quién, cuánto y con qué referencia. */
-function DialogoEntrega({ tipo, recientes, prefijoDeOficio, onCerrar, onListo }: {
-  tipo: Tipo
+const TALLAS_SUGERIDAS = ['S', 'M', 'L', 'XL', 'XXL', '6', '7', '8', '9', '10', '11']
+
+/** Lo que se registra: un elemento a varias personas, varios elementos a una persona, o un lote. */
+type ModoEntrega = 'elemento' | 'persona' | 'lote'
+
+interface LineaEntrega { key: number; tipo_id: string; talla: string; cantidad: string; referencia: string }
+
+function lineaDe(t: Tipo | null | undefined, key: number): LineaEntrega {
+  return {
+    key,
+    tipo_id: t?.id ?? '',
+    talla: t?.talla ?? '',
+    cantidad: String(t?.cantidad_sugerida ?? 1),
+    referencia: t?.referencia ?? '',
+  }
+}
+
+function DialogoEntrega({ tipo, tipos, recientes, prefijoDeOficio, onCerrar, onListo }: {
+  /** El elemento que está mirando la pantalla; null cuando está en «todos». */
+  tipo: Tipo | null
+  tipos: Tipo[]
   recientes: Record<string, string>
   /** «Almacenista- », «SST- »… según la cuenta con la que se entrega. */
   prefijoDeOficio: string
   onCerrar: () => void
   onListo: () => void
 }) {
+  const [modo, setModo] = useState<ModoEntrega>(tipo ? 'elemento' : 'persona')
+  const [lineas, setLineas] = useState<LineaEntrega[]>([lineaDe(tipo, 0)])
+  const [siguiente, setSiguiente] = useState(1)
   const [personas, setPersonas] = useState<Persona[]>([])
   const [cargando, setCargando] = useState(true)
   const [busca, setBusca] = useState('')
   const [fCargo, setFCargo] = useState('')
   const [elegidos, setElegidos] = useState<Set<string>>(new Set())
-  const [cantidad, setCantidad] = useState(String(tipo.cantidad_sugerida ?? 1))
-  const [referencia, setReferencia] = useState(tipo.referencia ?? '')
   const [cuando, setCuando] = useState(hoyCol())
   // La hora de verdad. Arranca en la del reloj y se puede corregir: a veces se
   // registra un rato después, o se anota una entrega de ayer.
@@ -573,17 +593,66 @@ function DialogoEntrega({ tipo, recientes, prefijoDeOficio, onCerrar, onListo }:
     })
   }, [personas, busca, fCargo])
 
+  function cambiarModo(m: ModoEntrega) {
+    setError(null)
+    setModo(m)
+    if (m === 'elemento' && tipo) {
+      // Un solo elemento: el de la pantalla, con la línea que ya tenga.
+      setLineas(ls => [{ ...(ls[0] ?? lineaDe(tipo, 0)), tipo_id: tipo.id }])
+    }
+    if (m === 'persona') {
+      // Una sola persona: se conserva la primera que estaba marcada.
+      setElegidos(prev => new Set([...prev].slice(0, 1)))
+    }
+  }
+
+  function alternarPersona(id: string) {
+    setElegidos(prev => {
+      if (modo === 'persona') return new Set([id])
+      const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s
+    })
+  }
+
+  function cambiarLinea(key: number, cambios: Partial<LineaEntrega>) {
+    setLineas(ls => ls.map(l => (l.key === key ? { ...l, ...cambios } : l)))
+  }
+
+  function elegirElemento(key: number, tipoId: string) {
+    const t = tipos.find(x => x.id === tipoId)
+    cambiarLinea(key, { tipo_id: tipoId, talla: t?.talla ?? '', referencia: t?.referencia ?? '', cantidad: String(t?.cantidad_sugerida ?? 1) })
+  }
+
+  function agregarLinea() {
+    setLineas(ls => [...ls, lineaDe(null, siguiente)])
+    setSiguiente(n => n + 1)
+  }
+
+  function quitarLinea(key: number) {
+    setLineas(ls => (ls.length > 1 ? ls.filter(l => l.key !== key) : ls))
+  }
+
+  const lineasEnviables = lineas.every(l => (modo === 'elemento' ? true : Boolean(l.tipo_id))
+    && Number(l.cantidad) > 0)
+  const listo = elegidos.size > 0 && lineas.length > 0 && lineasEnviables
+
   async function guardar() {
     setGuardando(true); setError(null)
+    if (!listo) {
+      setError(elegidos.size === 0 ? 'Marque a quién se entrega.' : 'Escoja el elemento y la cantidad de cada línea.')
+      setGuardando(false); return
+    }
     try {
       const r = await fetch('/api/entregas', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          tipo_id: tipo.id,
           user_ids: [...elegidos],
-          cantidad: Number(cantidad) || 1,
-          referencia: referencia.trim() || null,
+          lineas: lineas.map(l => ({
+            tipo_id: modo === 'elemento' && tipo ? tipo.id : l.tipo_id,
+            talla: l.talla.trim() || null,
+            cantidad: Number(l.cantidad) || 1,
+            referencia: l.referencia.trim() || null,
+          })),
           fecha: cuando,
           hora,
           entregado_por_nombre: quienEntrega.trim() || null,
@@ -600,15 +669,24 @@ function DialogoEntrega({ tipo, recientes, prefijoDeOficio, onCerrar, onListo }:
     }
   }
 
+  const modos: { id: ModoEntrega; texto: string; ayuda: string; disponible: boolean }[] = [
+    { id: 'elemento', texto: 'Un elemento a varias personas', ayuda: 'Lo de siempre', disponible: Boolean(tipo) },
+    { id: 'persona', texto: 'Varios elementos a una persona', ayuda: 'Una persona, con todo lo que recibe', disponible: true },
+    { id: 'lote', texto: 'Lote', ayuda: 'Varios elementos a varias personas', disponible: true },
+  ]
+  const multiLinea = modo !== 'elemento'
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.55)' }}>
-      <div className="w-full max-w-lg rounded-2xl shadow-2xl flex flex-col max-h-[90vh]"
+      <div className="w-full max-w-xl rounded-2xl shadow-2xl flex flex-col max-h-[90vh]"
         style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
 
         <div className="flex items-start gap-3 px-5 py-4" style={{ borderBottom: '1px solid var(--border)' }}>
           <div className="flex-1">
             <h3 className="text-base font-bold" style={{ color: 'var(--text-strong)' }}>Registrar entrega</h3>
-            <p className="text-xs" style={{ color: 'var(--text-dim)' }}>{tipo.nombre}</p>
+            <p className="text-xs" style={{ color: 'var(--text-dim)' }}>
+              {modo === 'elemento' && tipo ? tipo.nombre : 'Escoja qué se entrega y a quién'}
+            </p>
           </div>
           <button onClick={onCerrar} className="p-1.5 rounded-lg" style={{ color: 'var(--text-faint)' }}>
             <X size={16} />
@@ -616,13 +694,26 @@ function DialogoEntrega({ tipo, recientes, prefijoDeOficio, onCerrar, onListo }:
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5"
-                style={{ color: 'var(--text-faint)' }}>Cantidad</label>
-              <input type="number" min={1} step="any" value={cantidad}
-                onChange={e => setCantidad(e.target.value)} className={inp} style={estilo} />
-            </div>
+          {/* Cómo se entrega */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {modos.map(m => {
+              const activo = modo === m.id
+              return (
+                <button key={m.id} type="button" disabled={!m.disponible}
+                  onClick={() => cambiarModo(m.id)}
+                  className="text-left rounded-lg px-3 py-2 disabled:opacity-40"
+                  style={{
+                    border: `1px solid ${activo ? '#10B981' : 'var(--border)'}`,
+                    background: activo ? 'rgba(16,185,129,0.08)' : 'transparent',
+                  }}>
+                  <span className="block text-xs font-bold" style={{ color: 'var(--text)' }}>{m.texto}</span>
+                  <span className="block text-[10px]" style={{ color: 'var(--text-faint)' }}>{m.ayuda}</span>
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5"
                 style={{ color: 'var(--text-faint)' }}>Fecha</label>
@@ -637,6 +728,57 @@ function DialogoEntrega({ tipo, recientes, prefijoDeOficio, onCerrar, onListo }:
             </div>
           </div>
 
+          {/* Qué se entrega: una línea por elemento, con su talla y cantidad. */}
+          <div className="space-y-2">
+            <label className="block text-[11px] font-bold uppercase tracking-wider"
+              style={{ color: 'var(--text-faint)' }}>Qué se entrega</label>
+            {lineas.map(l => (
+              <div key={l.key} className="rounded-lg p-3 space-y-2" style={{ border: '1px solid var(--border)' }}>
+                <div className="flex gap-2 items-center">
+                  {modo === 'elemento' && tipo ? (
+                    <p className="flex-1 text-sm font-semibold" style={{ color: 'var(--text)' }}>{tipo.nombre}</p>
+                  ) : (
+                    <select value={l.tipo_id} onChange={e => elegirElemento(l.key, e.target.value)}
+                      className={inp} style={estilo}>
+                      <option value="">Escoja el elemento…</option>
+                      {tipos.map(t => <option key={t.id} value={t.id}>{t.nombre}</option>)}
+                    </select>
+                  )}
+                  {multiLinea && lineas.length > 1 && (
+                    <button type="button" onClick={() => quitarLinea(l.key)} title="Quitar esta línea"
+                      className="p-1.5 rounded-lg flex-shrink-0" style={{ color: '#EF4444' }}>
+                      <Trash2 size={14} />
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <input list="tallas-entrega" value={l.talla} placeholder="Talla"
+                      onChange={e => cambiarLinea(l.key, { talla: e.target.value })} className={inp} style={estilo} />
+                  </div>
+                  <div>
+                    <input type="number" min={1} step="any" value={l.cantidad} placeholder="Cantidad"
+                      onChange={e => cambiarLinea(l.key, { cantidad: e.target.value })} className={inp} style={estilo} />
+                  </div>
+                  <div>
+                    <input value={l.referencia} placeholder="Marca o lote"
+                      onChange={e => cambiarLinea(l.key, { referencia: e.target.value })} className={inp} style={estilo} />
+                  </div>
+                </div>
+              </div>
+            ))}
+            <datalist id="tallas-entrega">
+              {TALLAS_SUGERIDAS.map(t => <option key={t} value={t} />)}
+            </datalist>
+            {multiLinea && (
+              <button type="button" onClick={agregarLinea}
+                className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg"
+                style={{ border: '1px dashed var(--border-strong)', color: 'var(--text-dim)' }}>
+                <Plus size={13} /> Agregar otro elemento
+              </button>
+            )}
+          </div>
+
           {/* El formato pide nombres y apellidos de quien entregó, y la
               cuenta puede ser la del almacén, que es un puesto y no una
               persona. Por eso se escribe aquí. */}
@@ -649,20 +791,11 @@ function DialogoEntrega({ tipo, recientes, prefijoDeOficio, onCerrar, onListo }:
           </div>
 
           <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5"
-              style={{ color: 'var(--text-faint)' }}>Referencia de lo entregado</label>
-            <input value={referencia} onChange={e => setReferencia(e.target.value)}
-              placeholder="Marca, presentación o lote. Ej.: Hidratante X 500 ml · lote 2411"
-              className={inp} style={estilo} />
-            <p className="text-[10px] mt-1" style={{ color: 'var(--text-faint)' }}>
-              Queda escrito en el soporte: dice qué salió ese día, no qué se suele entregar.
-            </p>
-          </div>
-
-          <div>
             <div className="flex items-center justify-between mb-2">
               <label className="text-[11px] font-bold uppercase tracking-wider"
-                style={{ color: 'var(--text-faint)' }}>A quién · {elegidos.size} marcados</label>
+                style={{ color: 'var(--text-faint)' }}>
+                {modo === 'persona' ? 'A quién' : 'A quiénes'} · {elegidos.size} {modo === 'persona' ? 'escogida' : 'marcados'}
+              </label>
               {elegidos.size > 0 && (
                 <button onClick={() => setElegidos(new Set())}
                   className="text-[11px] font-semibold" style={{ color: 'var(--text-faint)' }}>Ninguno</button>
@@ -695,17 +828,16 @@ function DialogoEntrega({ tipo, recientes, prefijoDeOficio, onCerrar, onListo }:
                 </p>
               ) : visibles.map(p => {
                 const act = elegidos.has(p.id)
-                const yaRecibio = recientes[p.id]
+                const yaRecibio = modo === 'elemento' ? recientes[p.id] : undefined
                 return (
                   <button key={p.id} type="button"
-                    onClick={() => setElegidos(prev => {
-                      const s = new Set(prev); s.has(p.id) ? s.delete(p.id) : s.add(p.id); return s
-                    })}
+                    onClick={() => alternarPersona(p.id)}
                     className="w-full flex items-center gap-3 px-3 py-2 text-left">
                     <div className="w-4 h-4 rounded flex items-center justify-center flex-shrink-0"
                       style={{
                         border: `1px solid ${act ? '#10B981' : 'var(--border-strong)'}`,
                         background: act ? '#10B981' : 'transparent',
+                        borderRadius: modo === 'persona' ? 999 : undefined,
                       }}>
                       {act && <Check size={11} color="#fff" />}
                     </div>
@@ -729,7 +861,7 @@ function DialogoEntrega({ tipo, recientes, prefijoDeOficio, onCerrar, onListo }:
               })}
             </div>
 
-            {tipo.periodicidad !== 'ninguna' && (
+            {modo === 'elemento' && tipo && tipo.periodicidad !== 'ninguna' && (
               <p className="text-[10px] mt-1.5 flex items-start gap-1" style={{ color: 'var(--text-faint)' }}>
                 <AlertCircle size={10} className="flex-shrink-0 mt-0.5" />
                 «Ya recibió» cuenta {PERIODOS[tipo.periodicidad].toLowerCase()} hacia atrás.
@@ -747,8 +879,8 @@ function DialogoEntrega({ tipo, recientes, prefijoDeOficio, onCerrar, onListo }:
 
           <p className="text-[11px] flex items-start gap-1.5" style={{ color: 'var(--text-faint)' }}>
             <PenLine size={11} className="flex-shrink-0 mt-0.5" />
-            El soporte lleva la firma que cada uno tiene registrada, copiada tal como está hoy.
-            A quien no la tenga, el soporte le sale sin firma.
+            Todo lo que se registra en este envío queda con un mismo número de remisión. El soporte lleva la firma
+            que cada uno tiene registrada, copiada tal como está hoy. A quien no la tenga, el soporte le sale sin firma.
           </p>
 
           {error && <p className="text-xs" style={{ color: '#EF4444' }}>{error}</p>}
@@ -760,11 +892,11 @@ function DialogoEntrega({ tipo, recientes, prefijoDeOficio, onCerrar, onListo }:
             style={{ border: '1px solid var(--border)', color: 'var(--text-dim)', background: 'var(--bg)' }}>
             Cancelar
           </button>
-          <button onClick={guardar} disabled={guardando || elegidos.size === 0}
+          <button onClick={guardar} disabled={guardando || !listo}
             className="flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-bold disabled:opacity-50"
             style={{ background: '#243C2C', color: '#fff' }}>
             {guardando ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
-            Entregar a {elegidos.size}
+            Entregar {lineas.length} elemento(s) a {elegidos.size}
           </button>
         </div>
       </div>
