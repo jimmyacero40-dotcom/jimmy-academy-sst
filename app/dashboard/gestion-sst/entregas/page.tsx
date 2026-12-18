@@ -125,15 +125,9 @@ function fechaLarga(dia: string): string {
 
 export default function EntregasPage() {
   const { data: session } = useSession()
-  const usuario = session?.user as { role?: string; permissions?: string[] | null } | undefined
+  const usuario = session?.user as { id?: string; name?: string | null; role?: string; permissions?: string[] | null } | undefined
   const puedeRegistrar = !!usuario?.role
     && tienePermiso(usuario.role, usuario.permissions, 'sst.entregas.registrar')
-
-  /** Cómo se presenta quien entrega, según la cuenta con la que entró. */
-  const prefijoDeOficio = usuario?.role === 'almacen' ? 'Almacenista- '
-    : usuario?.role === 'analista_sst' || usuario?.role === 'admin' || usuario?.role === 'superadmin'
-      ? 'SST- '
-      : ''
 
   const [tipos, setTipos] = useState<Tipo[]>([])
   // Se abre en «todos los entregables»: con 77 referencias en el catálogo,
@@ -582,7 +576,6 @@ export default function EntregasPage() {
           tipo={verTodos ? null : (tipo ?? null)}
           tipos={tipos.filter(t => t.activo)}
           recientes={recientes}
-          prefijoDeOficio={prefijoDeOficio}
           onCerrar={() => setEntregando(false)}
           onListo={() => { setEntregando(false); cargar() }}
         />
@@ -645,13 +638,11 @@ function lineaDe(t: Tipo | null | undefined, key: number): LineaEntrega {
   }
 }
 
-function DialogoEntrega({ tipo, tipos, recientes, prefijoDeOficio, onCerrar, onListo }: {
+function DialogoEntrega({ tipo, tipos, recientes, onCerrar, onListo }: {
   /** El elemento que está mirando la pantalla; null cuando está en «todos». */
   tipo: Tipo | null
   tipos: Tipo[]
   recientes: Record<string, string>
-  /** «Almacenista- », «SST- »… según la cuenta con la que se entrega. */
-  prefijoDeOficio: string
   onCerrar: () => void
   onListo: () => void
 }) {
@@ -668,18 +659,21 @@ function DialogoEntrega({ tipo, tipos, recientes, prefijoDeOficio, onCerrar, onL
   // registra un rato después, o se anota una entrega de ayer.
   const [hora, setHora] = useState(horaCol())
   const [observacion, setObservacion] = useState('')
-  // Se recuerda en el navegador: casi siempre entrega la misma persona, y
-  // volver a escribir su nombre en cada entrega es el tipo de trabajo que
-  // hacía largo el formato de papel.
+  // Quien entrega es el dueño de la cuenta con la que se está registrando.
+  // Se recuerda por cuenta (no por navegador): si en el mismo equipo entran
+  // varias cuentas, cada una ve su propio nombre y no el de la anterior.
   const [quienEntrega, setQuienEntrega] = useState('')
+  const { data: session } = useSession()
+  const cuenta = session?.user as { id?: string; name?: string | null } | undefined
+  const llaveQuien = cuenta?.id ? `agrosafe.quienEntrega.${cuenta.id}` : null
+  const nombreDeCuenta = (cuenta?.name ?? '').trim()
   useEffect(() => {
+    // La clave antigua era compartida por todas las cuentas del navegador: se borra.
+    try { localStorage.removeItem('agrosafe.quienEntrega') } catch { /* da igual */ }
     let guardado = ''
-    try { guardado = localStorage.getItem('agrosafe.quienEntrega') ?? '' } catch { /* sin memoria, se escribe */ }
-    // La primera vez se propone el oficio según la cuenta —«Almacenista- »,
-    // «SST- »— y la persona completa su nombre. El formato pide nombres y
-    // apellidos, y así se ve de quién salió sin tener que adivinarlo.
-    setQuienEntrega(guardado || prefijoDeOficio)
-  }, [prefijoDeOficio])
+    if (llaveQuien) { try { guardado = localStorage.getItem(llaveQuien) ?? '' } catch { /* sin memoria */ } }
+    setQuienEntrega(guardado || nombreDeCuenta)
+  }, [llaveQuien, nombreDeCuenta])
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -776,7 +770,7 @@ function DialogoEntrega({ tipo, tipos, recientes, prefijoDeOficio, onCerrar, onL
       })
       const d = await r.json()
       if (!r.ok) throw new Error(d.error || 'No se pudo registrar')
-      try { localStorage.setItem('agrosafe.quienEntrega', quienEntrega.trim()) } catch { /* da igual */ }
+      if (llaveQuien) { try { localStorage.setItem(llaveQuien, quienEntrega.trim()) } catch { /* da igual */ } }
       onListo()
     } catch (e: any) {
       setError(e.message)
