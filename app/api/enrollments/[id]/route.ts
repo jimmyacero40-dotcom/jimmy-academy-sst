@@ -9,10 +9,17 @@ import { getCurrentUser, requierePermiso } from '@/lib/get-company'
  * diapositiva— mientras que el estado cambia dos veces en todo el curso.
  */
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
-  const autorizacion = await requierePermiso('formacion.editar')
-  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+
+  // Cada persona actualiza su propia inscripción (avance, evaluación). Para
+  // tocar la de otra persona hace falta el permiso de formación.
+  const { data: inscripcion } = await supabase
+    .from('enrollments').select('user_id').eq('id', params.id).maybeSingle()
+  if (inscripcion?.user_id !== user.id) {
+    const autorizacion = await requierePermiso('formacion.editar')
+    if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  }
 
   const { status, score, progreso, progreso_total } = await req.json()
   const updates: Record<string, any> = {}

@@ -54,8 +54,8 @@ async function siguienteCodigo(trainingId: number, intento: number): Promise<str
 }
 
 export async function POST(req: NextRequest) {
-  const autorizacion = await requierePermiso('formacion.certificar')
-  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  // Cada persona emite su propio certificado (el de su cuenta, nunca el de otra):
+  // basta con estar conectada y tener asignada la capacitación.
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
 
@@ -72,6 +72,13 @@ export async function POST(req: NextRequest) {
 
   if (!name || !course) {
     return NextResponse.json({ error: 'Datos incompletos' }, { status: 400 })
+  }
+
+  const { data: asignada } = await supabase
+    .from('enrollments').select('id')
+    .eq('user_id', user.id).eq('training_id', trainingId).maybeSingle()
+  if (!asignada) {
+    return NextResponse.json({ error: 'Esta capacitación no está asignada a su cuenta' }, { status: 403 })
   }
 
   // Repetir la capacitación no emite un certificado nuevo: se devuelve el que
