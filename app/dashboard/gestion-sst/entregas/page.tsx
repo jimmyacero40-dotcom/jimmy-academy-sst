@@ -17,7 +17,9 @@ import { useSession } from 'next-auth/react'
 import {
   Package, Plus, Loader2, Search, Check, X, Trash2, Download,
   Settings2, CalendarDays, PenLine, AlertCircle, FileText, History,
+  ChevronDown, ChevronRight, FileSpreadsheet, List, Users,
 } from 'lucide-react'
+import type { jsPDF } from 'jspdf'
 import { tienePermiso } from '@/lib/permisos'
 import CatalogoItems from '@/components/entregas/CatalogoItems'
 
@@ -103,6 +105,11 @@ function fecha(iso: string): string {
   return new Date(iso).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })
 }
 
+/** Una fecha 'YYYY-MM-DD' escrita en palabras: «1 de diciembre de 2026». */
+function fechaLarga(dia: string): string {
+  return new Date(`${dia}T12:00:00`).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' })
+}
+
 export default function EntregasPage() {
   const { data: session } = useSession()
   const usuario = session?.user as { role?: string; permissions?: string[] | null } | undefined
@@ -138,6 +145,12 @@ export default function EntregasPage() {
   // Para el encabezado del formato de la empresa.
   const [empresa, setEmpresa] = useState('AgroVenture Capital')
   const [logo, setLogo] = useState<string | null>(null)
+  // Cómo se ve la lista: plana, como siempre, o agrupada por persona.
+  const [vista, setVista] = useState<'lista' | 'persona'>('lista')
+  const [abiertas, setAbiertas] = useState<Set<string>>(new Set())
+  // La persona cuyo formato AVC-FR06 se está viendo antes de bajarlo.
+  const [visor, setVisor] = useState<{ user_id: string; nombre: string } | null>(null)
+  const [bajandoKardex, setBajandoKardex] = useState(false)
 
   useEffect(() => {
     fetch('/api/companies')
@@ -193,6 +206,47 @@ export default function EntregasPage() {
   }, [tipoId, desde, hasta])
 
   useEffect(() => { cargar() }, [cargar])
+
+  /** Un mes completo, de su primer día al último, sin pasar de hoy. */
+  function elegirMes(m: string) {
+    if (!/^\d{4}-\d{2}$/.test(m)) return
+    const [y, mo] = m.split('-').map(Number)
+    const ultimo = new Date(Date.UTC(y, mo, 0)).getUTCDate()
+    const fin = `${m}-${String(ultimo).padStart(2, '0')}`
+    setDesde(`${m}-01`)
+    setHasta(fin > hoyCol() ? hoyCol() : fin)
+  }
+
+  function alternarAbierta(userId: string) {
+    setAbiertas(prev => {
+      const s = new Set(prev)
+      if (s.has(userId)) s.delete(userId); else s.add(userId)
+      return s
+    })
+  }
+
+  /** El kardex del periodo en Excel: todos los elementos, solo salidas. */
+  async function bajarKardex() {
+    setBajandoKardex(true)
+    try {
+      const r = await fetch(`/api/entregas/kardex?desde=${desde}&hasta=${hasta}`)
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}))
+        throw new Error(d.error || 'No se pudo armar el kardex')
+      }
+      const url = URL.createObjectURL(await r.blob())
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `KARDEX_ENTREGAS_${desde}_a_${hasta}.xlsx`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (e: any) {
+      alert(e.message)
+    }
+    setBajandoKardex(false)
+  }
 
   async function borrar(e: Entrega) {
     if (!window.confirm(`¿Quitar la entrega a ${e.nombre}? Queda como si no se le hubiera entregado.`)) return
@@ -296,10 +350,24 @@ export default function EntregasPage() {
               <input type="date" value={hasta} min={desde} max={hoyCol()} onChange={e => setHasta(e.target.value)}
                 className={inp} style={{ ...estilo, width: 150 }} />
             </div>
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5"
+                style={{ color: 'var(--text-faint)' }}>Mes</label>
+              <input type="month" value={desde.slice(0, 7)} onChange={e => elegirMes(e.target.value)}
+                className={inp} style={{ ...estilo, width: 150 }} />
+            </div>
             <button onClick={() => { setDesde(hoyCol()); setHasta(hoyCol()) }}
               className="text-xs font-semibold px-3 py-2 rounded-lg"
               style={{ border: '1px solid var(--border)', color: 'var(--text-dim)', background: 'var(--bg)' }}>
               <CalendarDays size={13} className="inline mr-1" /> Hoy
+            </button>
+            {/* El kardex sale del periodo que se ve arriba, de todos los elementos. */}
+            <button onClick={bajarKardex} disabled={bajandoKardex}
+              title={`Kardex de salidas del ${fechaLarga(desde)} al ${fechaLarga(hasta)}`}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold disabled:opacity-50"
+              style={{ border: '1px solid #243C2C', color: '#243C2C', background: 'var(--bg)' }}>
+              {bajandoKardex ? <Loader2 size={13} className="animate-spin" /> : <FileSpreadsheet size={13} />}
+              Kardex en Excel
             </button>
             {puedeRegistrar && (
               // Estando en «todos los entregables» no se sabe qué se entrega,
@@ -331,6 +399,21 @@ export default function EntregasPage() {
 
           {/* ── Buscar y filtrar: la trazabilidad sin sacar un PDF ── */}
           <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex gap-1 p-1 rounded-xl"
+              style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+              {([
+                { id: 'lista', label: 'Lista', icono: <List size={12} /> },
+                { id: 'persona', label: 'Por trabajador', icono: <Users size={12} /> },
+              ] as const).map(v => (
+                <button key={v.id} onClick={() => setVista(v.id)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all"
+                  style={vista === v.id
+                    ? { background: '#243C2C', color: '#fff' }
+                    : { color: 'var(--text-dim)' }}>
+                  {v.icono} {v.label}
+                </button>
+              ))}
+            </div>
             <div className="relative flex-1" style={{ minWidth: 220 }}>
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2"
                 style={{ color: 'var(--text-faint)' }} />
@@ -380,6 +463,9 @@ export default function EntregasPage() {
                   Si ese día no se aplicó, no tiene por qué haberlas.
                 </p>
               </div>
+            ) : vista === 'persona' ? (
+              <PorPersona entregas={visibles} abiertas={abiertas}
+                onAlternar={alternarAbierta} onFormato={p => setVisor(p)} />
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs" style={{ minWidth: 700 }}>
@@ -440,10 +526,10 @@ export default function EntregasPage() {
                         </td>
                         <td className="px-3 py-2.5">
                           <div className="flex items-center gap-1">
-                            {/* El formato de la empresa es por trabajador: su
-                                hoja con todo lo que ha recibido. */}
-                            <button onClick={() => formatoDe(e.user_id, empresa, logo)}
-                              title={`Formato AVC-FR06 de ${e.nombre}`}
+                            {/* El formato de la empresa es por trabajador. Se ve
+                                primero, y de ahí se descarga. */}
+                            <button onClick={() => setVisor({ user_id: e.user_id, nombre: e.nombre })}
+                              title={`Ver el formato AVC-FR06 de ${e.nombre}`}
                               className="p-1.5 rounded-lg" style={{ color: 'var(--text-faint)' }}>
                               <FileText size={13} />
                             </button>
@@ -482,6 +568,11 @@ export default function EntregasPage() {
           onCerrar={() => setEntregando(false)}
           onListo={() => { setEntregando(false); cargar() }}
         />
+      )}
+
+      {visor && (
+        <VisorFR06 persona={visor} desde={desde} hasta={hasta} empresa={empresa} logo={logo}
+          onCerrar={() => setVisor(null)} />
       )}
 
       {editandoTipos && (
@@ -904,17 +995,199 @@ function DialogoEntrega({ tipo, tipos, recientes, prefijoDeOficio, onCerrar, onL
   )
 }
 
-/** El formato AVC-FR06 de una persona: todo lo que ha recibido. */
-async function formatoDe(userId: string, empresa: string, logo: string | null) {
-  try {
-    const r = await fetch(`/api/entregas/trabajador?user_id=${userId}`)
-    const d = await r.json()
-    if (!r.ok) throw new Error(d.error || 'No se pudo armar el formato')
-    const { exportarFR06 } = await import('./export-fr06')
-    await exportarFR06(d.trabajador, d.entregas, empresa, logo)
-  } catch (e: any) {
-    alert(e.message)
-  }
+/** Lo entregado agrupado por persona: quién tiene qué, sin leer fila por fila. */
+function PorPersona({ entregas, abiertas, onAlternar, onFormato }: {
+  entregas: Entrega[]
+  abiertas: Set<string>
+  onAlternar: (userId: string) => void
+  onFormato: (p: { user_id: string; nombre: string }) => void
+}) {
+  const grupos = useMemo(() => {
+    const m = new Map<string, { user_id: string; nombre: string; cedula: string; cargo: string; items: Entrega[] }>()
+    for (const e of entregas) {
+      let g = m.get(e.user_id)
+      if (!g) {
+        g = { user_id: e.user_id, nombre: e.nombre, cedula: e.cedula, cargo: e.cargo, items: [] }
+        m.set(e.user_id, g)
+      }
+      g.items.push(e)
+    }
+    return [...m.values()]
+      .map(g => ({ ...g, items: [...g.items].sort((a, b) => b.entregado_at.localeCompare(a.entregado_at)) }))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+  }, [entregas])
+
+  return (
+    <div>
+      {grupos.map(g => {
+        const abierta = abiertas.has(g.user_id)
+        const sinConfirmar = g.items.filter(e => !e.confirmado_at).length
+        return (
+          <div key={g.user_id} style={{ borderBottom: '1px solid var(--border)' }}>
+            <div className="flex items-center gap-3 px-4 py-3">
+              <button type="button" onClick={() => onAlternar(g.user_id)}
+                className="flex items-center gap-2 flex-1 min-w-0 text-left" style={{ color: 'var(--text)' }}>
+                {abierta
+                  ? <ChevronDown size={14} className="flex-shrink-0" style={{ color: 'var(--text-faint)' }} />
+                  : <ChevronRight size={14} className="flex-shrink-0" style={{ color: 'var(--text-faint)' }} />}
+                <div className="min-w-0">
+                  <p className="font-semibold text-sm truncate">{g.nombre}</p>
+                  <p className="text-[10px] font-mono truncate" style={{ color: 'var(--text-faint)' }}>
+                    {[g.cedula, g.cargo].filter(Boolean).join(' · ')}
+                  </p>
+                </div>
+              </button>
+              <p className="hidden sm:block text-xs text-right whitespace-nowrap" style={{ color: 'var(--text-dim)' }}>
+                {g.items.length} {g.items.length === 1 ? 'registro' : 'registros'}
+                <br />
+                <span style={{ color: 'var(--text-faint)' }}>última el {fecha(g.items[0].entregado_at)}</span>
+              </p>
+              {sinConfirmar > 0 && (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap"
+                  style={{ background: 'rgba(245,158,11,0.12)', color: '#B45309' }}>
+                  {sinConfirmar} sin confirmar
+                </span>
+              )}
+              <button type="button" onClick={() => onFormato({ user_id: g.user_id, nombre: g.nombre })}
+                title={`Ver y descargar el formato AVC-FR06 de ${g.nombre}`}
+                className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg flex-shrink-0"
+                style={{ border: '1px solid var(--border)', color: 'var(--text-dim)', background: 'var(--bg)' }}>
+                <FileText size={13} /> Formato
+              </button>
+            </div>
+            {abierta && (
+              <div className="px-4 pb-3 pl-10 overflow-x-auto">
+                <table className="w-full text-xs" style={{ minWidth: 560 }}>
+                  <thead>
+                    <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                      {['Entregado', 'Elemento', 'Cantidad', 'Referencia', 'Quién entregó', 'Confirmó'].map(h => (
+                        <th key={h} className="text-left px-2 py-2 font-bold" style={{ color: 'var(--text-faint)' }}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {g.items.map(e => (
+                      <tr key={e.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                        <td className="px-2 py-2 whitespace-nowrap" style={{ color: 'var(--text-dim)' }}>
+                          {fecha(e.entregado_at)} · {hora(e.entregado_at)}
+                        </td>
+                        <td className="px-2 py-2 font-semibold" style={{ color: 'var(--text)' }}>{e.elemento || '—'}</td>
+                        <td className="px-2 py-2 font-bold whitespace-nowrap" style={{ color: 'var(--text)' }}>
+                          {e.cantidad} {e.unidad || ''}
+                        </td>
+                        <td className="px-2 py-2" style={{ color: 'var(--text-dim)' }}>{e.referencia || '—'}</td>
+                        <td className="px-2 py-2" style={{ color: 'var(--text-dim)' }}>{e.entregado_por_nombre || '—'}</td>
+                        <td className="px-2 py-2 whitespace-nowrap">
+                          {e.confirmado_at
+                            ? <span className="font-bold" style={{ color: '#10B981' }}>✓ {fecha(e.confirmado_at)}</span>
+                            : <span className="font-bold" style={{ color: '#B45309' }}>sin confirmar</span>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/**
+ * El formato AVC-FR06 de una persona en el periodo, para verlo antes de bajarlo.
+ * Es el mismo PDF que se descarga: se arma una vez y se muestra y se guarda de él.
+ */
+function VisorFR06({ persona, desde, hasta, empresa, logo, onCerrar }: {
+  persona: { user_id: string; nombre: string }
+  desde: string
+  hasta: string
+  empresa: string
+  logo: string | null
+  onCerrar: () => void
+}) {
+  const [cargando, setCargando] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [pdf, setPdf] = useState<{ doc: jsPDF; nombreArchivo: string; url: string; registros: number } | null>(null)
+
+  useEffect(() => {
+    let vivo = true
+    let url: string | null = null
+    setCargando(true); setError(null); setPdf(null)
+    ;(async () => {
+      try {
+        const r = await fetch(`/api/entregas/trabajador?user_id=${persona.user_id}&desde=${desde}&hasta=${hasta}`)
+        const d = await r.json()
+        if (!r.ok) throw new Error(d.error || 'No se pudo armar el formato')
+        const { construirFR06 } = await import('./export-fr06')
+        const { doc, nombreArchivo } = await construirFR06(d.trabajador, d.entregas, empresa, logo)
+        if (!vivo) return
+        url = URL.createObjectURL(doc.output('blob'))
+        setPdf({ doc, nombreArchivo, url, registros: d.entregas.length })
+      } catch (e: any) {
+        if (vivo) setError(e.message)
+      } finally {
+        if (vivo) setCargando(false)
+      }
+    })()
+    return () => { vivo = false; if (url) URL.revokeObjectURL(url) }
+  }, [persona.user_id, desde, hasta, empresa, logo])
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.6)' }}>
+      <div className="w-full max-w-5xl rounded-2xl shadow-2xl flex flex-col"
+        style={{ height: '90vh', background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+        <div className="flex items-start gap-3 px-5 py-4" style={{ borderBottom: '1px solid var(--border)' }}>
+          <div className="flex-1 min-w-0">
+            <h3 className="text-base font-bold truncate" style={{ color: 'var(--text-strong)' }}>
+              Formato AVC-FR06 · {persona.nombre}
+            </h3>
+            <p className="text-xs" style={{ color: 'var(--text-dim)' }}>
+              Del {fechaLarga(desde)} al {fechaLarga(hasta)}
+            </p>
+          </div>
+          <button onClick={onCerrar} className="p-1.5 rounded-lg" style={{ color: 'var(--text-faint)' }}>
+            <X size={16} />
+          </button>
+        </div>
+
+        {pdf && (
+          <p className="px-5 pt-3 text-[11px]" style={{ color: 'var(--text-faint)' }}>
+            {pdf.registros === 0
+              ? 'Esta persona no tiene entregas en el periodo: el formato sale en blanco.'
+              : `${pdf.registros} ${pdf.registros === 1 ? 'registro' : 'registros'} en el periodo. Así sale el formato al descargarlo.`}
+          </p>
+        )}
+
+        <div className="flex-1 min-h-0 px-5 py-3">
+          {cargando ? (
+            <div className="h-full flex items-center justify-center">
+              <Loader2 size={20} className="animate-spin" style={{ color: 'var(--primary)' }} />
+            </div>
+          ) : error ? (
+            <p className="text-sm text-center py-10" style={{ color: '#EF4444' }}>{error}</p>
+          ) : pdf ? (
+            <iframe src={pdf.url} title={`Formato AVC-FR06 de ${persona.nombre}`}
+              className="w-full h-full rounded-lg" style={{ border: '1px solid var(--border)' }} />
+          ) : null}
+        </div>
+
+        <div className="flex gap-2 px-5 py-4" style={{ borderTop: '1px solid var(--border)' }}>
+          <button onClick={onCerrar}
+            className="flex-1 px-4 py-2 rounded-lg text-sm font-semibold"
+            style={{ border: '1px solid var(--border)', color: 'var(--text-dim)', background: 'var(--bg)' }}>
+            Cancelar
+          </button>
+          <button onClick={() => pdf?.doc.save(pdf.nombreArchivo)} disabled={!pdf}
+            className="flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-bold disabled:opacity-50"
+            style={{ background: '#243C2C', color: '#fff' }}>
+            <Download size={14} /> Descargar PDF
+          </button>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 async function descargarSoporte(entregas: Entrega[], tipo: Tipo, desde: string, hasta: string) {

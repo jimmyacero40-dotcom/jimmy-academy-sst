@@ -1,3 +1,5 @@
+import type { jsPDF } from 'jspdf'
+
 /**
  * El formato AVC-FR06 de la empresa, tal cual.
  *
@@ -88,12 +90,16 @@ async function comoDato(src: string | null): Promise<string | null> {
   } catch { return null }
 }
 
-export async function exportarFR06(
+/**
+ * Arma el PDF sin guardarlo. Así el visor de la pantalla muestra exactamente
+ * lo que después se descarga.
+ */
+export async function construirFR06(
   trabajador: Trabajador,
   entregas: Fila[],
   empresa = 'AgroVenture Capital',
   logo?: string | null,
-) {
+): Promise<{ doc: jsPDF; nombreArchivo: string }> {
   const { default: jsPDF } = await import('jspdf')
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'letter' })
 
@@ -330,5 +336,15 @@ export async function exportarFR06(
   }
 
   const limpio = trabajador.nombre.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 40)
-  doc.save(`AVC-FR06_${limpio}.pdf`)
+  return { doc, nombreArchivo: `AVC-FR06_${limpio}.pdf` }
+}
+
+export async function exportarFR06(
+  trabajador: Trabajador,
+  entregas: Fila[],
+  empresa = 'AgroVenture Capital',
+  logo?: string | null,
+) {
+  const { doc, nombreArchivo } = await construirFR06(trabajador, entregas, empresa, logo)
+  doc.save(nombreArchivo)
 }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { requierePermiso } from '@/lib/get-company'
+import { rangoValido, ventana } from '@/lib/entregas-consulta'
 
 /**
  * Todo lo que se le ha entregado a una persona.
@@ -9,6 +10,11 @@ import { requierePermiso } from '@/lib/get-company'
  * hoja con sus datos arriba y debajo la lista de todo lo que ha recibido, con
  * su firma por cada elemento. Esta ruta es lo que esa hoja necesita.
  */
+function etiquetaConTalla(nombre: string, talla: string | null): string {
+  if (!talla) return nombre
+  return nombre.toUpperCase().endsWith(`TALLA ${talla.toUpperCase()}`) ? nombre : `${nombre} TALLA ${talla}`
+}
+
 export async function GET(req: NextRequest) {
   const { authorized, companyId } = await requierePermiso('sst.entregas.ver', 'sst.entregas.registrar')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
@@ -26,11 +32,23 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Trabajador no encontrado' }, { status: 404 })
   }
 
+  // Periodo opcional: el formato sale con lo entregado entre esas dos fechas
+  // (para llevarlo por meses), o con todo si no se pide ninguno.
+  const desde = req.nextUrl.searchParams.get('desde')
+  const hasta = req.nextUrl.searchParams.get('hasta')
+  if ((desde || hasta) && !rangoValido(desde ?? '', hasta ?? '')) {
+    return NextResponse.json({ error: 'Rango de fechas no válido' }, { status: 400 })
+  }
+
   let q = supabase
     .from('entregas')
-    .select('id, cantidad, referencia, entregado_at, entregado_por_nombre, observacion, firma, confirmado_at, entrega_tipos(nombre, unidad)')
+    .select('id, cantidad, referencia, talla, entregado_at, entregado_por_nombre, observacion, firma, confirmado_at, entrega_tipos(nombre, unidad)')
     .eq('user_id', userId)
     .order('entregado_at')
+  if (desde && hasta) {
+    const v = ventana(desde, hasta)
+    q = q.gte('entregado_at', v.desde).lte('entregado_at', v.hasta)
+  }
   if (companyId) q = q.eq('company_id', companyId)
 
   const { data, error } = await q
@@ -45,7 +63,10 @@ export async function GET(req: NextRequest) {
     },
     entregas: (data ?? []).map((e: any) => ({
       id: e.id,
-      elemento: e.entrega_tipos?.nombre ?? 'Elemento',
+      // La talla va en el nombre de la columna: sin ella, dos tallas del mismo
+      // guante caerían en una sola columna del formato. Si el nombre ya trae
+      // la talla («… TALLA 8»), no se repite.
+      elemento: etiquetaConTalla(e.entrega_tipos?.nombre ?? 'Elemento', e.talla),
       unidad: e.entrega_tipos?.unidad ?? 'unidad',
       cantidad: Number(e.cantidad),
       referencia: e.referencia,

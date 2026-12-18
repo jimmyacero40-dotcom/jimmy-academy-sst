@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { randomUUID } from 'crypto'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { requierePermiso, getCurrentUser } from '@/lib/get-company'
+import { todasLasFilas, ventana } from '@/lib/entregas-consulta'
 
 /**
  * Las entregas: quién recibió qué, cuándo y de manos de quién.
@@ -57,19 +58,24 @@ export async function GET(req: NextRequest) {
   const desde = p.get('desde') || hoy()
   const hasta = p.get('hasta') || hoy()
 
-  let q = supabase
-    .from('entregas')
-    // `users!entregas_user_id_fkey`: la tabla apunta dos veces a users —quien
-    // recibe y quien entrega—, así que hay que decir por cuál se une.
-    .select('id, user_id, cantidad, referencia, entregado_at, entregado_por_nombre, observacion, firma, confirmado_at, talla, lote_id, entrega_tipos(nombre, unidad), users!entregas_user_id_fkey(name, cedula, cargo, area)')
-    .gte('entregado_at', `${desde}T00:00:00-05:00`)
-    .lte('entregado_at', `${hasta}T23:59:59-05:00`)
-    .order('entregado_at', { ascending: false })
-  if (!todos) q = q.eq('tipo_id', tipoId)
-  if (companyId) q = q.eq('company_id', companyId)
-
-  const { data, error } = await q
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  // Paginado: un periodo largo pasa de las mil filas que devuelve Supabase
+  // por consulta, y la vista por trabajador saldría con cifras cortadas.
+  const v = ventana(desde, hasta)
+  const { data, error } = await todasLasFilas(() => {
+    let q = supabase
+      .from('entregas')
+      // `users!entregas_user_id_fkey`: la tabla apunta dos veces a users —quien
+      // recibe y quien entrega—, así que hay que decir por cuál se une.
+      .select('id, user_id, cantidad, referencia, entregado_at, entregado_por_nombre, observacion, firma, confirmado_at, talla, lote_id, entrega_tipos(nombre, unidad), users!entregas_user_id_fkey(name, cedula, cargo, area)')
+      .gte('entregado_at', v.desde)
+      .lte('entregado_at', v.hasta)
+      .order('entregado_at', { ascending: false })
+      .order('id')
+    if (!todos) q = q.eq('tipo_id', tipoId)
+    if (companyId) q = q.eq('company_id', companyId)
+    return q
+  })
+  if (error) return NextResponse.json({ error }, { status: 500 })
 
   // Quién ya recibió dentro del periodo que marca la periodicidad: es lo que
   // la pantalla usa para no entregarle dos veces al mismo el mismo día.
