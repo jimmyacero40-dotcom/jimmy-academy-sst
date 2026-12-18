@@ -164,6 +164,8 @@ export default function EntregasPage() {
   // La persona cuyo formato AVC-FR06 se está viendo antes de bajarlo.
   const [visor, setVisor] = useState<{ user_id: string; nombre: string } | null>(null)
   const [bajandoKardex, setBajandoKardex] = useState(false)
+  // El diálogo para escoger el periodo del kardex antes de bajarlo.
+  const [kardexAbierto, setKardexAbierto] = useState(false)
 
   useEffect(() => {
     fetch('/api/companies')
@@ -238,27 +240,30 @@ export default function EntregasPage() {
     })
   }
 
-  /** El kardex del periodo en Excel: todos los elementos, solo salidas. */
-  async function bajarKardex() {
+  /** El kardex de un periodo en Excel: todos los elementos, solo salidas. Devuelve si salió bien. */
+  async function bajarKardex(d: string, h: string): Promise<boolean> {
     setBajandoKardex(true)
+    let ok = false
     try {
-      const r = await fetch(`/api/entregas/kardex?desde=${desde}&hasta=${hasta}`)
+      const r = await fetch(`/api/entregas/kardex?desde=${d}&hasta=${h}`)
       if (!r.ok) {
-        const d = await r.json().catch(() => ({}))
-        throw new Error(d.error || 'No se pudo armar el kardex')
+        const j = await r.json().catch(() => ({}))
+        throw new Error(j.error || 'No se pudo armar el kardex')
       }
       const url = URL.createObjectURL(await r.blob())
       const a = document.createElement('a')
       a.href = url
-      a.download = `KARDEX_ENTREGAS_${desde}_a_${hasta}.xlsx`
+      a.download = `KARDEX_ENTREGAS_${d}_a_${h}.xlsx`
       document.body.appendChild(a)
       a.click()
       a.remove()
       setTimeout(() => URL.revokeObjectURL(url), 1000)
+      ok = true
     } catch (e: any) {
       alert(e.message)
     }
     setBajandoKardex(false)
+    return ok
   }
 
   async function borrar(e: Entrega) {
@@ -375,7 +380,7 @@ export default function EntregasPage() {
               <CalendarDays size={13} className="inline mr-1" /> Hoy
             </button>
             {/* El kardex sale del periodo que se ve arriba, de todos los elementos. */}
-            <button onClick={bajarKardex} disabled={bajandoKardex}
+            <button onClick={() => setKardexAbierto(true)} disabled={bajandoKardex}
               title={`Kardex de salidas del ${fechaLarga(desde)} al ${fechaLarga(hasta)}`}
               className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold disabled:opacity-50"
               style={{ border: '1px solid #243C2C', color: '#243C2C', background: 'var(--bg)' }}>
@@ -586,6 +591,12 @@ export default function EntregasPage() {
       {visor && (
         <VisorFR06 persona={visor} desde={desde} hasta={hasta} empresa={empresa} logo={logo}
           onCerrar={() => setVisor(null)} />
+      )}
+
+      {kardexAbierto && (
+        <DialogoKardex desdeInicial={desde} hastaInicial={hasta} descargando={bajandoKardex}
+          onCerrar={() => setKardexAbierto(false)}
+          onDescargar={async (d, h) => { if (await bajarKardex(d, h)) setKardexAbierto(false) }} />
       )}
 
       {editandoTipos && (
@@ -1008,6 +1019,126 @@ function DialogoEntrega({ tipo, tipos, recientes, prefijoDeOficio, onCerrar, onL
   )
 }
 
+/** Los últimos meses, del más reciente al más antiguo: para bajar el kardex mes a mes. */
+function ultimosMeses(n: number): { m: string; etiqueta: string }[] {
+  const hoy = hoyCol()
+  let y = Number(hoy.slice(0, 4))
+  let mo = Number(hoy.slice(5, 7))
+  const out: { m: string; etiqueta: string }[] = []
+  for (let i = 0; i < n; i++) {
+    out.push({
+      m: `${y}-${String(mo).padStart(2, '0')}`,
+      etiqueta: new Date(Date.UTC(y, mo - 1, 15)).toLocaleDateString('es-CO', { month: 'long', year: 'numeric', timeZone: 'UTC' }),
+    })
+    mo--
+    if (mo === 0) { mo = 12; y-- }
+  }
+  return out
+}
+
+/** El rango de un mes completo, sin pasar de hoy si es el mes en curso. */
+function rangoDeMes(m: string): { desde: string; hasta: string } {
+  const [y, mo] = m.split('-').map(Number)
+  const ultimo = new Date(Date.UTC(y, mo, 0)).getUTCDate()
+  const fin = `${m}-${String(ultimo).padStart(2, '0')}`
+  return { desde: `${m}-01`, hasta: fin > hoyCol() ? hoyCol() : fin }
+}
+
+/**
+ * El kardex se baja por el periodo que se escoja: un mes de los últimos, todo
+ * el histórico, o un rango de fechas libre. Se cierra solo con Cancelar o con la X.
+ */
+function DialogoKardex({ desdeInicial, hastaInicial, descargando, onCerrar, onDescargar }: {
+  desdeInicial: string
+  hastaInicial: string
+  descargando: boolean
+  onCerrar: () => void
+  onDescargar: (desde: string, hasta: string) => void
+}) {
+  const [desde, setDesde] = useState(desdeInicial)
+  const [hasta, setHasta] = useState(hastaInicial)
+  const meses = useMemo(() => ultimosMeses(12), [])
+  const valido = desde <= hasta && desde !== '' && hasta !== ''
+  const esMes = (m: string) => { const r = rangoDeMes(m); return r.desde === desde && r.hasta === hasta }
+  const esHistorico = desde === '2020-01-01' && hasta === hoyCol()
+
+  const chip = (activo: boolean) => ({
+    border: `1px solid ${activo ? '#243C2C' : 'var(--border)'}`,
+    background: activo ? '#243C2C' : 'var(--bg)',
+    color: activo ? '#fff' : 'var(--text-dim)',
+  })
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.55)' }}>
+      <div className="w-full max-w-lg rounded-2xl shadow-2xl flex flex-col max-h-[90vh]"
+        style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+        <div className="flex items-start gap-3 px-5 py-4" style={{ borderBottom: '1px solid var(--border)' }}>
+          <div className="flex-1">
+            <h3 className="text-base font-bold" style={{ color: 'var(--text-strong)' }}>Kardex en Excel</h3>
+            <p className="text-xs" style={{ color: 'var(--text-dim)' }}>Escoja el periodo que quiere bajar. Solo salidas.</p>
+          </div>
+          <button onClick={onCerrar} className="p-1.5 rounded-lg" style={{ color: 'var(--text-faint)' }}>
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider mb-2" style={{ color: 'var(--text-faint)' }}>
+              Por mes
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              {meses.map(({ m, etiqueta }) => (
+                <button key={m} type="button" onClick={() => { const r = rangoDeMes(m); setDesde(r.desde); setHasta(r.hasta) }}
+                  className="px-2 py-1.5 rounded-lg text-xs font-semibold capitalize" style={chip(esMes(m))}>
+                  {etiqueta}
+                </button>
+              ))}
+            </div>
+            <button type="button" onClick={() => { setDesde('2020-01-01'); setHasta(hoyCol()) }}
+              className="mt-2 px-3 py-1.5 rounded-lg text-xs font-semibold" style={chip(esHistorico)}>
+              Todo el histórico
+            </button>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider mb-2" style={{ color: 'var(--text-faint)' }}>
+              O un rango de fechas
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <span className="block text-[11px] mb-1" style={{ color: 'var(--text-dim)' }}>Desde</span>
+                <input type="date" value={desde} max={hasta} onChange={e => setDesde(e.target.value)}
+                  className="px-3 py-2 rounded-lg text-sm outline-none w-full" style={estilo} />
+              </div>
+              <div>
+                <span className="block text-[11px] mb-1" style={{ color: 'var(--text-dim)' }}>Hasta</span>
+                <input type="date" value={hasta} min={desde} max={hoyCol()} onChange={e => setHasta(e.target.value)}
+                  className="px-3 py-2 rounded-lg text-sm outline-none w-full" style={estilo} />
+              </div>
+            </div>
+            {!valido && <p className="text-xs mt-2" style={{ color: '#EF4444' }}>La fecha de inicio debe ser anterior a la final.</p>}
+          </div>
+        </div>
+
+        <div className="flex gap-2 px-5 py-4" style={{ borderTop: '1px solid var(--border)' }}>
+          <button onClick={onCerrar}
+            className="flex-1 px-4 py-2 rounded-lg text-sm font-semibold"
+            style={{ border: '1px solid var(--border)', color: 'var(--text-dim)', background: 'var(--bg)' }}>
+            Cancelar
+          </button>
+          <button onClick={() => onDescargar(desde, hasta)} disabled={!valido || descargando}
+            className="flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-bold disabled:opacity-50"
+            style={{ background: '#243C2C', color: '#fff' }}>
+            {descargando ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+            Descargar Excel
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /** Lo entregado agrupado por persona: quién tiene qué, sin leer fila por fila. */
 function PorPersona({ entregas, abiertas, onAlternar, onFormato }: {
   entregas: Entrega[]
@@ -1149,8 +1280,8 @@ function VisorFR06({ persona, desde, hasta, empresa, logo, onCerrar }: {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.6)' }}>
-      <div className="w-full max-w-5xl rounded-2xl shadow-2xl flex flex-col"
-        style={{ height: '90vh', background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+      <div className="w-full max-w-[min(96vw,1400px)] rounded-2xl shadow-2xl flex flex-col"
+        style={{ height: '92vh', background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
         <div className="flex items-start gap-3 px-5 py-4" style={{ borderBottom: '1px solid var(--border)' }}>
           <div className="flex-1 min-w-0">
             <h3 className="text-base font-bold truncate" style={{ color: 'var(--text-strong)' }}>
@@ -1181,7 +1312,7 @@ function VisorFR06({ persona, desde, hasta, empresa, logo, onCerrar }: {
           ) : error ? (
             <p className="text-sm text-center py-10" style={{ color: '#EF4444' }}>{error}</p>
           ) : pdf ? (
-            <iframe src={pdf.url} title={`Formato AVC-FR06 de ${persona.nombre}`}
+            <iframe src={`${pdf.url}#zoom=page-width`} title={`Formato AVC-FR06 de ${persona.nombre}`}
               className="w-full h-full rounded-lg" style={{ border: '1px solid var(--border)' }} />
           ) : null}
         </div>
