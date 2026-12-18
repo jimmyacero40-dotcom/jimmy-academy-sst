@@ -14,7 +14,7 @@ import { HeartPulse, Loader2, AlertTriangle, CheckCircle2, CalendarPlus, Trash2,
 import SignaturePad from '@/components/SignaturePad'
 import {
   TIPOS_EXAMEN, CONCEPTOS, TIPOS_RECOMENDACION, ESTADOS_RECOMENDACION, ESTADOS_CITA, VIGENCIA,
-  vigencia, fmtFecha, fmtFechaHora,
+  vigencia, reemplazosDeExamenes, fmtFecha, fmtFechaHora,
 } from '@/lib/salud'
 
 interface Examen {
@@ -90,7 +90,8 @@ function TarjetaRecomendacion({ rec, firmaRegistrada, onFirmada }: { rec: Recome
         <span className="text-xs ml-auto" style={{ color: 'var(--text-faint)' }}>Emitida el {fmtFecha(rec.fecha_emision)}</span>
       </div>
 
-      <p className={`text-sm whitespace-pre-line ${abierta ? '' : 'line-clamp-2'}`} style={{ color: 'var(--text)' }}>
+      {/* Completa siempre: firmada o no, el trabajador tiene que poder leer lo que firmó. */}
+      <p className="text-sm whitespace-pre-line" style={{ color: 'var(--text)' }}>
         {rec.texto}
       </p>
 
@@ -219,6 +220,8 @@ export default function MiSaludPage() {
 
   const recomendacionesPublicadas = datos.recomendaciones
   const citasOrden = [...datos.citas].sort((a, b) => b.fecha.localeCompare(a.fecha))
+  // Un examen con otro del mismo tipo encima se muestra como reemplazado, no vencido.
+  const reemplazos = reemplazosDeExamenes(datos.examenes)
 
   return (
     <div className="p-6 max-w-4xl">
@@ -276,7 +279,7 @@ export default function MiSaludPage() {
                 {datos.examenes.map(e => {
                   const tipo = TIPOS_EXAMEN.find(t => t.id === e.tipo)
                   const concepto = CONCEPTOS.find(c => c.id === e.concepto)
-                  const vig = e.estado === 'realizado' ? vigencia(e.vence) : null
+                  const vig = e.estado === 'realizado' ? vigencia(e.vence, undefined, reemplazos.get(e.id) ?? null) : null
                   return (
                     <tr key={e.id} style={{ borderBottom: '1px solid var(--border)' }}>
                       <td className="px-3 py-2.5" style={{ color: 'var(--text)' }}>

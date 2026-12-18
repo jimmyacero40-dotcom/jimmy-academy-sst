@@ -51,13 +51,14 @@ export const DIAS_AVISO = 60
 /** Dentro de cuántos días es «programar ya» (la matriz del Excel usa 30). */
 export const DIAS_PROGRAMAR = 30
 
-export type Vigencia = 'vigente' | 'por_vencer' | 'vencido' | 'sin_examen'
+export type Vigencia = 'vigente' | 'por_vencer' | 'vencido' | 'sin_examen' | 'reemplazado'
 
 export const VIGENCIA: Record<Vigencia, { label: string; color: string }> = {
   vigente: { label: 'Vigente', color: '#10B981' },
   por_vencer: { label: 'Por vencer', color: '#F59E0B' },
   vencido: { label: 'Vencido', color: '#EF4444' },
   sin_examen: { label: 'Sin examen', color: '#64748B' },
+  reemplazado: { label: 'Reemplazado', color: '#6366F1' },
 }
 
 /** Hoy en Colombia como 'YYYY-MM-DD', sin que la zona horaria del navegador lo corra. */
@@ -111,16 +112,60 @@ export function ddmmyyyy(iso: string): string {
   return `${d}/${m}/${y}`
 }
 
-export type NivelAlerta = 'vencido' | 'programar' | 'proximo' | 'vigente' | 'sin_fecha'
+export type NivelAlerta = 'vencido' | 'programar' | 'proximo' | 'vigente' | 'sin_fecha' | 'reemplazado'
 
 export interface Alerta { dias: number | null; nivel: NivelAlerta; texto: string }
 
 /**
+ * Un examen queda reemplazado cuando la misma persona se hace otro del mismo
+ * tipo después. Desde el día en que llega el nuevo, el viejo ya no puede estar
+ * vencido ni vigente: su contador se detiene ahí. Devuelve, por id del examen,
+ * la fecha del examen que lo reemplaza. Los de tipo «otro» se comparan por nombre.
+ */
+export interface ExamenParaReemplazo {
+  id: string
+  user_id?: string
+  tipo: string
+  nombre?: string | null
+  estado: string
+  fecha_realizado: string | null
+}
+
+export function reemplazosDeExamenes(examenes: ExamenParaReemplazo[]): Map<string, string> {
+  const grupos = new Map<string, ExamenParaReemplazo[]>()
+  for (const e of examenes) {
+    if (e.estado !== 'realizado' || !e.fecha_realizado) continue
+    const tipo = e.tipo === 'otro' ? `otro:${(e.nombre ?? '').trim().toLowerCase()}` : e.tipo
+    const clave = `${e.user_id ?? ''}|${tipo}`
+    if (!grupos.has(clave)) grupos.set(clave, [])
+    grupos.get(clave)!.push(e)
+  }
+  const reemplazos = new Map<string, string>()
+  for (const g of grupos.values()) {
+    g.sort((a, b) => a.fecha_realizado!.slice(0, 10).localeCompare(b.fecha_realizado!.slice(0, 10)))
+    for (let i = 0; i < g.length - 1; i++) {
+      const viejo = g[i].fecha_realizado!.slice(0, 10)
+      const nuevo = g[i + 1].fecha_realizado!.slice(0, 10)
+      if (nuevo > viejo) reemplazos.set(g[i].id, nuevo)
+    }
+  }
+  return reemplazos
+}
+
+/**
  * La misma regla que la columna ALERTA de la matriz: vencido, programar ya
  * (30 días o menos), próximo (60 días o menos) o vigente. El texto es el mismo.
+ * Si el examen ya fue reemplazado, no vence: queda congelado el día del reemplazo.
  */
-export function alertaExamen(proximo: string | null, hoy: string = hoyBogota()): Alerta {
+export function alertaExamen(proximo: string | null, hoy: string = hoyBogota(), reemplazadoEl: string | null = null): Alerta {
   if (!proximo) return { dias: null, nivel: 'sin_fecha', texto: '' }
+  if (reemplazadoEl) {
+    return {
+      dias: diasEntre(reemplazadoEl, proximo),
+      nivel: 'reemplazado',
+      texto: `REEMPLAZADO el ${ddmmyyyy(reemplazadoEl)} por el examen nuevo`,
+    }
+  }
   const dias = diasEntre(hoy, proximo)
   if (dias < 0) return { dias, nivel: 'vencido', texto: `VENCIDO hace ${Math.abs(dias)} días (venció ${ddmmyyyy(proximo)})` }
   if (dias <= DIAS_PROGRAMAR) return { dias, nivel: 'programar', texto: `PROGRAMAR YA - vence ${ddmmyyyy(proximo)}` }
@@ -129,8 +174,9 @@ export function alertaExamen(proximo: string | null, hoy: string = hoyBogota()):
 }
 
 /** Vigencia para las tarjetas de resumen, a partir de la misma alerta. */
-export function vigencia(vence: string | null | undefined, hoy: string = hoyBogota()): Vigencia {
-  const nivel = alertaExamen(vence ?? null, hoy).nivel
+export function vigencia(vence: string | null | undefined, hoy: string = hoyBogota(), reemplazadoEl: string | null = null): Vigencia {
+  const nivel = alertaExamen(vence ?? null, hoy, reemplazadoEl).nivel
+  if (nivel === 'reemplazado') return 'reemplazado'
   if (nivel === 'vencido') return 'vencido'
   if (nivel === 'programar' || nivel === 'proximo') return 'por_vencer'
   return 'vigente'

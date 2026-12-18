@@ -18,7 +18,7 @@ import { useRol } from '@/lib/usar-rol'
 import { HeartPulse, Plus, Search, X, Loader2, Pencil, Trash2, Send, FileCheck2, Download, Upload } from 'lucide-react'
 import {
   TIPOS_EXAMEN, CONCEPTOS, TIPOS_RECOMENDACION, ESTADOS_RECOMENDACION, ESTADOS_CITA,
-  proximoExamen, alertaExamen, hoyBogota, fmtFecha, fmtFechaHora, ddmmyyyy, type Alerta, type NivelAlerta,
+  proximoExamen, alertaExamen, reemplazosDeExamenes, hoyBogota, fmtFecha, fmtFechaHora, ddmmyyyy, type Alerta, type NivelAlerta,
   BLOQUES_CARGO, EXAMENES_CARGO, ETIQUETA_EXAMEN_CARGO, ACCIONES_EXAMEN, idDeAccion,
 } from '@/lib/salud'
 
@@ -67,6 +67,7 @@ const COLOR_ALERTA: Record<NivelAlerta, string> = {
   proximo: '#2563EB',
   vigente: '#059669',
   sin_fecha: '#64748B',
+  reemplazado: '#6366F1',
 }
 
 async function pedir(metodo: string, url: string, cuerpo?: unknown): Promise<{ ok: boolean; data: any; error?: string }> {
@@ -1253,11 +1254,13 @@ export default function MatrizExamenesMedicosPage() {
   const examenesRealizados = useMemo(() => {
     if (!datos) return []
     const activos = new Set(datos.trabajadores.map(t => t.id))
+    // Un examen que ya tiene otro del mismo tipo encima no se cuenta como vencido.
+    const reemplazos = reemplazosDeExamenes(datos.examenes)
     return datos.examenes
       .filter(e => e.estado === 'realizado' && e.fecha_realizado && activos.has(e.user_id))
       .map(e => {
         const prox = proximoExamen(e.fecha_realizado, e.vence, mesesDe(e.user_id))
-        return { examen: e, prox, alerta: alertaExamen(prox, hoy) as Alerta }
+        return { examen: e, prox, alerta: alertaExamen(prox, hoy, reemplazos.get(e.id) ?? null) as Alerta }
       })
   }, [datos, hoy, catalogo])
 

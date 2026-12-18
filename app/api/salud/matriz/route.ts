@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { requierePermiso } from '@/lib/get-company'
 import { exportarMatrizSalud, leerMatrizSalud, nombreDeTipo, type FilaExportar } from '@/lib/salud-matriz'
-import { hoyBogota, sumarMesesISO } from '@/lib/salud'
+import { hoyBogota, sumarMesesISO, reemplazosDeExamenes } from '@/lib/salud'
 import { publicarRecomendacionDelExamen } from '@/lib/salud-recomendacion-sync'
 
 /**
@@ -24,7 +24,7 @@ export async function GET() {
     supabase.from('users').select('id, name, cedula, cargo, cargo_id')
       .eq('company_id', companyId).eq('role', 'worker').eq('active', true).is('retired_at', null),
     supabase.from('salud_examenes')
-      .select('user_id, tipo, nombre, fecha_realizado, vence, cargo, recomendaciones, accion, seguimiento')
+      .select('id, user_id, tipo, nombre, estado, fecha_realizado, vence, cargo, recomendaciones, accion, seguimiento')
       .eq('company_id', companyId).eq('estado', 'realizado').not('fecha_realizado', 'is', null),
   ])
   if (usuarios.error || examenes.error) {
@@ -38,11 +38,14 @@ export async function GET() {
   const mesesDeCargo = new Map((cargos ?? []).map((c: any) => [c.id, c.periodicidad_meses]))
 
   const persona = new Map((usuarios.data ?? []).map((u: any) => [u.id, u]))
+  // Un examen reemplazado por otro del mismo tipo no sale como vencido.
+  const reemplazos = reemplazosDeExamenes((examenes.data ?? []) as any[])
   const filas: FilaExportar[] = (examenes.data ?? [])
     .filter((e: any) => persona.has(e.user_id))
     .map((e: any) => {
       const u: any = persona.get(e.user_id)
       return {
+        reemplazado_el: reemplazos.get(e.id) ?? null,
         nombre: u.name ?? '',
         cedula: String(u.cedula ?? '').replace(/\D/g, ''),
         cargo: e.cargo ?? u.cargo ?? null,

@@ -21,6 +21,8 @@ export interface FilaExportar {
   tipo: string
   nombre_examen: string
   vence: string | null
+  /** Si otro examen del mismo tipo lo reemplazó, la fecha de ese examen nuevo. */
+  reemplazado_el?: string | null
   recomendaciones: string | null
   accion: string | null
   seguimiento: string | null
@@ -172,7 +174,7 @@ export async function exportarMatrizSalud(filas: FilaExportar[]): Promise<Buffer
   filas.forEach((f, i) => {
     const r = 6 + i
     const prox = proximoExamen(f.fecha_realizado, f.vence)
-    const alerta = alertaExamen(prox, hoy)
+    const alerta = alertaExamen(prox, hoy, f.reemplazado_el ?? null)
     const textos = [f.recomendaciones ?? '', f.accion ?? '', f.seguimiento ?? '']
     h.getRow(r).height = altoFila(textos)
 
@@ -189,8 +191,15 @@ export async function exportarMatrizSalud(filas: FilaExportar[]): Promise<Buffer
     poner(`F${r}`, etiquetaTipo, { izquierda: true })
     poner(`G${r}`, prox ? fechaExcel(prox) : '', { formato: 'dd/mm/yyyy;@' })
     // Estado en días y Alerta: fórmulas, con su resultado para quien no recalcule.
-    poner(`H${r}`, { formula: `IF($G${r}="","",$G${r}-TODAY())`, result: alerta.dias ?? '' }, { formato: '0' })
-    poner(`I${r}`, { formula: formulaAlerta(r), result: alerta.texto }, { izquierda: true })
+    // Un examen reemplazado no vence: su contador queda fijo el día del reemplazo.
+    // Por eso ahí se escribe el valor y no la fórmula, que volvería a decir VENCIDO.
+    if (f.reemplazado_el) {
+      poner(`H${r}`, alerta.dias ?? '', { formato: '0' })
+      poner(`I${r}`, alerta.texto, { izquierda: true })
+    } else {
+      poner(`H${r}`, { formula: `IF($G${r}="","",$G${r}-TODAY())`, result: alerta.dias ?? '' }, { formato: '0' })
+      poner(`I${r}`, { formula: formulaAlerta(r), result: alerta.texto }, { izquierda: true })
+    }
     poner(`J${r}`, f.recomendaciones ?? '', { izquierda: true })
     poner(`K${r}`, f.accion ?? '', { izquierda: true })
     poner(`L${r}`, f.seguimiento ?? '', { izquierda: true })
