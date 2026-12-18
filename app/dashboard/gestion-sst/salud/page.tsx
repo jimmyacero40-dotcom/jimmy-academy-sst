@@ -15,7 +15,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRol } from '@/lib/usar-rol'
-import { HeartPulse, Plus, Search, X, Loader2, Pencil, Trash2, Send, FileCheck2, Download, Upload } from 'lucide-react'
+import { HeartPulse, Plus, Search, X, Loader2, Pencil, Trash2, Send, FileCheck2, Download, Upload, FileText } from 'lucide-react'
 import {
   TIPOS_EXAMEN, CONCEPTOS, TIPOS_RECOMENDACION, ESTADOS_RECOMENDACION, ESTADOS_CITA,
   proximoExamen, alertaExamen, reemplazosDeExamenes, hoyBogota, fmtFecha, fmtFechaHora, ddmmyyyy, type Alerta, type NivelAlerta,
@@ -133,9 +133,22 @@ function textoDeAccion(id: string, otra: string): string {
   return ACCIONES_EXAMEN.find(a => a.id === id)?.etiqueta ?? ''
 }
 
+/** Baja el formato AVC-FR45 de un examen. Devuelve el mensaje de error, o null si salió bien. */
+async function bajarFR45(examenId: string): Promise<string | null> {
+  const r = await fetch(`/api/salud/fr45?examen_id=${examenId}`)
+  if (!r.ok) { const d = await r.json().catch(() => ({})); return d?.error ?? 'No se pudo generar el formato' }
+  const nombre = r.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'AVC-FR45.docx'
+  const url = URL.createObjectURL(await r.blob())
+  const a = document.createElement('a')
+  a.href = url; a.download = nombre; a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  return null
+}
+
 function ModalExamen({ trabajadores, prestadores, examen, userId, onCerrar, onGuardado }: {
   trabajadores: Trabajador[]; prestadores: Prestador[]; examen?: Examen; userId?: string; onCerrar: () => void; onGuardado: () => void
 }) {
+  const { puede } = useRol()
   const [persona, setPersona] = useState(examen?.user_id ?? userId ?? '')
   const [tipo, setTipo] = useState(examen?.tipo ?? 'periodico')
   const [nombre, setNombre] = useState(examen?.nombre ?? '')
@@ -164,13 +177,20 @@ function ModalExamen({ trabajadores, prestadores, examen, userId, onCerrar, onGu
   async function bajarFormato() {
     if (!examen) return
     setError(null)
-    const r = await fetch(`/api/salud/fr45?examen_id=${examen.id}`)
-    if (!r.ok) { const d = await r.json().catch(() => ({})); setError(d?.error ?? 'No se pudo generar el formato'); return }
-    const nombre = r.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'AVC-FR45.docx'
-    const url = URL.createObjectURL(await r.blob())
-    const a = document.createElement('a')
-    a.href = url; a.download = nombre; a.click()
-    URL.revokeObjectURL(url)
+    const err = await bajarFR45(examen.id)
+    if (err) setError(err)
+  }
+
+  /** Borrar queda aquí dentro, no en la fila, para no borrar por error. */
+  async function eliminar() {
+    if (!examen) return
+    const nombre = trabajadores.find(t => t.id === examen.user_id)?.name ?? 'esta persona'
+    if (!confirm(`¿Eliminar el examen de ${nombre} del ${fmtFecha(examen.fecha_realizado)}? No tiene vuelta atrás. Las recomendaciones que salieron de él se conservan.`)) return
+    setGuardando(true); setError(null)
+    const r = await pedir('DELETE', `/api/salud/examenes?id=${examen.id}`)
+    setGuardando(false)
+    if (!r.ok) { setError(r.error ?? 'No se pudo eliminar'); return }
+    onGuardado()
   }
 
   async function guardar() {
@@ -281,6 +301,15 @@ function ModalExamen({ trabajadores, prestadores, examen, userId, onCerrar, onGu
           style={{ border: '1px solid var(--border)', color: 'var(--text)' }}><Download size={14} /> Bajar formato AVC-FR45 (PDF)</button>
       )}
       {error && <p className="text-xs mt-1" style={{ color: '#EF4444' }}>{error}</p>}
+      {examen && puede('sst.salud.examen.eliminar') && (
+        <div className="pt-3 mb-2" style={{ borderTop: '1px solid var(--border)' }}>
+          <button type="button" onClick={eliminar} disabled={guardando}
+            className="px-3 py-2 rounded-md text-sm font-semibold inline-flex items-center gap-2 disabled:opacity-50"
+            style={{ border: '1px solid rgba(239,68,68,0.4)', color: '#EF4444' }}>
+            <Trash2 size={14} /> Eliminar este examen
+          </button>
+        </div>
+      )}
       <Botones onCancelar={onCerrar} onGuardar={guardar} guardando={guardando} etiqueta="Guardar" />
     </Dialogo>
   )
@@ -1356,11 +1385,9 @@ export default function MatrizExamenesMedicosPage() {
     else cargar()
   }
 
-  async function eliminarExamen(e: Examen) {
-    if (!confirm(`¿Eliminar el examen de ${nombreDe(e.user_id)} del ${fmtFecha(e.fecha_realizado)}? No tiene vuelta atrás. Las recomendaciones que salieron de él se conservan.`)) return
-    const r = await pedir('DELETE', `/api/salud/examenes?id=${e.id}`)
-    if (!r.ok) setAviso(r.error ?? 'No se pudo eliminar')
-    else cargar()
+  async function descargarFormato(e: Examen) {
+    const err = await bajarFR45(e.id)
+    if (err) setAviso(err)
   }
 
   async function subirMatriz(archivo: File) {
@@ -1570,8 +1597,8 @@ export default function MatrizExamenesMedicosPage() {
                       <td className="px-3 py-2.5" style={{ color: 'var(--text-dim)', minWidth: 140 }}>{f.examen.accion ?? ''}</td>
                       <td className="px-3 py-2.5 whitespace-pre-line" style={{ color: 'var(--text-dim)', minWidth: 200 }}>{f.examen.seguimiento ?? ''}</td>
                       <td className="px-3 py-2.5 whitespace-nowrap">
+                        {puede('sst.salud.ver') && f.examen.recomendaciones?.trim() && <button onClick={() => descargarFormato(f.examen)} className="p-1" title="Bajar formato AVC-FR45 (PDF)"><FileText size={13} /></button>}
                         {puede('sst.salud.examen.editar') && <button onClick={() => setVentana({ tipo: 'examen', examen: f.examen })} className="p-1" title="Editar"><Pencil size={13} /></button>}
-                        {puede('sst.salud.examen.eliminar') && <button onClick={() => eliminarExamen(f.examen)} className="p-1" title="Eliminar" style={{ color: '#EF4444' }}><Trash2 size={13} /></button>}
                       </td>
                     </tr>
                   )
