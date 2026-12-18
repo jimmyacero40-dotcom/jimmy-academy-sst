@@ -105,6 +105,19 @@ function fecha(iso: string): string {
   return new Date(iso).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })
 }
 
+/**
+ * El mes que cubre el rango, solo si lo cubre entero: del día 1 al último, o
+ * del día 1 a hoy cuando es el mes en curso. Si no, el campo queda vacío para
+ * no mostrar un mes que no es el periodo que se está viendo.
+ */
+function mesDelRango(desde: string, hasta: string): string {
+  const m = desde.slice(0, 7)
+  if (!desde.endsWith('-01') || hasta.slice(0, 7) !== m) return ''
+  if (hasta === hoyCol()) return m
+  const ultimo = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).getUTCDate()
+  return hasta.slice(8) === String(ultimo).padStart(2, '0') ? m : ''
+}
+
 /** Una fecha 'YYYY-MM-DD' escrita en palabras: «1 de diciembre de 2026». */
 function fechaLarga(dia: string): string {
   return new Date(`${dia}T12:00:00`).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -353,7 +366,7 @@ export default function EntregasPage() {
             <div>
               <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5"
                 style={{ color: 'var(--text-faint)' }}>Mes</label>
-              <input type="month" value={desde.slice(0, 7)} onChange={e => elegirMes(e.target.value)}
+              <input type="month" value={mesDelRango(desde, hasta)} onChange={e => elegirMes(e.target.value)}
                 className={inp} style={{ ...estilo, width: 150 }} />
             </div>
             <button onClick={() => { setDesde(hoyCol()); setHasta(hoyCol()) }}
