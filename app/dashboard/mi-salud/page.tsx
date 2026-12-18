@@ -330,9 +330,16 @@ export default function MiSaludPage() {
               <span className="block text-xs font-semibold mb-1" style={{ color: 'var(--text-dim)' }}>Es por una recomendación (opcional)</span>
               <select className={CAMPO} value={recId} onChange={e => setRecId(e.target.value)}>
                 <option value="">No es por ninguna</option>
-                {recomendacionesPublicadas.map(r => (
-                  <option key={r.id} value={r.id}>{r.texto.slice(0, 80)}</option>
-                ))}
+                {recomendacionesPublicadas.map(r => {
+                  // Tipo y fecha de emisión para distinguirla; el texto se resume en una línea.
+                  const tipo = TIPOS_RECOMENDACION.find(t => t.id === r.tipo)?.label ?? 'Recomendación'
+                  const resumen = r.texto.replace(/\s+/g, ' ').trim()
+                  return (
+                    <option key={r.id} value={r.id}>
+                      {`${tipo} del ${fmtFecha(r.fecha_emision)}: ${resumen.length > 70 ? resumen.slice(0, 70).trimEnd() + '…' : resumen}`}
+                    </option>
+                  )
+                })}
               </select>
             </label>
           )}
