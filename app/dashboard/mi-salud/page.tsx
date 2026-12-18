@@ -262,7 +262,7 @@ export default function MiSaludPage() {
         ))}
       </Seccion>
 
-      <Seccion titulo="Mis exámenes médicos" ayuda="El último examen de cada tipo, con su vencimiento.">
+      <Seccion titulo="Mis exámenes médicos" ayuda="Sus exámenes con su vencimiento. Cada examen nuevo reemplaza al anterior.">
         {datos.examenes.length === 0 ? (
           <p className="text-sm" style={{ color: 'var(--text-dim)' }}>Todavía no hay exámenes registrados.</p>
         ) : (

@@ -117,10 +117,12 @@ export type NivelAlerta = 'vencido' | 'programar' | 'proximo' | 'vigente' | 'sin
 export interface Alerta { dias: number | null; nivel: NivelAlerta; texto: string }
 
 /**
- * Un examen queda reemplazado cuando la misma persona se hace otro del mismo
- * tipo después. Desde el día en que llega el nuevo, el viejo ya no puede estar
- * vencido ni vigente: su contador se detiene ahí. Devuelve, por id del examen,
- * la fecha del examen que lo reemplaza. Los de tipo «otro» se comparan por nombre.
+ * Cada examen que llega reemplaza al anterior de la misma persona: el de
+ * ingreso lo reemplaza el periódico, y el periódico el siguiente. Desde el día
+ * en que llega el nuevo, el viejo ya no puede estar vencido ni vigente: su
+ * contador se detiene ahí. Devuelve, por id del examen, la fecha del examen
+ * que lo reemplaza. Los de tipo «otro» (por ejemplo una audiometría) son
+ * exámenes aparte: solo se reemplazan entre ellos cuando tienen el mismo nombre.
  */
 export interface ExamenParaReemplazo {
   id: string
@@ -135,8 +137,8 @@ export function reemplazosDeExamenes(examenes: ExamenParaReemplazo[]): Map<strin
   const grupos = new Map<string, ExamenParaReemplazo[]>()
   for (const e of examenes) {
     if (e.estado !== 'realizado' || !e.fecha_realizado) continue
-    const tipo = e.tipo === 'otro' ? `otro:${(e.nombre ?? '').trim().toLowerCase()}` : e.tipo
-    const clave = `${e.user_id ?? ''}|${tipo}`
+    const familia = e.tipo === 'otro' ? `otro:${(e.nombre ?? '').trim().toLowerCase()}` : 'general'
+    const clave = `${e.user_id ?? ''}|${familia}`
     if (!grupos.has(clave)) grupos.set(clave, [])
     grupos.get(clave)!.push(e)
   }
