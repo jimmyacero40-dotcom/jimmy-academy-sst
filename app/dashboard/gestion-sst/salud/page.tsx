@@ -1385,6 +1385,12 @@ export default function MatrizExamenesMedicosPage() {
     else cargar()
   }
 
+  /** La carta de la recomendación es el formato AVC-FR45 de su examen. */
+  async function descargarCarta(examenId: string) {
+    const err = await bajarFR45(examenId)
+    if (err) setAviso(err)
+  }
+
   async function descargarFormato(e: Examen) {
     const err = await bajarFR45(e.id)
     if (err) setAviso(err)
@@ -1687,6 +1693,9 @@ export default function MatrizExamenesMedicosPage() {
                           {puede('sst.salud.recomendacion.editar') && <button onClick={() => setVentana({ tipo: 'recomendacion', recomendacion: r })} className="p-1" title="Editar"><Pencil size={13} /></button>}
                           {puede('sst.salud.recomendacion.eliminar') && <button onClick={() => eliminarRecomendacion(r)} className="p-1" title="Eliminar" style={{ color: '#EF4444' }}><Trash2 size={13} /></button>}
                         </>
+                      )}
+                      {r.examen_id && puede('sst.salud.ver') && (
+                        <button onClick={() => descargarCarta(r.examen_id as string)} className="p-1 mr-1" title="Bajar carta de resultados (AVC-FR45, PDF)"><FileText size={13} /></button>
                       )}
                       {r.estado === 'por_firmar' && (
                         <>
