@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { requierePermiso, getCurrentUser } from '@/lib/get-company'
+import { requierePermisoAdmin } from '@/lib/get-company'
 import { personasDePerfil, normaliza } from '@/lib/perfiles-personas'
 
 async function mio(id: string, companyId: string) {
@@ -14,7 +15,7 @@ async function mio(id: string, companyId: string) {
  * para poder escoger de una lista en vez de escribirlos a mano.
  */
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
-  const { authorized, companyId } = await requierePermiso('formacion.ver')
+  const { authorized, companyId } = await requierePermisoAdmin('formacion.ver')
   if (!authorized || !companyId) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   if (!(await mio(params.id, companyId))) {
     return NextResponse.json({ error: 'Perfil no encontrado' }, { status: 404 })

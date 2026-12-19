@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getActiveCompanyId, getCurrentUser, requierePermiso } from '@/lib/get-company'
+import { requierePermisoAdmin } from '@/lib/get-company'
 
 // Returns all certificate sessions grouped by (course title, issued date)
 export async function GET() {
-  const autorizacion = await requierePermiso('formacion.ver')
+  const autorizacion = await requierePermisoAdmin('formacion.ver')
   if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const user = await getCurrentUser()
   if (!user)
@@ -14,7 +15,7 @@ export async function GET() {
 
   let query = supabase
     .from('certificates')
-    .select('course, issued, training_id')
+    .select('course, issued')
     .order('issued', { ascending: false })
 
   if (companyId) query = query.eq('company_id', companyId)
@@ -29,7 +30,7 @@ export async function GET() {
     if (map.has(key)) {
       map.get(key)!.count++
     } else {
-      map.set(key, { course: c.course, date: c.issued || 'sin-fecha', trainingId: c.training_id || null, count: 1 })
+      map.set(key, { course: c.course, date: c.issued || 'sin-fecha', trainingId: null, count: 1 })
     }
   }
 

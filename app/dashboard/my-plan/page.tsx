@@ -76,20 +76,10 @@ export default function MyPlanPage() {
       fetch('/api/enrollments').then(r => r.ok ? r.json() : []),
       fetch('/api/certificates').then(r => r.ok ? r.json() : []),
     ]).then(([enr, c]: [Enrollment[], Certificate[]]) => {
-      // If a certificate exists for a training title, mark that enrollment as
-      // completed regardless of what the DB status says. This corrects enrollments
-      // that stayed in_progress because training_id was missing from the cert POST.
-      const certTitles = new Set<string>(c.map(cert => cert.course.trim().toLowerCase()))
-      const corrected = enr.map(e => {
-        if (
-          (e.status === 'in_progress' || e.status === 'pending') &&
-          certTitles.has(e.trainings.title.trim().toLowerCase())
-        ) {
-          return { ...e, status: 'completed' as const }
-        }
-        return e
-      })
-      setEnrollments(corrected)
+      // El estado lo dice el servidor: la inscripción pasa a «completada» cuando
+      // se emite su certificado. Antes esta página marcaba como hechas las que
+      // tenían un certificado con el mismo título, aunque fuera de otra persona.
+      setEnrollments(enr)
       setCerts(c)
       setLoading(false)
     })

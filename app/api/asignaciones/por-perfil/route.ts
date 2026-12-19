@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { requierePermiso } from '@/lib/get-company'
+import { requierePermisoAdmin } from '@/lib/get-company'
 import { aQuienLeTocaPorPerfil, perfilesDePersonas } from '@/lib/perfiles-personas'
 
 /**
@@ -12,7 +13,7 @@ import { aQuienLeTocaPorPerfil, perfilesDePersonas } from '@/lib/perfiles-person
  *                          capacitación ya está en la plantilla de cada uno.
  */
 export async function GET(req: NextRequest) {
-  const { authorized, companyId } = await requierePermiso('formacion.ver')
+  const { authorized, companyId } = await requierePermisoAdmin('formacion.ver')
   if (!authorized || !companyId) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const trainingId = Number(req.nextUrl.searchParams.get('training_id'))

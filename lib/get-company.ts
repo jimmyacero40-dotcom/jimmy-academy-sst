@@ -149,3 +149,17 @@ export async function isOperatorOrAdmin() {
 
   return { authorized: true, user, companyId, isAdmin } as const
 }
+
+/**
+ * Como requierePermiso, pero para pantallas de administración que muestran
+ * datos de toda la empresa (listas de asistencia, perfiles, asignaciones,
+ * participantes). El rol trabajador nunca entra por aquí, aunque tenga el
+ * permiso concedido: ver a los demás no es parte de capacitarse.
+ */
+export async function requierePermisoAdmin(...permisos: string[]) {
+  const r = await requierePermiso(...permisos)
+  if (r.authorized && r.user?.role === 'worker') {
+    return { authorized: false, user: r.user, companyId: null, isAdmin: false } as const
+  }
+  return r
+}

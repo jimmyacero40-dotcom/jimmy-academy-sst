@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { isAdminOrSuper, requierePermiso } from '@/lib/get-company'
+import { requierePermisoAdmin } from '@/lib/get-company'
 import { perfilSugerido, cursosQueEncajan } from '@/lib/perfiles-sugeridos'
 import { conteoPorPerfil } from '@/lib/perfiles-personas'
 
 export async function GET() {
-  const autorizacion = await requierePermiso('formacion.ver')
+  const autorizacion = await requierePermisoAdmin('formacion.ver')
   if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
   const { authorized, companyId } = await isAdminOrSuper('formacion.ver')
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })

@@ -4,8 +4,9 @@ import { getActiveCompanyId, getCurrentUser, requierePermiso } from '@/lib/get-c
 import { tienePermiso } from '@/lib/permisos'
 
 export async function GET() {
-  const autorizacion = await requierePermiso('formacion.ver')
-  if (!autorizacion.authorized) return NextResponse.json({ error: 'No tiene permiso para esta acción' }, { status: 403 })
+  // Cualquier cuenta conectada ve sus propios certificados; la lista de toda la
+  // empresa es solo para quien administra formación. Un trabajador con
+  // formacion.ver concedido NO es administrador: antes veía los de todos.
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
 
@@ -18,10 +19,10 @@ export async function GET() {
     .select('id, user_id, company_id, code, name, cedula, course, issued, expires, duration, score, created_at')
     .order('created_at', { ascending: false })
 
-  if (companyId) query = query.eq('company_id', companyId)
-
-  // Quien no administra certificados solo ve los suyos.
-  if (!tienePermiso(user.role, (user as any).permissions, 'formacion.ver')) {
+  const administra = user.role !== 'worker' && tienePermiso(user.role, (user as any).permissions, 'formacion.ver')
+  if (administra) {
+    if (companyId) query = query.eq('company_id', companyId)
+  } else {
     query = query.eq('user_id', user.id)
   }
 
