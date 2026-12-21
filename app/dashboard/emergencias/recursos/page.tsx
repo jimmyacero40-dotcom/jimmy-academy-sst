@@ -16,6 +16,7 @@ import {
 } from '@/lib/recursos'
 import { insumosDeBotiquin } from '@/lib/inspecciones'
 import { EQUIPO_POR_PUNTO } from '@/lib/recursos'
+import { alertasDelBotiquin, dotacionIdeal, listaDeCompras } from '@/lib/botiquin-dotacion'
 import Pegado from './Pegado'
 import Ayuda from './Ayuda'
 
@@ -49,6 +50,81 @@ const VACIO = {
  * botiquín— porque un formulario que le pida «capacidad en libras» a una
  * camilla es un formulario que la gente llena con cualquier cosa.
  */
+/** El aviso de un botiquín que no tiene lo ideal de cada insumo. */
+function AvisoBotiquin({ datos }: { datos: any }) {
+  const { bajos, sinContar } = alertasDelBotiquin(datos)
+  if (!bajos.length && !sinContar) return null
+  const corto = (titulo: string) => titulo.split(' (')[0]
+  return (
+    <div className="mt-1.5 space-y-0.5">
+      {bajos.length > 0 && (
+        <p className="text-[11px] font-bold flex items-start gap-1" style={{ color: '#F87171' }}>
+          <AlertTriangle size={11} className="mt-0.5 shrink-0" />
+          <span>
+            Bajo lo ideal: {bajos.slice(0, 3).map(e => `${corto(e.titulo)} ${e.cantidad} de ${e.ideal}`).join(' · ')}
+            {bajos.length > 3 ? ` y ${bajos.length - 3} más` : ''}
+          </span>
+        </p>
+      )}
+      {sinContar > 0 && (
+        <p className="text-[10px]" style={{ color: 'var(--text-faint)' }}>
+          Sin contar: {sinContar} de {dotacionIdeal().length} insumos
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** La lista de compras de todos los botiquines activos: lo que falta para terminar de dotar. */
+function ListaComprasBotiquines({ botiquines }: { botiquines: { datos: any }[] }) {
+  const { renglones, botiquinesSinContar } = listaDeCompras(botiquines)
+  if (!botiquines.length) return null
+  return (
+    <section className="rounded-2xl p-4 mb-4" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+      <h2 className="font-black text-sm" style={{ color: 'var(--text)' }}>Lista de compras de botiquines</h2>
+      <p className="text-xs mb-3" style={{ color: 'var(--text-dim)' }}>
+        Lo que falta para dejar todos los botiquines en su ideal. Se actualiza sola cuando baja un insumo.
+      </p>
+      {renglones.length === 0 ? (
+        <p className="text-xs font-semibold" style={{ color: '#34D399' }}>
+          {botiquinesSinContar === 0
+            ? 'Todos los botiquines están completos.'
+            : 'Lo contado está completo. Falta contar los botiquines que aparecen abajo.'}
+        </p>
+      ) : (
+        <div className="overflow-x-auto rounded-xl" style={{ border: '1px solid var(--border-subtle)' }}>
+          <table className="w-full text-xs">
+            <thead>
+              <tr style={{ background: 'var(--bg)' }}>
+                <th className="px-3 py-2 text-left font-bold" style={{ color: 'var(--text-faint)' }}>Insumo</th>
+                <th className="px-3 py-2 text-right font-bold" style={{ color: 'var(--text-faint)' }}>Comprar</th>
+                <th className="px-3 py-2 text-left font-bold" style={{ color: 'var(--text-faint)' }}>Unidad</th>
+                <th className="px-3 py-2 text-right font-bold" style={{ color: 'var(--text-faint)' }}>En botiquines</th>
+              </tr>
+            </thead>
+            <tbody>
+              {renglones.map(r => (
+                <tr key={r.id} style={{ borderTop: '1px solid var(--border-subtle)' }}>
+                  <td className="px-3 py-2 font-semibold" style={{ color: 'var(--text)' }}>{r.titulo.split(' (')[0]}</td>
+                  <td className="px-3 py-2 text-right font-mono font-black" style={{ color: '#F87171' }}>{r.comprar}</td>
+                  <td className="px-3 py-2" style={{ color: 'var(--text-dim)' }}>{r.unidad}</td>
+                  <td className="px-3 py-2 text-right font-mono" style={{ color: 'var(--text-dim)' }}>{r.botiquines}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {botiquinesSinContar > 0 && (
+        <p className="text-[11px] mt-2.5" style={{ color: 'var(--text-faint)' }}>
+          {botiquinesSinContar} botiquín{botiquinesSinContar === 1 ? '' : 'es'} sin contar en algún insumo: no entran a la lista
+          hasta que se anote lo que tienen.
+        </p>
+      )}
+    </section>
+  )
+}
+
 export default function RecursosPage() {
   const [recursos, setRecursos] = useState<Recurso[]>([])
   const [sitios, setSitios] = useState<SitioCorto[]>([])
@@ -362,6 +438,10 @@ export default function RecursosPage() {
         ))}
       </div>
 
+      {(filtroTipo === '' || filtroTipo === 'botiquin') && (
+        <ListaComprasBotiquines botiquines={recursos.filter(r => r.tipo === 'botiquin' && r.estado !== 'baja')} />
+      )}
+
       {/* Filtros */}
       <div className="flex gap-2 flex-wrap mb-4">
         <div className="relative flex-1 min-w-[180px]">
@@ -463,6 +543,7 @@ export default function RecursosPage() {
                               {vig === 'vencido' ? 'Venció el ' : 'Vence el '}{r.vence_at}
                             </p>
                           )}
+                          {r.tipo === 'botiquin' && <AvisoBotiquin datos={r.datos} />}
                         </div>
                         {puedeEditar && (
                           <div className="flex flex-col gap-1 shrink-0">
