@@ -512,3 +512,33 @@ export function limpiarInsumosBotiquin(crudos: any, idsDelFormato: string[]): Re
   }
   return Object.keys(limpio).length ? limpio : null
 }
+
+/** Lo que lleva cada punto de emergencia de un reservorio. */
+export const EQUIPO_POR_PUNTO = [
+  { id: 'aro_salvavidas', titulo: 'Aro salvavidas' },
+  { id: 'cuerda_30m', titulo: 'Cuerda de 30 metros' },
+  { id: 'chaleco', titulo: 'Chaleco' },
+  { id: 'pertiga_rescate', titulo: 'Pertiga de rescate' },
+] as const
+
+/**
+ * Cuántos puntos de emergencia tiene el reservorio y cuánto equipo lleva cada uno.
+ * Solo entran números válidos; lo que se deje en blanco no se guarda.
+ */
+export function limpiarPuntosReservorio(crudos: any): { puntos_emergencia?: number; equipo_por_punto?: Record<string, number> } {
+  const out: { puntos_emergencia?: number; equipo_por_punto?: Record<string, number> } = {}
+  const pts = crudos?.puntos_emergencia
+  if (pts !== undefined && pts !== null && String(pts).trim() !== '') {
+    const n = Number(String(pts).replace(',', '.'))
+    if (Number.isFinite(n) && n >= 0) out.puntos_emergencia = Math.floor(n)
+  }
+  const equipo: Record<string, number> = {}
+  for (const e of EQUIPO_POR_PUNTO) {
+    const v = crudos?.equipo_por_punto?.[e.id]
+    if (v === undefined || v === null || String(v).trim() === '') continue
+    const n = Number(String(v).replace(',', '.'))
+    if (Number.isFinite(n) && n >= 0) equipo[e.id] = n
+  }
+  if (Object.keys(equipo).length) out.equipo_por_punto = equipo
+  return out
+}

@@ -15,6 +15,7 @@ import {
   type Recurso, type CampoPropio,
 } from '@/lib/recursos'
 import { insumosDeBotiquin } from '@/lib/inspecciones'
+import { EQUIPO_POR_PUNTO } from '@/lib/recursos'
 import Pegado from './Pegado'
 import Ayuda from './Ayuda'
 
@@ -595,6 +596,52 @@ export default function RecursosPage() {
                   </p>
                 </div>
               )}
+
+              {/* Los puntos de emergencia del reservorio y lo que lleva cada uno. */}
+              {form.tipo === 'reservorio' && (() => {
+                const pts = Number(form.datos.puntos_emergencia) || 0
+                const eq = form.datos.equipo_por_punto ?? {}
+                const poner = (cambio: Record<string, any>) => setForm(f => ({
+                  ...f, datos: { ...f.datos, ...cambio },
+                }))
+                return (
+                  <div className="rounded-xl p-3"
+                    style={{ background: 'var(--bg-card-hover)', border: '1px solid var(--border)' }}>
+                    <p className="text-xs font-bold mb-1" style={{ color: 'var(--text-dim)' }}>
+                      Puntos de emergencia
+                    </p>
+                    <p className="text-[11px] mb-2.5" style={{ color: 'var(--text-faint)' }}>
+                      Cuántos puntos de emergencia tiene el reservorio y qué lleva cada uno.
+                    </p>
+                    <label className="block text-[11px] font-semibold mb-2" style={{ color: 'var(--text-dim)' }}>
+                      Número de puntos
+                      <input type="number" min="0" inputMode="numeric"
+                        value={form.datos.puntos_emergencia ?? ''}
+                        onChange={e => poner({ puntos_emergencia: e.target.value })}
+                        className={campo} style={estiloCampo} />
+                    </label>
+                    <p className="text-[11px] font-semibold mb-1.5" style={{ color: 'var(--text-dim)' }}>
+                      Por cada punto
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {EQUIPO_POR_PUNTO.map(e => (
+                        <label key={e.id} className="block text-[11px] font-semibold" style={{ color: 'var(--text-dim)' }}>
+                          {e.titulo}
+                          <input type="number" min="0" inputMode="numeric"
+                            value={eq[e.id] ?? ''}
+                            onChange={ev => poner({ equipo_por_punto: { ...eq, [e.id]: ev.target.value } })}
+                            className={campo} style={estiloCampo} />
+                        </label>
+                      ))}
+                    </div>
+                    {pts > 0 && (
+                      <p className="text-[11px] mt-2.5" style={{ color: 'var(--text-faint)' }}>
+                        En total: {EQUIPO_POR_PUNTO.map(e => `${pts * (Number(eq[e.id]) || 0)} ${e.titulo.toLowerCase()}`).join(' · ')}
+                      </p>
+                    )}
+                  </div>
+                )
+              })()}
 
               {/* El contenido del botiquín, con su vencimiento.
                   Se anota una vez aquí y la inspección lo trae solo: en
