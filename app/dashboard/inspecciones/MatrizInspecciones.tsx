@@ -205,7 +205,7 @@ export default function MatrizInspecciones({ formatos, inspecciones, puedeEditar
                         <td className="px-2 py-2 font-mono" style={{ color: 'var(--text-faint)' }}>{f.n}</td>
                         <td className="px-2 py-2 font-semibold" style={{ color: 'var(--text)' }} title={f.aplicado_a}>{f.inspeccion}</td>
                         <td className="px-2 py-2" style={{ color: 'var(--text-dim)' }}>{f.frecuencia}</td>
-                        <td className="px-2 py-2 font-mono" style={{ color: 'var(--text-dim)' }}>{codigoDeFormato(f.formato) ?? '—'}</td>
+                        <td className="px-2 py-2 font-mono whitespace-nowrap" style={{ color: 'var(--text-dim)' }}>{codigoDeFormato(f.formato) ?? '—'}</td>
                         {MESES_CORTOS.map((_, i) => {
                           const mes = i + 1
                           const marcado = mesesDe(f.n).includes(mes)
