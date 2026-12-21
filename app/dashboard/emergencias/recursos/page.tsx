@@ -52,8 +52,8 @@ const VACIO = {
  */
 /** El aviso de un botiquín que no tiene lo ideal de cada insumo. */
 function AvisoBotiquin({ datos }: { datos: any }) {
-  const { bajos, sinContar } = alertasDelBotiquin(datos)
-  if (!bajos.length && !sinContar) return null
+  const { bajos } = alertasDelBotiquin(datos)
+  if (!bajos.length) return null
   const corto = (titulo: string) => titulo.split(' (')[0]
   return (
     <div className="mt-1.5 space-y-0.5">
@@ -61,14 +61,9 @@ function AvisoBotiquin({ datos }: { datos: any }) {
         <p className="text-[11px] font-bold flex items-start gap-1" style={{ color: '#F87171' }}>
           <AlertTriangle size={11} className="mt-0.5 shrink-0" />
           <span>
-            Bajo lo ideal: {bajos.slice(0, 3).map(e => `${corto(e.titulo)} ${e.cantidad} de ${e.ideal}`).join(' · ')}
+            Comprar: {bajos.slice(0, 3).map(e => `${e.falta} ${e.unidad} de ${corto(e.titulo)} (tiene ${e.cantidad} de ${e.ideal})`).join(' · ')}
             {bajos.length > 3 ? ` y ${bajos.length - 3} más` : ''}
           </span>
-        </p>
-      )}
-      {sinContar > 0 && (
-        <p className="text-[10px]" style={{ color: 'var(--text-faint)' }}>
-          Sin contar: {sinContar} de {dotacionIdeal().length} insumos
         </p>
       )}
     </div>
@@ -77,7 +72,7 @@ function AvisoBotiquin({ datos }: { datos: any }) {
 
 /** La lista de compras de todos los botiquines activos: lo que falta para terminar de dotar. */
 function ListaComprasBotiquines({ botiquines }: { botiquines: { datos: any }[] }) {
-  const { renglones, botiquinesSinContar } = listaDeCompras(botiquines)
+  const { renglones } = listaDeCompras(botiquines)
   if (!botiquines.length) return null
   return (
     <section className="rounded-2xl p-4 mb-4" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
@@ -87,9 +82,7 @@ function ListaComprasBotiquines({ botiquines }: { botiquines: { datos: any }[] }
       </p>
       {renglones.length === 0 ? (
         <p className="text-xs font-semibold" style={{ color: '#34D399' }}>
-          {botiquinesSinContar === 0
-            ? 'Todos los botiquines están completos.'
-            : 'Lo contado está completo. Falta contar los botiquines que aparecen abajo.'}
+          Todos los botiquines están completos.
         </p>
       ) : (
         <div className="overflow-x-auto rounded-xl" style={{ border: '1px solid var(--border-subtle)' }}>
@@ -114,12 +107,6 @@ function ListaComprasBotiquines({ botiquines }: { botiquines: { datos: any }[] }
             </tbody>
           </table>
         </div>
-      )}
-      {botiquinesSinContar > 0 && (
-        <p className="text-[11px] mt-2.5" style={{ color: 'var(--text-faint)' }}>
-          {botiquinesSinContar} botiquín{botiquinesSinContar === 1 ? '' : 'es'} con insumos sin contar: esos insumos no entran a la lista
-          hasta que se anote cuánto hay. Lo contado sí cuenta.
-        </p>
       )}
     </section>
   )

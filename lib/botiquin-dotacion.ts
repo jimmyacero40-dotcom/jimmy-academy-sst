@@ -37,60 +37,48 @@ export function dotacionIdeal(): InsumoIdeal[] {
 }
 
 export type EstadoInsumo = InsumoIdeal & {
-  /** Lo contado, o null si nadie lo ha anotado todavía. */
-  cantidad: number | null
-  /** Cuánto falta para llegar al ideal. Cero si está completo o no se ha contado. */
+  /** Lo que se anotó. Lo que no se anota se toma como cero: no lo tiene. */
+  cantidad: number
+  /** Cuánto hay que comprar para llegar al ideal. */
   falta: number
 }
 
-/** Cada insumo del botiquín frente a su ideal, con lo que falta. */
+/**
+ * Cada insumo del botiquín frente a su ideal. Lo que no se anotó cuenta como
+ * cero: si no está anotado es porque no lo tiene, así que se compra completo.
+ */
 export function estadoDelBotiquin(datos: any): EstadoInsumo[] {
   const insumos = (datos?.insumos ?? {}) as Record<string, any>
   return dotacionIdeal().map(i => {
-    const crudo = insumos[i.id]?.cantidad
-    const cantidad = crudo === undefined || crudo === null || crudo === '' ? null : Number(crudo)
-    const falta = cantidad === null || !Number.isFinite(cantidad) ? 0 : Math.max(0, i.ideal - cantidad)
-    return { ...i, cantidad: cantidad !== null && Number.isFinite(cantidad) ? cantidad : null, falta }
+    const n = Number(insumos[i.id]?.cantidad)
+    const cantidad = Number.isFinite(n) && n > 0 ? n : 0
+    return { ...i, cantidad, falta: Math.max(0, i.ideal - cantidad) }
   })
 }
 
-/** Los insumos por debajo del ideal, y cuántos no se han contado. */
-export function alertasDelBotiquin(datos: any): { bajos: EstadoInsumo[]; sinContar: number } {
-  const estado = estadoDelBotiquin(datos)
-  return {
-    bajos: estado.filter(e => e.falta > 0),
-    sinContar: estado.filter(e => e.cantidad === null).length,
-  }
+/** Los insumos por debajo del ideal, con cuánto comprar de cada uno. */
+export function alertasDelBotiquin(datos: any): { bajos: EstadoInsumo[] } {
+  return { bajos: estadoDelBotiquin(datos).filter(e => e.falta > 0) }
 }
 
 export type RenglonCompra = InsumoIdeal & {
-  /** Cuánto hay que comprar sumando todos los botiquines contados. */
+  /** Cuánto hay que comprar sumando todos los botiquines. */
   comprar: number
   /** En cuántos botiquines falta. */
   botiquines: number
 }
 
-/**
- * La lista de compras para terminar de dotar: lo que falta de cada insumo en
- * todos los botiquines activos. Un botiquín sin contar en un insumo no entra:
- * no se sabe si le falta, y comprar a ciegas sería adivinar.
- */
-export function listaDeCompras(botiquines: { datos: any }[]): { renglones: RenglonCompra[]; botiquinesSinContar: number } {
+/** La lista de compras para terminar de dotar: lo que falta de cada insumo en todos los botiquines activos. */
+export function listaDeCompras(botiquines: { datos: any }[]): { renglones: RenglonCompra[] } {
   const renglones = new Map<string, RenglonCompra>(
     dotacionIdeal().map(i => [i.id, { ...i, comprar: 0, botiquines: 0 }]))
-  let botiquinesSinContar = 0
   for (const b of botiquines) {
-    const estado = estadoDelBotiquin(b.datos)
-    if (estado.some(e => e.cantidad === null)) botiquinesSinContar++
-    for (const e of estado) {
+    for (const e of estadoDelBotiquin(b.datos)) {
       if (e.falta <= 0) continue
       const r = renglones.get(e.id)!
       r.comprar += e.falta
       r.botiquines += 1
     }
   }
-  return {
-    renglones: [...renglones.values()].filter(r => r.comprar > 0),
-    botiquinesSinContar,
-  }
+  return { renglones: [...renglones.values()].filter(r => r.comprar > 0) }
 }
