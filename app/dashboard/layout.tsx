@@ -150,7 +150,6 @@ const ADMIN_NAV: NavEntry[] = [
     label: 'Gestión SST',
     items: [
       { href: '/dashboard/gestion-sst/reportal',       icon: FileText,      label: 'RePortal' },
-      { href: '/dashboard/gestion-sst/contratistas',  icon: FileText,      label: 'Hallazgos de contratistas', superadminOnly: true },
       // El seguimiento de lo que sale de los reportes y de la matriz de
       // mejoras. Es la pantalla donde se ve quién no ha hecho lo suyo, así
       // que la maneja el superadministrador antes de enseñarla.

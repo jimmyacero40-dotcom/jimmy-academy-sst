@@ -18,8 +18,9 @@ import {
   Table2, Loader2, AlertTriangle, Plus, X, Search, FileDown, Upload, Merge, CheckCircle,
   Users,
   Layers, Sparkles, Trash2, Check, ChevronRight, Radar as RadarIcon,
-  Inbox, ArrowRightLeft,
+  Inbox, ArrowRightLeft, ClipboardCheck, FileText,
 } from 'lucide-react'
+import HallazgosInspeccion from './HallazgosInspeccion'
 import {
   COLUMNAS, OPCIONES, MESES, TRAMOS, hoyCol, mesDe,
   diasAbierta, diasAtraso, antiguedad, alertaDe, sugerirGrupos,
@@ -63,6 +64,9 @@ export default function MatrizPage() {
   const [aviso, setAviso] = useState<string | null>(null)
   const [subiendo, setSubiendo] = useState(false)
   const [empresa, setEmpresa] = useState('')
+  // Los hallazgos de las inspecciones, antes de entrar a la matriz.
+  const [revisandoInspecciones, setRevisandoInspecciones] = useState(false)
+  const [porRevisar, setPorRevisar] = useState<number | null>(null)
 
   const [busca, setBusca] = useState('')
   const [fEstado, setFEstado] = useState('')
@@ -109,8 +113,16 @@ export default function MatrizPage() {
       .catch(() => {})
   }, [])
 
+  const contarRevision = useCallback(() => {
+    fetch('/api/inspecciones/hallazgos', { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => setPorRevisar(d ? (d.pendientes ?? []).length : null))
+      .catch(() => {})
+  }, [])
+
   useEffect(() => {
     cargar()
+    contarRevision()
     cargarSolicitudes()
     fetch('/api/companies').then(r => r.ok ? r.json() : [])
       .then((d: any[]) => setEmpresa(d?.[0]?.name ?? '')).catch(() => {})
@@ -336,6 +348,20 @@ export default function MatrizPage() {
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          <button onClick={() => setRevisandoInspecciones(true)}
+            title="Lo que las inspecciones dejaron mal, antes de entrar a la matriz. Aquí se unen los que se parecen y se pasa a la matriz lo que aplica."
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold"
+            style={{ border: '1px solid rgba(14,165,233,0.4)', color: '#0EA5E9', background: 'rgba(14,165,233,0.06)' }}>
+            <ClipboardCheck size={13} /> Hallazgos de inspecciones
+            {porRevisar !== null && porRevisar > 0 && (
+              <span className="ml-1 px-1.5 py-0.5 rounded-md text-[10px] font-black" style={{ background: '#0EA5E9', color: '#fff' }}>{porRevisar}</span>
+            )}
+          </button>
+          <Link href="/dashboard/gestion-sst/contratistas"
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold"
+            style={{ border: '1px solid var(--border)', color: 'var(--text-dim)', background: 'var(--bg-card)' }}>
+            <FileText size={13} /> Hallazgos de contratistas
+          </Link>
           <label className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold cursor-pointer"
             style={{ border: '1px solid var(--border)', color: 'var(--text-dim)', background: 'var(--bg-card)' }}>
             {subiendo ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
@@ -707,6 +733,12 @@ export default function MatrizPage() {
           </p>
         )}
       </div>
+
+      {revisandoInspecciones && (
+        <HallazgosInspeccion
+          onCerrar={() => { setRevisandoInspecciones(false); contarRevision() }}
+          onAprobado={() => { cargar(); contarRevision() }} />
+      )}
 
       {(abierto || creando) && (
         <Ficha

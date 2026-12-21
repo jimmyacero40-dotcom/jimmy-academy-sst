@@ -559,11 +559,11 @@ export async function PATCH(req: Request) {
     }
     await supabase.from('inspecciones')
       .update({ estado: 'cerrada', cerrada_at: new Date().toISOString() }).eq('id', id)
-    // Lo que salió mal se va a la Matriz de Mejoras, que es donde se le
-    // hace seguimiento. Si falla, la inspección queda cerrada igual: no se
+    // Lo que salió mal pasa a revisión (pestaña de hallazgos de inspecciones
+    // de la Matriz de Mejoras); la matriz lo recibe al aprobarlo. Si falla, la inspección queda cerrada igual: no se
     // pierde el trabajo de campo por un tropiezo de la matriz.
     try {
-      await pasarALaMatriz(companyId ?? '', completa, criterios, user)
+      await pasarARevision(companyId ?? '', completa, criterios, user)
     } catch { /* se reintenta al volver a cerrar */ }
   } else if (b?.cerrar === false) {
     await supabase.from('inspecciones')
@@ -576,84 +576,73 @@ export async function PATCH(req: Request) {
 
 
 /**
- * Pasa a la Matriz de Mejoras lo que la inspección encontró mal.
+ * Lo que la inspección encontró mal, a revisión antes de la Matriz.
  *
- * Cada criterio en no cumple se vuelve un registro, con el criterio y lo
- * que el inspector escribió al lado. El número que le toca queda guardado
- * en el plan de acción del elemento, que es la columna «N° REGISTRO MATRIZ
- * MEJORAS» de la hoja.
+ * Cada criterio en no cumple llega como pendiente a la pestaña de hallazgos
+ * de inspecciones de la Matriz de Mejoras. Ahí se revisa, se pueden unir los
+ * que se parecen y se aprueba: solo entonces se crea el registro en la matriz
+ * y el número queda en el elemento.
  *
- * No duplica: un criterio que ya tiene registro se deja como está, así que
- * volver a cerrar una inspección reabierta no llena la matriz de copias.
+ * El texto sale del criterio, y en los formatos donde el elemento tiene su
+ * propio nombre (el FR25), del nombre que escribió el inspector en ese
+ * elemento. Así no quedan hallazgos con «No cumple: .» vacío.
+ *
+ * No duplica: un criterio ya pendiente o ya en la matriz no se vuelve a
+ * meter, y lo que dejó de ser no conforme sale de la revisión.
  */
-async function pasarALaMatriz(
+async function pasarARevision(
   companyId: string, inspeccion: any, criterios: Criterio[], quien: any,
 ): Promise<void> {
   const items = inspeccion?.items ?? []
   const porId = new Map(criterios.map(c => [c.id, c]))
+  const fecha = String(inspeccion.fecha ?? new Date().toISOString()).slice(0, 10)
 
-  // El consecutivo siguiente, leído una sola vez y luego contado en memoria.
-  const { data: numeros } = await supabase.from('matriz_registros')
-    .select('numero').eq('company_id', companyId)
-  let n = Math.max(0, ...(numeros ?? [])
-    .map((x: any) => Number(String(x.numero).replace(/\D/g, '')) || 0))
-
-  const ahora = new Date().toISOString()
-  const fecha = String(inspeccion.fecha ?? ahora).slice(0, 10)
-
+  const filas: Record<string, any>[] = []
+  const vigentes = new Set<string>()
   for (const it of items) {
-    const plan: Record<string, any> = { ...(it.plan ?? {}) }
-    let cambio = false
-
     for (const [critId, marca] of Object.entries(it.respuestas ?? {})) {
       if (marca !== 'NC') continue
-      if (plan[critId]?.registro) continue      // ya tiene el suyo
+      if (it.plan?.[critId]?.registro) continue      // ya está en la matriz
       const cr = porId.get(critId)
       if (!cr) continue
 
-      n += 1
-      const numero = `R-${String(n).padStart(2, '0')}`
+      vigentes.add(`${it.id}|${critId}`)
       const nota = String(it.notas?.[critId] ?? '').trim()
+      const nombre = String(it.notas?.['titulo.' + critId] ?? '').trim()
+        || cr.titulo.replace(/\.\s*$/, '').trim()
       const donde = [it.codigo, it.ubicacion].filter(Boolean).join(' - ')
-
-      const { error } = await supabase.from('matriz_registros').insert({
+      filas.push({
         company_id: companyId,
-        numero,
-        origen_dato: 'plataforma',
-        fecha,
-        mes: fecha.slice(0, 7),
-        zona: donde || null,
+        inspeccion_id: inspeccion.id,
+        inspeccion_item_id: it.id,
+        criterio_id: critId,
+        formato_codigo: inspeccion.formato?.codigo ?? null,
+        consecutivo: inspeccion.consecutivo ?? null,
         tarea: inspeccion.formato?.nombre ?? 'Inspección',
-        // La descripción dice qué fue lo que no cumplió, no el requisito en
-        // positivo: es la misma regla de los hallazgos de contratistas.
-        // Sin doble punto cuando el criterio ya viene con el suyo.
-        descripcion: 'No cumple: ' + cr.titulo.replace(/\.\s*$/, '') + '.'
+        zona: donde || null,
+        descripcion: (nombre
+          ? 'No cumple: ' + nombre + '.'
+          : 'No cumple (elemento sin nombre' + (donde ? ' en ' + donde : '') + ').')
           + (nota ? ' ' + nota : ''),
-        origen: `${inspeccion.formato?.codigo ?? 'Inspección'} ${inspeccion.consecutivo ?? ''}`.trim(),
-        tipo_accion: 'CORRECTIVA',
-        prioridad: 'MEDIA',
-        estado: 'ABIERTA',
-        fecha_solicitud: fecha,
         responsable: inspeccion.responsable_lugar || null,
-        creado_por: quien?.id ?? null,
-        creado_por_nombre: quien?.name ?? null,
-        editado_at: ahora,
-        movido_at: ahora,
+        fecha,
       })
-      if (error) continue
-
-      plan[critId] = {
-        ...(plan[critId] ?? {}),
-        actividad: plan[critId]?.actividad ?? cr.titulo,
-        responsable: plan[critId]?.responsable ?? (inspeccion.responsable_lugar || null),
-        registro: numero,
-      }
-      cambio = true
     }
+  }
+  if (filas.length) {
+    await supabase.from('inspeccion_hallazgos')
+      .upsert(filas, { onConflict: 'inspeccion_item_id,criterio_id', ignoreDuplicates: true })
+  }
 
-    if (cambio) {
-      await supabase.from('inspeccion_items').update({ plan }).eq('id', it.id)
-    }
+  // Lo que ya no es no conforme y sigue sin revisar sale de la lista.
+  const { data: pendientes } = await supabase.from('inspeccion_hallazgos')
+    .select('id, inspeccion_item_id, criterio_id')
+    .eq('inspeccion_id', inspeccion.id).eq('estado', 'pendiente')
+  const sobran = (pendientes ?? [])
+    .filter((p: any) => !vigentes.has(`${p.inspeccion_item_id}|${p.criterio_id}`))
+    .map((p: any) => p.id)
+  if (sobran.length) {
+    await supabase.from('inspeccion_hallazgos').delete().in('id', sobran)
   }
 }
 
