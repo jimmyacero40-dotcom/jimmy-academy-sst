@@ -8,7 +8,9 @@
 
 import type { FilaMatriz } from './matriz-inspecciones'
 
-export const MATRIZ_SEMILLA: Record<number, FilaMatriz[]> = {
+type SemillaFila = Omit<FilaMatriz, 'frecuencia_id'>
+
+export const MATRIZ_SEMILLA: Record<number, SemillaFila[]> = {
   2026: [
     {
       "n": 1,

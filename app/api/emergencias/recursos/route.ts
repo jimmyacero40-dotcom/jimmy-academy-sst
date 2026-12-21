@@ -2,15 +2,31 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId, requierePermiso } from '@/lib/get-company'
 import { puedeUsuario } from '@/lib/permisos'
-import { TIPOS, PERIODICIDADES, ESTADOS, codigoSiguiente, tipoDe } from '@/lib/recursos'
+import { TIPOS, ESTADOS, codigoSiguiente, tipoDe } from '@/lib/recursos'
+import { anioEnCurso, filaDe, FILA_DE_TIPO, periodicidadDeFrecuencia } from '@/lib/matriz-inspecciones'
+import { leerMatriz } from '@/lib/matriz-inspecciones-servidor'
 
 export const dynamic = 'force-dynamic'
 
 // Dar de baja un recurso es borrarlo del inventario para siempre.
 
 const ID_TIPOS = TIPOS.map(t => t.id) as string[]
-const ID_PERIODOS = PERIODICIDADES.map(p => p.id) as string[]
 const ID_ESTADOS = ESTADOS.map(e => e.id) as string[]
+
+/**
+ * La periodicidad de cada tipo de recurso sale de la matriz de inspecciones
+ * del año en curso. Es una sola fecha: si se cambia en la matriz, cambia aquí.
+ * Los tipos que la matriz no programa no aparecen y conservan la suya.
+ */
+async function periodicidadesDelAnio(companyId: string): Promise<Map<string, string>> {
+  const m = await leerMatriz(supabase, companyId, anioEnCurso())
+  const porTipo = new Map<string, string>()
+  for (const [tipo, n] of Object.entries(FILA_DE_TIPO)) {
+    const p = periodicidadDeFrecuencia(filaDe(m.filas, n)?.frecuencia_id ?? null)
+    if (p) porTipo.set(tipo, p)
+  }
+  return porTipo
+}
 
 /** Lo que de verdad entra a la base, filtrado contra el catálogo del tipo. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -77,10 +93,12 @@ export async function GET(req: Request) {
   const fincaDe = new Map<string, string>()
   for (const f of fincas ?? []) fincaDe.set((f as any).id, (f as any).nombre)
 
+  const perTipo = await periodicidadesDelAnio(companyId)
   let lista = (recursos ?? []).map((r: any) => {
     const s = r.sitio_id ? sitioDe.get(r.sitio_id) : null
     return {
       ...r,
+      periodicidad: perTipo.get(r.tipo) ?? r.periodicidad,
       sitio_nombre: s?.nombre ?? null,
       finca_id: s?.finca_id ?? null,
       finca_nombre: s?.finca_id ? fincaDe.get(s.finca_id) ?? null : null,
@@ -128,6 +146,7 @@ export async function POST(req: Request) {
   // los repetidos antes de que la base los rechace de a uno.
   const { data: usados } = await supabase.from('recursos')
     .select('codigo').eq('company_id', companyId).limit(10000)
+  const perTipo = await periodicidadesDelAnio(companyId)
   const yaEstan = new Set((usados ?? []).map((r: any) => String(r.codigo).toUpperCase()))
   const codigosDeLaTanda = (usados ?? []).map((r: any) => String(r.codigo))
 
@@ -151,8 +170,8 @@ export async function POST(req: Request) {
     yaEstan.add(codigo)
 
     const estado = ID_ESTADOS.includes(String(e?.estado)) ? String(e.estado) : 'activo'
-    const periodicidad = ID_PERIODOS.includes(String(e?.periodicidad))
-      ? String(e.periodicidad) : tipoDe(tipo).periodicidadSugerida
+    // La periodicidad no se escribe a mano: la pone la matriz de inspecciones.
+    const periodicidad = perTipo.get(tipo) ?? tipoDe(tipo).periodicidadSugerida
 
     const cantidad = Math.max(1, parseInt(String(e?.cantidad ?? '1'), 10) || 1)
 
@@ -224,7 +243,11 @@ export async function PATCH(req: Request) {
     cambios.cantidad = Math.max(1, parseInt(String(b.cantidad), 10) || 1)
   }
   if (ID_ESTADOS.includes(String(b?.estado))) cambios.estado = String(b.estado)
-  if (ID_PERIODOS.includes(String(b?.periodicidad))) cambios.periodicidad = String(b.periodicidad)
+  // La periodicidad la pone la matriz: si el tipo cambia, sigue la del tipo nuevo.
+  if (cambios.tipo && companyId) {
+    const p = (await periodicidadesDelAnio(companyId)).get(tipoFinal)
+    if (p) cambios.periodicidad = p
+  }
   if (b?.datos !== undefined || cambios.tipo) {
     const base = cambios.tipo ? {} : ((actual as any).datos ?? {})
     cambios.datos = datosLimpios(tipoFinal, { ...base, ...(b?.datos ?? {}) })

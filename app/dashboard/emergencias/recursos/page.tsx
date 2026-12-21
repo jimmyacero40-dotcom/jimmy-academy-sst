@@ -58,14 +58,21 @@ export default function RecursosPage() {
   const [error, setError] = useState<string | null>(null)
   const [anioTarjetas, setAnioTarjetas] = useState<number>(2027)
 
-  /** Las tarjetas de todos los recursos activos, con la periodicidad del año escogido. */
-  function bajarTarjetas() {
-    const lista = tarjetasDeInventario(recursos.map(r => ({
-      codigo: r.codigo, tipo: r.tipo, ubicacion: r.ubicacion, estado: r.estado,
-      sitio_nombre: sitios.find(s => s.id === r.sitio_id)?.nombre ?? null,
-    })), anioTarjetas)
-    if (!lista.length) { setError('No hay recursos activos para hacer tarjetas'); return }
-    exportarTarjetasPDF(lista, anioTarjetas)
+  /** Las tarjetas de todos los recursos activos, con la matriz guardada del año escogido. */
+  async function bajarTarjetas() {
+    try {
+      const r = await fetch(`/api/inspecciones/matriz?anio=${anioTarjetas}`, { cache: 'no-store' })
+      const d = await r.json()
+      if (!r.ok) { setError(d?.error || 'No se pudo leer la matriz'); return }
+      const lista = tarjetasDeInventario(recursos.map(x => ({
+        codigo: x.codigo, tipo: x.tipo, ubicacion: x.ubicacion, estado: x.estado,
+        sitio_nombre: sitios.find(s => s.id === x.sitio_id)?.nombre ?? null,
+      })), anioTarjetas, d.filas)
+      if (!lista.length) { setError('No hay recursos activos para hacer tarjetas'); return }
+      await exportarTarjetasPDF(lista, anioTarjetas)
+    } catch {
+      setError('No se pudieron armar las tarjetas')
+    }
   }
   const [aviso, setAviso] = useState<string | null>(null)
 
@@ -661,13 +668,12 @@ export default function RecursosPage() {
                 <div>
                   <label className="flex items-center gap-1.5 text-xs font-bold mb-1" style={{ color: 'var(--text-dim)' }}>
                     Periodicidad
-                    <Ayuda texto="Cada cuánto se inspecciona. De aquí sale la programación y la alerta de vencimiento." />
+                    <Ayuda texto="La pone la matriz de inspecciones: si cambia allá, cambia aquí." />
                   </label>
-                  <select value={form.periodicidad}
-                    onChange={e => setForm(f => ({ ...f, periodicidad: e.target.value }))}
-                    className={campo} style={estiloCampo}>
-                    {PERIODICIDADES.map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-                  </select>
+                  <div className={campo} style={{ ...estiloCampo, opacity: 0.85 }}>
+                    {periodicidadDe(form.periodicidad).nombre}
+                    <span className="text-[11px] ml-2" style={{ color: 'var(--text-faint)' }}>según la matriz de inspecciones</span>
+                  </div>
                 </div>
               </div>
 

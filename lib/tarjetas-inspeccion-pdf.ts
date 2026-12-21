@@ -10,7 +10,7 @@
  */
 
 import { logoAgrosafe } from '@/lib/pdf-marca'
-import { MESES, filaDe, FILA_DE_TIPO, frecuenciaDeTarjeta, matrizSemilla, type FilaMatriz } from '@/lib/matriz-inspecciones'
+import { MESES, filaDe, FILA_DE_TIPO, frecuenciaDeTarjeta, type FilaMatriz } from '@/lib/matriz-inspecciones'
 import { TIPOS, tipoDe } from '@/lib/recursos'
 
 export interface TarjetaInspeccion {
@@ -56,8 +56,8 @@ const MESES_MAYUSCULA = MESES.map(m => m.toLocaleUpperCase('es-CO'))
 export function tarjetasDeInventario(
   recursos: { codigo: string; tipo: string; ubicacion: string | null; sitio_nombre?: string | null; estado: string }[],
   anio: number,
+  filas: FilaMatriz[],
 ): TarjetaInspeccion[] {
-  const filas: FilaMatriz[] = matrizSemilla(anio)
   // Mismo orden que el catálogo de tipos: primero extintores, luego botiquines…
   const orden = (tipo: string) => {
     const i = TIPOS.findIndex(t => t.id === tipo)
@@ -73,7 +73,7 @@ export function tarjetasDeInventario(
       return {
         codigo: r.codigo,
         recurso: `${tipoDe(r.tipo).nombre}${lugar ? ' · ' + lugar : ''}`,
-        frecuencia: fila ? frecuenciaDeTarjeta(fila.frecuencia) : null,
+        frecuencia: frecuenciaDeTarjeta(fila?.frecuencia_id ?? null),
         anio,
       }
     })
