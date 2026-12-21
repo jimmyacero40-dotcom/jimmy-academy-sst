@@ -15,8 +15,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   X, Plus, Loader2, Trash2, Archive, ArchiveRestore, Package,
-  Search, Save, AlertCircle, Clock,
+  Search, Save, AlertCircle, Clock, Maximize2, Minimize2, FileSpreadsheet,
 } from 'lucide-react'
+import ImportarExcel from './ImportarExcel'
 
 export interface Item {
   id: string
@@ -75,6 +76,9 @@ export default function CatalogoItems({ items, onCerrar, onCambio }: {
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
+  // Ampliado: la pantalla completa, con la lista más ancha para leer los nombres enteros.
+  const [ampliado, setAmpliado] = useState(false)
+  const [importando, setImportando] = useState(false)
 
   // Los archivados solo se piden cuando se quieren ver: el catálogo del día
   // a día es el de lo que está en uso.
@@ -99,6 +103,7 @@ export default function CatalogoItems({ items, onCerrar, onCambio }: {
   const actual = esNuevo ? null : lista.find(i => i.id === seleccion) ?? null
 
   function escoger(id: string | 'nuevo') {
+    setImportando(false)
     setSeleccion(id)
     setError(null); setAviso(null)
     setBorrador(id === 'nuevo' ? NUEVO() : (lista.find(i => i.id === id) ?? NUEVO()))
@@ -157,8 +162,8 @@ export default function CatalogoItems({ items, onCerrar, onCambio }: {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.55)' }}>
-      <div className="w-full max-w-4xl rounded-2xl shadow-2xl flex flex-col max-h-[92vh]"
+    <div className={`fixed inset-0 z-50 flex items-center justify-center ${ampliado ? 'p-2' : 'p-4'}`} style={{ background: 'rgba(0,0,0,0.55)' }}>
+      <div className={`w-full flex flex-col shadow-2xl ${ampliado ? 'h-full rounded-xl' : 'max-w-4xl rounded-2xl max-h-[92vh]'}`}
         style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
 
         <div className="flex items-start gap-3 px-5 py-4" style={{ borderBottom: '1px solid var(--border)' }}>
@@ -172,6 +177,12 @@ export default function CatalogoItems({ items, onCerrar, onCambio }: {
               La ficha de cada cosa que se entrega: qué es, qué norma cumple y cada cuánto se repone
             </p>
           </div>
+          <button onClick={() => setAmpliado(v => !v)} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold"
+            style={{ border: '1px solid var(--border)', color: 'var(--text-dim)', background: 'var(--bg)' }}
+            title={ampliado ? 'Volver al tamaño normal' : 'Ampliar para leer todo'}>
+            {ampliado ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+            {ampliado ? 'Reducir' : 'Ampliar'}
+          </button>
           <button onClick={onCerrar} className="p-1.5 rounded-lg" style={{ color: 'var(--text-faint)' }}>
             <X size={16} />
           </button>
@@ -179,7 +190,7 @@ export default function CatalogoItems({ items, onCerrar, onCambio }: {
 
         <div className="flex-1 overflow-hidden flex" style={{ minHeight: 420 }}>
           {/* ── La lista ── */}
-          <div className="w-64 flex-shrink-0 flex flex-col" style={{ borderRight: '1px solid var(--border)' }}>
+          <div className={`${ampliado ? 'w-96' : 'w-64'} flex-shrink-0 flex flex-col`} style={{ borderRight: '1px solid var(--border)' }}>
             <div className="p-3 space-y-2" style={{ borderBottom: '1px solid var(--border)' }}>
               <div className="relative">
                 <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2"
@@ -193,6 +204,13 @@ export default function CatalogoItems({ items, onCerrar, onCambio }: {
                   ? { background: '#243C2C', color: '#fff' }
                   : { border: '1px dashed var(--border-strong)', color: 'var(--text-dim)' }}>
                 <Plus size={13} /> Ítem nuevo
+              </button>
+              <button onClick={() => setImportando(true)}
+                className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-bold"
+                style={importando
+                  ? { background: '#243C2C', color: '#fff' }
+                  : { border: '1px solid var(--border-strong)', color: 'var(--text-dim)' }}>
+                <FileSpreadsheet size={13} /> Cargar desde Excel
               </button>
             </div>
 
@@ -209,8 +227,8 @@ export default function CatalogoItems({ items, onCerrar, onCambio }: {
                     background: seleccion === i.id ? 'rgba(36,60,44,0.08)' : 'transparent',
                     opacity: i.activo ? 1 : 0.55,
                   }}>
-                  <p className="text-sm font-semibold truncate" style={{ color: 'var(--text)' }}>{i.nombre}</p>
-                  <p className="text-[10px] truncate" style={{ color: 'var(--text-faint)' }}>
+                  <p className={`text-sm font-semibold ${ampliado ? 'break-words' : 'truncate'}`} style={{ color: 'var(--text)' }}>{i.nombre}</p>
+                  <p className={`text-[10px] ${ampliado ? 'break-words' : 'truncate'}`} style={{ color: 'var(--text-faint)' }}>
                     {[i.categoria, i.referencia, !i.activo ? 'archivado' : null].filter(Boolean).join(' · ')}
                   </p>
                 </button>
@@ -224,7 +242,17 @@ export default function CatalogoItems({ items, onCerrar, onCambio }: {
             </label>
           </div>
 
-          {/* ── La ficha ── */}
+          {importando ? (
+            <ImportarExcel
+              existentes={lista.map(i => i.nombre)}
+              onVolver={() => setImportando(false)}
+              onListo={(creados) => {
+                const nuevos = [...lista, ...creados]
+                propagar(nuevos)
+                setImportando(false)
+                setAviso(`Se anexaron ${creados.length} ${creados.length === 1 ? 'ítem' : 'ítems'} al catálogo`)
+              }} />
+          ) : (
           <div className="flex-1 overflow-y-auto p-5 space-y-4">
             <div className="grid grid-cols-2 gap-3">
               <div className="col-span-2">
@@ -348,11 +376,12 @@ export default function CatalogoItems({ items, onCerrar, onCambio }: {
             )}
             {aviso && <p className="text-xs" style={{ color: '#10B981' }}>{aviso}</p>}
           </div>
+          )}
         </div>
 
         {/* ── Pie ── */}
         <div className="flex items-center gap-2 px-5 py-4" style={{ borderTop: '1px solid var(--border)' }}>
-          {actual && (
+          {actual && !importando && (
             <>
               <button onClick={() => archivar(actual)}
                 className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold"
@@ -375,12 +404,12 @@ export default function CatalogoItems({ items, onCerrar, onCambio }: {
             style={{ border: '1px solid var(--border)', color: 'var(--text-dim)', background: 'var(--bg)' }}>
             Cerrar
           </button>
-          <button onClick={guardar} disabled={guardando}
+          {!importando && <button onClick={guardar} disabled={guardando}
             className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold disabled:opacity-60"
             style={{ background: '#243C2C', color: '#fff' }}>
             {guardando ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
             {esNuevo ? 'Crear ítem' : 'Guardar cambios'}
-          </button>
+          </button>}
         </div>
       </div>
     </div>

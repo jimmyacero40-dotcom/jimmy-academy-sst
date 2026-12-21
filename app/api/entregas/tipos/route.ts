@@ -85,6 +85,33 @@ export async function POST(req: NextRequest) {
   if (!authorized) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const b = await req.json().catch(() => ({}))
+
+  // Carga masiva desde Excel: varios ítems de una vez, con las mismas reglas que uno suelto.
+  if (Array.isArray(b.lote)) {
+    if (b.lote.length === 0 || b.lote.length > 200) {
+      return NextResponse.json({ error: 'Suba entre 1 y 200 ítems por vez' }, { status: 400 })
+    }
+    const limpios = b.lote.map((x: any) => saneado(x))
+    const sinNombre = limpios.findIndex((x: any) => !x.nombre)
+    if (sinNombre !== -1) {
+      return NextResponse.json({ error: `El ítem ${sinNombre + 1} del archivo no tiene nombre` }, { status: 400 })
+    }
+    const quienLote = await getCurrentUser()
+    const { data: lote, error: errLote } = await supabase
+      .from('entrega_tipos')
+      .insert(limpios.map((c: any) => ({
+        ...c,
+        company_id: companyId,
+        unidad: c.unidad ?? 'unidad',
+        periodicidad: c.periodicidad ?? 'ninguna',
+        creado_por: quienLote?.id ?? null,
+        creado_por_nombre: quienLote?.name ?? null,
+      })))
+      .select(CAMPOS)
+    if (errLote) return NextResponse.json({ error: errLote.message }, { status: 500 })
+    return NextResponse.json({ creados: lote?.length ?? 0, items: (lote ?? []).map((x: any) => ({ ...x, entregas: 0 })) }, { status: 201 })
+  }
+
   const cambios = saneado(b)
   if (!cambios.nombre) return NextResponse.json({ error: 'Escriba el nombre del ítem' }, { status: 400 })
 
