@@ -3,10 +3,12 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
   Package, Plus, Loader2, Pencil, Trash2, Info, Camera, X, ClipboardPaste,
-  AlertTriangle, MapPin, Search, Download,
+  AlertTriangle, MapPin, Search, Download, FileText,
 } from 'lucide-react'
 import { comprimirImagen } from '@/lib/comprimir-imagen'
 import { descargarPlantillaRecursos } from '@/lib/plantilla-recursos'
+import { exportarTarjetasPDF, tarjetasDeInventario } from '@/lib/tarjetas-inspeccion-pdf'
+import { ANIOS_MATRIZ } from '@/lib/matriz-inspecciones'
 import {
   TIPOS, PERIODICIDADES, ESTADOS, tipoDe, estadoDe, periodicidadDe,
   vigenciaDe, codigoSiguiente, normaliza, deDe,
@@ -54,6 +56,17 @@ export default function RecursosPage() {
   const [puedeBorrar, setPuedeBorrar] = useState(false)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [anioTarjetas, setAnioTarjetas] = useState<number>(2027)
+
+  /** Las tarjetas de todos los recursos activos, con la periodicidad del año escogido. */
+  function bajarTarjetas() {
+    const lista = tarjetasDeInventario(recursos.map(r => ({
+      codigo: r.codigo, tipo: r.tipo, ubicacion: r.ubicacion, estado: r.estado,
+      sitio_nombre: sitios.find(s => s.id === r.sitio_id)?.nombre ?? null,
+    })), anioTarjetas)
+    if (!lista.length) { setError('No hay recursos activos para hacer tarjetas'); return }
+    exportarTarjetasPDF(lista, anioTarjetas)
+  }
   const [aviso, setAviso] = useState<string | null>(null)
 
   const [filtroTipo, setFiltroTipo] = useState('')
@@ -250,6 +263,20 @@ export default function RecursosPage() {
             emergencia. Se registra aquí una sola vez y las inspecciones lo toman
             de aquí.
           </p>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <select value={anioTarjetas} onChange={e => setAnioTarjetas(Number(e.target.value))}
+            title="Año de las tarjetas: la periodicidad sale de la matriz de ese año"
+            className="px-2 py-2 rounded-xl text-sm font-bold"
+            style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+            {ANIOS_MATRIZ.map(a => <option key={a} value={a}>{a}</option>)}
+          </select>
+          <button onClick={bajarTarjetas} disabled={!recursos.length}
+            title="Baja un PDF listo para imprimir: una tarjeta de inspección por recurso, cuatro por hoja carta"
+            className="px-3 py-2 rounded-xl text-sm font-bold flex items-center gap-2 disabled:opacity-40"
+            style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+            <FileText size={15} /> Tarjetas PDF
+          </button>
         </div>
         {puedeEditar && (
           <div className="flex gap-2 shrink-0">

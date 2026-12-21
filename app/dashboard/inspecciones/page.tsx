@@ -7,6 +7,7 @@ import {
   FileText, ChevronRight, Download,
 } from 'lucide-react'
 import { PERIODICIDADES } from '@/lib/recursos'
+import MatrizInspecciones from './MatrizInspecciones'
 import { exportarInspeccion } from '@/lib/inspeccion-pdf'
 import type { Formato, Inspeccion } from '@/lib/inspecciones'
 
@@ -242,6 +243,8 @@ export default function InspeccionesPage() {
           )}
         </div>
       </div>
+
+      <MatrizInspecciones formatos={formatos} inspecciones={filas} puedeEditar={puedeEditar} />
 
       {error && (
         <div className="mb-3 rounded-xl p-3 text-sm"
