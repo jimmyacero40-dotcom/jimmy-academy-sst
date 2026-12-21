@@ -18,6 +18,7 @@ import {
   Search, Save, AlertCircle, Clock, Maximize2, Minimize2, FileSpreadsheet,
 } from 'lucide-react'
 import ImportarExcel from './ImportarExcel'
+import { TIEMPOS, UNIDADES, valorDePeriodicidad, valorDeSelect } from '@/lib/entregas-catalogo'
 
 export interface Item {
   id: string
@@ -25,7 +26,7 @@ export interface Item {
   descripcion: string | null
   referencia: string | null
   unidad: string
-  periodicidad: 'diaria' | 'semanal' | 'mensual' | 'ninguna'
+  periodicidad: string
   activo: boolean
   categoria: string | null
   especificacion: string | null
@@ -41,12 +42,7 @@ export interface Item {
   entregas: number
 }
 
-const PERIODOS: Record<string, string> = {
-  diaria: 'Diaria — uno por jornada',
-  semanal: 'Semanal',
-  mensual: 'Mensual',
-  ninguna: 'Sin periodicidad — cuando haga falta',
-}
+const OTRA = '__otra__'
 
 const CATEGORIAS = ['EPP', 'Dotación', 'Higiene y bienestar', 'Hidratación', 'Aseo', 'Otro']
 
@@ -79,6 +75,7 @@ export default function CatalogoItems({ items, onCerrar, onCambio }: {
   // Ampliado: la pantalla completa, con la lista más ancha para leer los nombres enteros.
   const [ampliado, setAmpliado] = useState(false)
   const [importando, setImportando] = useState(false)
+  const [unidadOtra, setUnidadOtra] = useState(false)
 
   // Los archivados solo se piden cuando se quieren ver: el catálogo del día
   // a día es el de lo que está en uso.
@@ -104,6 +101,7 @@ export default function CatalogoItems({ items, onCerrar, onCambio }: {
 
   function escoger(id: string | 'nuevo') {
     setImportando(false)
+    setUnidadOtra(false)
     setSeleccion(id)
     setError(null); setAviso(null)
     setBorrador(id === 'nuevo' ? NUEVO() : (lista.find(i => i.id === id) ?? NUEVO()))
@@ -294,10 +292,16 @@ export default function CatalogoItems({ items, onCerrar, onCambio }: {
               <div>
                 <Rotulo>Vida útil</Rotulo>
                 <div className="flex items-center gap-2">
-                  <input type="number" min={1} value={borrador.vida_util_dias ?? ''}
+                  <select value={borrador.vida_util_dias ?? ''}
                     onChange={e => campo('vida_util_dias', e.target.value === '' ? null : Number(e.target.value))}
-                    placeholder="—" className={inp} style={{ ...estilo, width: 100 }} />
-                  <span className="text-[11px]" style={{ color: 'var(--text-faint)' }}>días antes de reponerlo</span>
+                    className={inp} style={estilo}>
+                    <option value="">No aplica</option>
+                    {borrador.vida_util_dias && !TIEMPOS.some(t => t.dias === borrador.vida_util_dias) && (
+                      <option value={borrador.vida_util_dias}>{borrador.vida_util_dias} días (como está ahora)</option>
+                    )}
+                    {TIEMPOS.map(t => <option key={t.dias} value={t.dias}>{t.etiqueta}</option>)}
+                  </select>
+                  <span className="text-[11px]" style={{ color: 'var(--text-faint)' }}>antes de reponerlo</span>
                 </div>
               </div>
             </div>
@@ -309,8 +313,19 @@ export default function CatalogoItems({ items, onCerrar, onCambio }: {
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <Rotulo>Unidad</Rotulo>
-                  <input value={borrador.unidad ?? ''} onChange={e => campo('unidad', e.target.value)}
-                    placeholder="sobre, par, unidad" className={inp} style={estilo} />
+                  <select value={unidadOtra || !UNIDADES.includes(borrador.unidad ?? '') ? OTRA : (borrador.unidad ?? 'unidad')}
+                    onChange={e => {
+                      if (e.target.value === OTRA) { setUnidadOtra(true); campo('unidad', '') }
+                      else { setUnidadOtra(false); campo('unidad', e.target.value) }
+                    }}
+                    className={inp} style={estilo}>
+                    {UNIDADES.map(u => <option key={u} value={u}>{u}</option>)}
+                    <option value={OTRA}>Otra…</option>
+                  </select>
+                  {(unidadOtra || !UNIDADES.includes(borrador.unidad ?? '')) && (
+                    <input value={borrador.unidad ?? ''} onChange={e => campo('unidad', e.target.value)}
+                      placeholder="Escriba la unidad" className={inp + ' mt-2'} style={estilo} />
+                  )}
                 </div>
                 <div>
                   <Rotulo>Cantidad por defecto</Rotulo>
@@ -320,9 +335,10 @@ export default function CatalogoItems({ items, onCerrar, onCambio }: {
                 </div>
                 <div>
                   <Rotulo>Cada cuánto</Rotulo>
-                  <select value={borrador.periodicidad ?? 'ninguna'}
+                  <select value={valorDeSelect(borrador.periodicidad)}
                     onChange={e => campo('periodicidad', e.target.value)} className={inp} style={estilo}>
-                    {Object.entries(PERIODOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                    <option value="ninguna">Sin periodicidad — cuando haga falta</option>
+                    {TIEMPOS.map(t => <option key={t.dias} value={valorDePeriodicidad(t.dias)}>{t.etiqueta}</option>)}
                   </select>
                 </div>
               </div>

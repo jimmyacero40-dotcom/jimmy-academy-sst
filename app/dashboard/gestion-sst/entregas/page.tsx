@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import type { jsPDF } from 'jspdf'
 import { tienePermiso } from '@/lib/permisos'
+import { periodicidadDias, etiquetaDeDias } from '@/lib/entregas-catalogo'
 import CatalogoItems from '@/components/entregas/CatalogoItems'
 
 interface Tipo {
@@ -29,7 +30,7 @@ interface Tipo {
   descripcion: string | null
   referencia: string | null
   unidad: string
-  periodicidad: 'diaria' | 'semanal' | 'mensual' | 'ninguna'
+  periodicidad: string
   activo: boolean
   // La ficha del ítem; la pantalla usa la cantidad sugerida y muestra el resto.
   categoria?: string | null
@@ -70,13 +71,6 @@ interface Persona {
   cedula: string | null
   cargo: string | null
   area: string | null
-}
-
-const PERIODOS: Record<string, string> = {
-  diaria: 'Un día',
-  semanal: 'Una semana',
-  mensual: 'Un mes',
-  ninguna: 'Sin periodicidad',
 }
 
 const inp = 'px-3 py-2 rounded-lg text-sm outline-none w-full'
@@ -973,7 +967,7 @@ function DialogoEntrega({ tipo, tipos, recientes, onCerrar, onListo }: {
             {modo === 'elemento' && tipo && tipo.periodicidad !== 'ninguna' && (
               <p className="text-[10px] mt-1.5 flex items-start gap-1" style={{ color: 'var(--text-faint)' }}>
                 <AlertCircle size={10} className="flex-shrink-0 mt-0.5" />
-                «Ya recibió» cuenta {PERIODOS[tipo.periodicidad].toLowerCase()} hacia atrás.
+                «Ya recibió» cuenta {(periodicidadDias(tipo.periodicidad) ?? 1) === 1 ? 'un día' : etiquetaDeDias(periodicidadDias(tipo.periodicidad) ?? 1).toLowerCase()} hacia atrás.
                 Si hoy no se aplicó, no tiene que entregarle a nadie.
               </p>
             )}

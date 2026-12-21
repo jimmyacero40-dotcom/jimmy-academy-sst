@@ -11,9 +11,10 @@
 
 import { useState } from 'react'
 import { FileSpreadsheet, Download, Upload, Loader2, AlertCircle, CheckCircle2, ArrowLeft } from 'lucide-react'
+import { TIEMPOS, UNIDADES, valorDePeriodicidad } from '../../lib/entregas-catalogo'
 
 const CATEGORIAS = ['EPP', 'Dotación', 'Higiene y bienestar', 'Hidratación', 'Aseo', 'Otro']
-const PERIODOS = ['Diaria', 'Semanal', 'Mensual', 'Sin periodicidad']
+const PERIODOS = ['Sin periodicidad', ...TIEMPOS.map(t => t.etiqueta)]
 
 /** Las columnas de la plantilla, en orden. El campo es el que guarda el servidor. */
 const COLUMNAS = [
@@ -26,7 +27,7 @@ const COLUMNAS = [
   { titulo: 'Unidad', campo: 'unidad', ancho: 14 },
   { titulo: 'Cantidad por defecto', campo: 'cantidad_sugerida', ancho: 20 },
   { titulo: 'Cada cuánto', campo: 'periodicidad', ancho: 20 },
-  { titulo: 'Vida útil (días)', campo: 'vida_util_dias', ancho: 18 },
+  { titulo: 'Vida útil', campo: 'vida_util_dias', ancho: 18 },
   { titulo: 'Para qué sirve', campo: 'descripcion', ancho: 40 },
   { titulo: 'Uso y cuidado', campo: 'instrucciones', ancho: 40 },
 ] as const
@@ -40,6 +41,7 @@ const ALIAS: Record<string, string> = {
   'referencia': 'referencia', 'norma o especificacion': 'especificacion', 'talla': 'talla',
   'proveedor': 'proveedor', 'unidad': 'unidad', 'cantidad por defecto': 'cantidad_sugerida',
   'cada cuanto': 'periodicidad', 'vida util dias': 'vida_util_dias', 'vida util': 'vida_util_dias',
+  'vida util (dias)': 'vida_util_dias',
   'para que sirve': 'descripcion', 'uso y cuidado': 'instrucciones',
 }
 
@@ -73,6 +75,13 @@ export async function descargarPlantillaItems() {
   for (let fila = 2; fila <= hasta; fila++) {
     ws.getCell(`${colDe('categoria')}${fila}`).dataValidation = {
       type: 'list', allowBlank: true, formulae: [`"${CATEGORIAS.join(',')}"`],
+    }
+    // La unidad y la vida útil se pueden escribir libremente; la lista solo ayuda.
+    ws.getCell(`${colDe('unidad')}${fila}`).dataValidation = {
+      type: 'list', allowBlank: true, showErrorMessage: false, formulae: [`"${UNIDADES.join(',')}"`],
+    }
+    ws.getCell(`${colDe('vida_util_dias')}${fila}`).dataValidation = {
+      type: 'list', allowBlank: true, showErrorMessage: false, formulae: [`"${TIEMPOS.map(t => t.etiqueta).join(',')}"`],
     }
     ws.getCell(`${colDe('periodicidad')}${fila}`).dataValidation = {
       type: 'list', allowBlank: true, formulae: [`"${PERIODOS.join(',')}"`],
@@ -141,12 +150,15 @@ export async function leerItemsExcel(archivo: File, existentes: string[]): Promi
     if (crudo.categoria && !cat) errores.push(`categoría «${crudo.categoria}» no existe`)
     datos.categoria = cat ?? 'EPP'
 
-    const per = (crudo.periodicidad ?? '').toLowerCase()
+    // «Cada cuánto»: una de las opciones de la lista (1 día, 15 días, 1 mes...) o sin periodicidad.
+    const per = clave(crudo.periodicidad ?? '')
+    const tiempo = TIEMPOS.find(x => clave(x.etiqueta) === per)
     if (!per || per.startsWith('sin') || per === 'ninguna') datos.periodicidad = 'ninguna'
-    else if (per.startsWith('diaria')) datos.periodicidad = 'diaria'
-    else if (per.startsWith('semanal')) datos.periodicidad = 'semanal'
-    else if (per.startsWith('mensual')) datos.periodicidad = 'mensual'
-    else errores.push(`«Cada cuánto» debe ser Diaria, Semanal, Mensual o Sin periodicidad`)
+    else if (tiempo) datos.periodicidad = valorDePeriodicidad(tiempo.dias)
+    else if (per.startsWith('diaria')) datos.periodicidad = valorDePeriodicidad(1)
+    else if (per.startsWith('semanal')) datos.periodicidad = valorDePeriodicidad(7)
+    else if (per.startsWith('mensual')) datos.periodicidad = valorDePeriodicidad(30)
+    else errores.push('«Cada cuánto» debe ser una de la lista, o Sin periodicidad')
 
     for (const c of ['referencia', 'especificacion', 'talla', 'proveedor', 'descripcion', 'instrucciones', 'unidad'] as const) {
       if (crudo[c]) datos[c] = crudo[c]
@@ -159,9 +171,10 @@ export async function leerItemsExcel(archivo: File, existentes: string[]): Promi
       else errores.push('la cantidad por defecto debe ser un número mayor que cero')
     }
     if (crudo.vida_util_dias) {
-      const n = Number(crudo.vida_util_dias)
+      const tiempoVida = TIEMPOS.find(x => clave(x.etiqueta) === clave(crudo.vida_util_dias))
+      const n = tiempoVida ? tiempoVida.dias : Number(crudo.vida_util_dias)
       if (Number.isFinite(n) && n > 0) datos.vida_util_dias = Math.round(n)
-      else errores.push('la vida útil debe ser un número de días')
+      else errores.push('la vida útil debe ser una opción de la lista o un número de días')
     }
 
     const nombreNorm = norm(crudo.nombre ?? '')

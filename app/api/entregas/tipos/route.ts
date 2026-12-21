@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { requierePermiso, getCurrentUser } from '@/lib/get-company'
+import { periodicidadValida } from '@/lib/entregas-catalogo'
 
 /**
  * El catálogo de lo que se entrega.
@@ -11,7 +12,6 @@ import { requierePermiso, getCurrentUser } from '@/lib/get-company'
  * quien pide el EPP necesita saber cuál es, no solo cómo se llama.
  */
 
-const PERIODICIDADES = ['diaria', 'semanal', 'mensual', 'ninguna']
 const CATEGORIAS = ['EPP', 'Dotación', 'Higiene y bienestar', 'Hidratación', 'Aseo', 'Otro']
 
 const CAMPOS = `id, nombre, descripcion, referencia, unidad, periodicidad, activo,
@@ -33,7 +33,7 @@ function saneado(b: any): Record<string, any> {
   if (b.proveedor !== undefined) cambios.proveedor = texto(b.proveedor, 160)
   if (b.instrucciones !== undefined) cambios.instrucciones = texto(b.instrucciones, 1200)
   if (typeof b.unidad === 'string' && b.unidad.trim()) cambios.unidad = b.unidad.trim().slice(0, 40)
-  if (PERIODICIDADES.includes(b.periodicidad)) cambios.periodicidad = b.periodicidad
+  if (periodicidadValida(b.periodicidad)) cambios.periodicidad = b.periodicidad
   if (CATEGORIAS.includes(b.categoria)) cambios.categoria = b.categoria
 
   // Números: en blanco es «no aplica», no cero.

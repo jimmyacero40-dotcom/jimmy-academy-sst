@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { requierePermiso, getCurrentUser } from '@/lib/get-company'
 import { todasLasFilas, ventana } from '@/lib/entregas-consulta'
+import { periodicidadDias } from '@/lib/entregas-catalogo'
 
 /**
  * Las entregas: quién recibió qué, cuándo y de manos de quién.
@@ -20,11 +21,10 @@ function hoy(): string {
 
 /** Desde cuándo cuenta «ya recibió», según cada cuánto se entrega. */
 function desdeCuando(periodicidad: string): string | null {
-  const dias = periodicidad === 'diaria' ? 0
-    : periodicidad === 'semanal' ? 6
-      : periodicidad === 'mensual' ? 29
-        : -1
-  if (dias < 0) return null
+  const cubre = periodicidadDias(periodicidad)
+  if (cubre === null) return null
+  // Los días que cubre la periodicidad, contando hoy: diaria mira solo hoy, semanal siete días.
+  const dias = cubre - 1
   const d = new Date(Date.now() - 5 * 60 * 60 * 1000 - dias * 86400000)
   return d.toISOString().slice(0, 10)
 }
