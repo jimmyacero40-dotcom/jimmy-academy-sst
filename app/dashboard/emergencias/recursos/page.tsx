@@ -117,8 +117,8 @@ function ListaComprasBotiquines({ botiquines }: { botiquines: { datos: any }[] }
       )}
       {botiquinesSinContar > 0 && (
         <p className="text-[11px] mt-2.5" style={{ color: 'var(--text-faint)' }}>
-          {botiquinesSinContar} botiquín{botiquinesSinContar === 1 ? '' : 'es'} sin contar en algún insumo: no entran a la lista
-          hasta que se anote lo que tienen.
+          {botiquinesSinContar} botiquín{botiquinesSinContar === 1 ? '' : 'es'} con insumos sin contar: esos insumos no entran a la lista
+          hasta que se anote cuánto hay. Lo contado sí cuenta.
         </p>
       )}
     </section>
