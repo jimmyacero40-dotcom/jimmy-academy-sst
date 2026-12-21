@@ -1,10 +1,9 @@
 /**
  * El informe de cumplimiento de capacitaciones, en PDF, para presentar.
  *
- * Sale de los mismos registros que se ven en pantalla (ya filtrados), para que
- * el archivo diga lo mismo que el tablero. Primero el cumplimiento por cada
- * capacitación asignada; después, persona por persona: quién la completó, en
- * qué día y hora, y quién sigue pendiente.
+ * Sale de lo que la persona escoge en el armado del informe (capacitaciones y
+ * trabajadores). Primero el cumplimiento de esa selección por capacitación; después
+ * las listas: quiénes cumplieron y en qué día y hora, y quiénes faltan.
  */
 
 import { logoAgrosafe, encabezadoMarca, pieMarca, barrasPDF } from '@/lib/pdf-marca'
@@ -22,8 +21,13 @@ export interface FilaInforme {
 
 export interface OpcionesInforme {
   empresa: string
-  /** Lo que se filtró en pantalla, para que el informe lo declare. */
+  /** Lo que se escogió, en palabras, para que el informe lo declare. */
   filtros: string
+  /**
+   * Qué listas salen abajo: las dos por separado, solo quienes cumplieron, o solo
+   * quienes faltan. Los indicadores de arriba siempre cubren toda la selección.
+   */
+  modo: 'todos' | 'cumplieron' | 'faltan'
 }
 
 const ETIQUETA: Record<FilaInforme['estado'], string> = {
@@ -69,7 +73,7 @@ export async function exportarTrazabilidadPDF(filas: FilaInforme[], o: OpcionesI
     ? encabezadoMarca(doc, logo, { titulo, subtitulo: `Corte al ${hoy}`, anchoHoja: W, altoLogo: 8 })
     : 0)
 
-  // ── Indicadores por capacitación asignada ───────────────────────────────
+  // ── Indicadores por capacitación de la selección (siempre toda la selección) ──
   const porCurso = new Map<string, { curso: string; total: number; hechas: number; enCurso: number; pendientes: number; vencidas: number }>()
   for (const f of filas) {
     const c = porCurso.get(f.curso) ?? { curso: f.curso, total: 0, hechas: 0, enCurso: 0, pendientes: 0, vencidas: 0 }
@@ -90,19 +94,19 @@ export async function exportarTrazabilidadPDF(filas: FilaInforme[], o: OpcionesI
   const meta = [
     `${filas.length} matrículas`,
     `${personas} ${personas === 1 ? 'trabajador' : 'trabajadores'}`,
-    `${hechas} completadas (${pct(hechas, filas.length)}%)`,
-    `${filas.length - hechas} por completar`,
+    `${hechas} cumplieron (${pct(hechas, filas.length)}%)`,
+    `${filas.length - hechas} faltan`,
     o.filtros,
   ].filter(Boolean).join(' · ')
   doc.text(meta, 10, y)
   y += 6
 
   doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(15, 42, 32)
-  doc.text('1. Cumplimiento por capacitación asignada', 10, y)
+  doc.text('1. Cumplimiento por capacitación', 10, y)
   y += 3
 
   autoTable(doc, {
-    head: [['Capacitación', 'Asignadas', 'Completadas', 'En curso', 'Pendientes', 'Vencidas', '% cumplimiento']],
+    head: [['Capacitación', 'Asignadas', 'Cumplieron', 'En curso', 'Pendientes', 'Vencidas', '% cumplimiento']],
     body: cursos.map(c => [
       c.curso, String(c.total), String(c.hechas), String(c.enCurso), String(c.pendientes), String(c.vencidas),
       `${pct(c.hechas, c.total)}%`,
@@ -135,52 +139,71 @@ export async function exportarTrazabilidadPDF(filas: FilaInforme[], o: OpcionesI
     color: [16, 109, 73],
   }) + 6
 
-  // ── Detalle por trabajador ──────────────────────────────────────────────
-  const detalle = [...filas].sort((a, b) =>
+  // ── Listas por trabajador ───────────────────────────────────────────────
+  const ordenar = (lista: FilaInforme[]) => [...lista].sort((a, b) =>
     a.nombre.localeCompare(b.nombre, 'es') || a.curso.localeCompare(b.curso, 'es'))
+  const cumplieron = ordenar(filas.filter(f => f.estado === 'completed'))
+  const faltan = ordenar(filas.filter(f => f.estado !== 'completed'))
 
-  if (y + 30 > H - 16) {
-    doc.addPage()
-    y = cabeza(doc.getNumberOfPages()) || 26
+  const lista = (encabezado: string, rows: FilaInforme[], marcarFaltantes: boolean) => {
+    if (y + 30 > H - 16) {
+      doc.addPage()
+      y = cabeza(doc.getNumberOfPages()) || 26
+    }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(15, 42, 32)
+    doc.text(`${encabezado} (${rows.length})`, 10, y)
+    y += 3
+    if (!rows.length) {
+      doc.setFont('helvetica', 'italic'); doc.setFontSize(8); doc.setTextColor(90, 90, 90)
+      doc.text('Ninguno en esta selección.', 10, y + 5)
+      y += 12
+      return
+    }
+    autoTable(doc, {
+      head: [['Nº', 'Trabajador', 'Cédula', 'Área', 'Capacitación', 'Estado', 'Vence', 'Realizó (día y hora)', 'Puntaje']],
+      body: rows.map((f, i) => [
+        String(i + 1),
+        f.nombre,
+        f.cedula || '—',
+        f.area || '—',
+        f.curso,
+        ETIQUETA[f.estado],
+        diaCorto(f.vence),
+        f.estado === 'completed' ? diaYHora(f.realizo) : '—',
+        f.puntaje !== null ? `${f.puntaje}%` : '—',
+      ]),
+      startY: y,
+      margin: { top: 24, left: 10, right: 10, bottom: 12 },
+      theme: 'grid',
+      styles: { fontSize: 7.5, cellPadding: 1.4, overflow: 'linebreak', valign: 'middle' },
+      headStyles: { fillColor: [15, 42, 32], textColor: 255, fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: [244, 247, 245] },
+      columnStyles: {
+        0: { cellWidth: 8 }, 1: { cellWidth: 56 }, 2: { cellWidth: 20 }, 3: { cellWidth: 28 },
+        4: { cellWidth: 64 }, 5: { cellWidth: 20 }, 6: { cellWidth: 20 }, 7: { cellWidth: 30 }, 8: { cellWidth: 12, halign: 'right' },
+      },
+      // Lo que falta se marca en color, para que se vea en papel.
+      didParseCell: (d: any) => {
+        if (d.section !== 'body' || !marcarFaltantes) return
+        const f = rows[d.row.index]
+        if (f && d.column.index === 5) {
+          d.cell.styles.textColor = f.estado === 'expired' ? [185, 28, 28] : [180, 83, 9]
+          d.cell.styles.fontStyle = 'bold'
+        }
+      },
+      didDrawPage: (d: any) => { if (d.pageNumber > 1) cabeza(d.pageNumber) },
+    })
+    y = ((doc as any).lastAutoTable?.finalY ?? y) + 8
   }
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(15, 42, 32)
-  doc.text('2. Detalle por trabajador', 10, y)
-  y += 3
 
-  autoTable(doc, {
-    head: [['Nº', 'Trabajador', 'Cédula', 'Área', 'Capacitación', 'Estado', 'Vence', 'Realizó (día y hora)', 'Puntaje']],
-    body: detalle.map((f, i) => [
-      String(i + 1),
-      f.nombre,
-      f.cedula || '—',
-      f.area || '—',
-      f.curso,
-      ETIQUETA[f.estado],
-      diaCorto(f.vence),
-      f.estado === 'completed' ? diaYHora(f.realizo) : '—',
-      f.puntaje !== null ? `${f.puntaje}%` : '—',
-    ]),
-    startY: y,
-    margin: { top: 24, left: 10, right: 10, bottom: 12 },
-    theme: 'grid',
-    styles: { fontSize: 7.5, cellPadding: 1.4, overflow: 'linebreak', valign: 'middle' },
-    headStyles: { fillColor: [15, 42, 32], textColor: 255, fontStyle: 'bold' },
-    alternateRowStyles: { fillColor: [244, 247, 245] },
-    columnStyles: {
-      0: { cellWidth: 8 }, 1: { cellWidth: 56 }, 2: { cellWidth: 20 }, 3: { cellWidth: 28 },
-      4: { cellWidth: 64 }, 5: { cellWidth: 20 }, 6: { cellWidth: 20 }, 7: { cellWidth: 30 }, 8: { cellWidth: 12, halign: 'right' },
-    },
-    // Lo que sigue pendiente o vencido se marca en rojo, para que se vea en papel.
-    didParseCell: (d: any) => {
-      if (d.section !== 'body') return
-      const f = detalle[d.row.index]
-      if (f && d.column.index === 5 && (f.estado === 'expired' || f.estado === 'pending')) {
-        d.cell.styles.textColor = f.estado === 'expired' ? [185, 28, 28] : [180, 83, 9]
-        d.cell.styles.fontStyle = 'bold'
-      }
-    },
-    didDrawPage: (d: any) => { if (d.pageNumber > 1) cabeza(d.pageNumber) },
-  })
+  if (o.modo === 'todos') {
+    lista('2. Quiénes ya cumplieron', cumplieron, false)
+    lista('3. Quiénes faltan por cumplir', faltan, true)
+  } else if (o.modo === 'cumplieron') {
+    lista('2. Quiénes ya cumplieron', cumplieron, false)
+  } else {
+    lista('2. Quiénes faltan por cumplir', faltan, true)
+  }
 
   // Pie y número de página en todas las hojas, al final, cuando ya se sabe cuántas son.
   const total = doc.getNumberOfPages()

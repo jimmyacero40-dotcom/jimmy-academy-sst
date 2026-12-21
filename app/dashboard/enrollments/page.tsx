@@ -47,6 +47,8 @@ export default function EnrollmentsPage() {
   // El curso que se consulta: todos, o uno solo.
   const [filterCurso, setFilterCurso] = useState<'all' | number>('all')
   const [avisando, setAvisando] = useState(false)
+  // El informe para presentar se arma aparte: escoge capacitaciones, personas y qué mostrar.
+  const [informeAbierto, setInformeAbierto] = useState(false)
   // Sacar la lista de asistencia desde aquí: en esta pantalla es donde se ve
   // quién hizo qué y qué día, que es justo lo que pide el formato.
   const [eligiendoCurso, setEligiendoCurso] = useState(false)
@@ -121,30 +123,6 @@ export default function EnrollmentsPage() {
     return [...m.values()].sort((a, b) => a.title.localeCompare(b.title, 'es'))
   }, [filtered])
 
-  /** Lo que se filtró, en palabras, para que el informe lo declare. */
-  const ESTADO_FILTRO: Record<string, string> = {
-    all: 'todos los estados', pending: 'pendientes', in_progress: 'en curso', completed: 'completados', expired: 'vencidos',
-  }
-  async function descargarInforme() {
-    const nombreCurso = filterCurso === 'all'
-      ? 'todos los cursos'
-      : (todosLosCursos.find(c => c.id === filterCurso)?.title ?? '')
-    const partes = [`Curso: ${nombreCurso}`, `Estado: ${ESTADO_FILTRO[filterStatus] ?? filterStatus}`]
-    if (search.trim()) partes.push(`búsqueda: "${search.trim()}"`)
-    await exportarTrazabilidadPDF(
-      filtered.map(e => ({
-        nombre: e.users?.name ?? '',
-        cedula: e.users?.cedula ?? '',
-        area: e.users?.area ?? null,
-        curso: e.trainings?.title ?? '',
-        estado: e.status,
-        vence: e.due_date,
-        realizo: e.completed_at,
-        puntaje: e.score,
-      })),
-      { empresa: empresa.nombre, filtros: partes.join(' · ') },
-    )
-  }
 
   /** Todos los cursos que hay en la empresa, para escoger uno en el filtro. */
   const todosLosCursos = useMemo(() => {
@@ -249,6 +227,11 @@ export default function EnrollmentsPage() {
         </div>
       )}
 
+      {informeAbierto && (
+        <DialogoInforme enrollments={enrollments} cursos={todosLosCursos} empresa={empresa.nombre}
+          onCerrar={() => setInformeAbierto(false)} />
+      )}
+
       {avisando && (
         <RecordatorioDialog
           modulo="formacion"
@@ -329,11 +312,11 @@ export default function EnrollmentsPage() {
               style={{ color: 'var(--text-faint)' }}><X size={13} /></button>
           )}
         </div>
-        {filtered.length > 0 && (
-          <button onClick={descargarInforme}
+        {enrollments.length > 0 && (
+          <button onClick={() => setInformeAbierto(true)}
             className="flex items-center gap-1.5 rounded-lg font-bold"
             style={{ padding: '8px 14px', fontSize: 12, border: '1px solid rgba(36,60,44,0.4)', color: '#243C2C', background: 'rgba(36,60,44,0.06)' }}>
-            <FileText size={13} /> Descargar informe PDF
+            <FileText size={13} /> Armar informe PDF
           </button>
         )}
         {cursos.length > 0 && (
@@ -474,6 +457,181 @@ export default function EnrollmentsPage() {
           </table>
         </div>
       )}
+    </div>
+  )
+}
+
+const MODO_INFORME = {
+  todos: 'cumplieron y faltan, en listas separadas',
+  cumplieron: 'solo quienes cumplieron',
+  faltan: 'solo quienes faltan',
+} as const
+
+/**
+ * Arma el informe para presentar: escoge las capacitaciones y las personas, y qué
+ * listas salen. Se cierra solo con Cancelar o con la X.
+ */
+function DialogoInforme({ enrollments, cursos, empresa, onCerrar }: {
+  enrollments: Enrollment[]
+  cursos: { id: number; title: string }[]
+  empresa: string
+  onCerrar: () => void
+}) {
+  const personas = useMemo(() => {
+    const m = new Map<string, { id: string; nombre: string; cedula: string; area: string | null }>()
+    for (const e of enrollments) {
+      if (e.users?.id && !m.has(e.users.id)) {
+        m.set(e.users.id, { id: e.users.id, nombre: e.users.name, cedula: e.users.cedula ?? '', area: e.users.area ?? null })
+      }
+    }
+    return [...m.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+  }, [enrollments])
+
+  const [cursosSel, setCursosSel] = useState<Set<number>>(() => new Set(cursos.map(c => c.id)))
+  const [personasSel, setPersonasSel] = useState<Set<string>>(() => new Set(personas.map(p => p.id)))
+  const [modo, setModo] = useState<keyof typeof MODO_INFORME>('todos')
+  const [buscar, setBuscar] = useState('')
+  const [bajando, setBajando] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const seleccion = useMemo(
+    () => enrollments.filter(e => e.trainings?.id != null && cursosSel.has(e.trainings.id) && e.users?.id && personasSel.has(e.users.id)),
+    [enrollments, cursosSel, personasSel],
+  )
+  const cumplieron = seleccion.filter(e => e.status === 'completed').length
+  const q = buscar.trim().toLowerCase()
+  const personasVisibles = personas.filter(p => !q || p.nombre.toLowerCase().includes(q) || p.cedula.includes(q))
+
+  const alternar = <T,>(set: Set<T>, valor: T): Set<T> => {
+    const s = new Set(set)
+    if (s.has(valor)) s.delete(valor); else s.add(valor)
+    return s
+  }
+
+  async function descargar() {
+    setBajando(true); setError(null)
+    try {
+      const partes = [
+        `Capacitaciones: ${cursosSel.size === cursos.length ? 'todas' : `${cursosSel.size} de ${cursos.length}`}`,
+        `Trabajadores: ${personasSel.size === personas.length ? 'todos' : `${personasSel.size} de ${personas.length}`}`,
+        `Mostrar: ${MODO_INFORME[modo]}`,
+      ]
+      await exportarTrazabilidadPDF(
+        seleccion.map(e => ({
+          nombre: e.users?.name ?? '',
+          cedula: e.users?.cedula ?? '',
+          area: e.users?.area ?? null,
+          curso: e.trainings?.title ?? '',
+          estado: e.status,
+          vence: e.due_date,
+          realizo: e.completed_at,
+          puntaje: e.score,
+        })),
+        { empresa, filtros: partes.join(' · '), modo },
+      )
+      onCerrar()
+    } catch (err: any) {
+      setError(err?.message || 'No se pudo armar el informe')
+    } finally {
+      setBajando(false)
+    }
+  }
+
+  const pildora = (activo: boolean) => ({
+    border: `1px solid ${activo ? '#243C2C' : 'var(--border)'}`,
+    background: activo ? '#243C2C' : 'var(--bg)',
+    color: activo ? '#fff' : 'var(--text-dim)',
+  })
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.55)' }}>
+      <div className="w-full max-w-2xl rounded-2xl shadow-2xl flex flex-col max-h-[90vh]"
+        style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+        <div className="flex items-start gap-3 px-5 py-4" style={{ borderBottom: '1px solid var(--border)' }}>
+          <div className="flex-1">
+            <h3 className="text-base font-bold" style={{ color: 'var(--text-strong)' }}>Armar informe de cumplimiento</h3>
+            <p className="text-xs" style={{ color: 'var(--text-dim)' }}>Escoja las capacitaciones, las personas y qué quiere que salga en el PDF.</p>
+          </div>
+          <button onClick={onCerrar} className="p-1.5 rounded-lg" style={{ color: 'var(--text-faint)' }}><X size={16} /></button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+          {/* Capacitaciones */}
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <label className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-faint)' }}>Capacitaciones</label>
+              <div className="flex gap-2 text-xs">
+                <button type="button" onClick={() => setCursosSel(new Set(cursos.map(c => c.id)))} className="font-semibold" style={{ color: 'var(--primary)' }}>Todas</button>
+                <button type="button" onClick={() => setCursosSel(new Set())} className="font-semibold" style={{ color: 'var(--text-dim)' }}>Ninguna</button>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              {cursos.map(c => {
+                const n = enrollments.filter(e => e.trainings?.id === c.id).length
+                return (
+                  <label key={c.id} className="flex items-center gap-2.5 px-3 py-2 rounded-lg cursor-pointer text-xs"
+                    style={{ background: 'var(--bg)', border: '1px solid var(--border-subtle)', color: 'var(--text)' }}>
+                    <input type="checkbox" checked={cursosSel.has(c.id)} onChange={() => setCursosSel(s => alternar(s, c.id))} />
+                    <span className="flex-1">{c.title}</span>
+                    <span style={{ color: 'var(--text-faint)' }}>{n} matrículas</span>
+                  </label>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* Personas */}
+          <div>
+            <div className="flex items-center justify-between mb-2 gap-3">
+              <label className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-faint)' }}>Trabajadores</label>
+              <div className="flex gap-2 text-xs">
+                <button type="button" onClick={() => setPersonasSel(new Set(personas.map(p => p.id)))} className="font-semibold" style={{ color: 'var(--primary)' }}>Todos</button>
+                <button type="button" onClick={() => setPersonasSel(new Set())} className="font-semibold" style={{ color: 'var(--text-dim)' }}>Ninguno</button>
+              </div>
+            </div>
+            <input type="text" value={buscar} onChange={e => setBuscar(e.target.value)} placeholder="Buscar por nombre o cédula..."
+              className="terra-input w-full py-2 text-sm mb-2" />
+            <div className="max-h-52 overflow-y-auto space-y-1 rounded-lg p-1" style={{ border: '1px solid var(--border-subtle)' }}>
+              {personasVisibles.map(p => (
+                <label key={p.id} className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-md cursor-pointer text-xs" style={{ color: 'var(--text)' }}>
+                  <input type="checkbox" checked={personasSel.has(p.id)} onChange={() => setPersonasSel(s => alternar(s, p.id))} />
+                  <span className="flex-1 font-medium">{p.nombre}</span>
+                  <span style={{ color: 'var(--text-faint)' }}>{p.cedula}</span>
+                  <span className="w-28 truncate text-right" style={{ color: 'var(--text-faint)' }}>{p.area ?? ''}</span>
+                </label>
+              ))}
+              {personasVisibles.length === 0 && <p className="text-xs px-2 py-3" style={{ color: 'var(--text-faint)' }}>Nadie con esa búsqueda.</p>}
+            </div>
+          </div>
+
+          {/* Qué mostrar */}
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider mb-2" style={{ color: 'var(--text-faint)' }}>Qué listas salen en el PDF</label>
+            <div className="flex flex-wrap gap-2">
+              {(Object.keys(MODO_INFORME) as (keyof typeof MODO_INFORME)[]).map(m => (
+                <button key={m} type="button" onClick={() => setModo(m)}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold" style={pildora(modo === m)}>
+                  {m === 'todos' ? 'Las dos listas' : m === 'cumplieron' ? 'Solo los que cumplieron' : 'Solo los que faltan'}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="px-5 py-3 text-xs" style={{ borderTop: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+          <b style={{ color: 'var(--text)' }}>{seleccion.length}</b> matrículas · <b style={{ color: '#10B981' }}>{cumplieron}</b> cumplieron · <b style={{ color: '#F59E0B' }}>{seleccion.length - cumplieron}</b> faltan
+          {error && <p className="mt-1" style={{ color: '#EF4444' }}>{error}</p>}
+        </div>
+        <div className="flex gap-2 px-5 py-4" style={{ borderTop: '1px solid var(--border)' }}>
+          <button onClick={onCerrar} className="flex-1 px-4 py-2 rounded-lg text-sm font-semibold"
+            style={{ border: '1px solid var(--border)', color: 'var(--text-dim)', background: 'var(--bg)' }}>Cancelar</button>
+          <button onClick={descargar} disabled={!seleccion.length || bajando}
+            className="flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-bold disabled:opacity-50"
+            style={{ background: '#243C2C', color: '#fff' }}>
+            {bajando ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />} Descargar PDF
+          </button>
+        </div>
+      </div>
     </div>
   )
 }
