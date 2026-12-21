@@ -8,6 +8,8 @@ import {
 } from 'lucide-react'
 import RecordatorioDialog from '@/components/RecordatorioDialog'
 import AttendanceWizard from '@/components/AttendanceWizard'
+import { exportarTrazabilidadPDF } from './export-pdf'
+import { FileText } from 'lucide-react'
 
 interface Enrollment {
   id: string
@@ -103,18 +105,46 @@ export default function EnrollmentsPage() {
     return [...por.values()]
   }, [filtered])
 
-  /** Los temas que se ven ahora mismo, con cuántos los completaron. */
+  /** Los temas que se ven ahora mismo, con cuántos los completaron y cuántos faltan. */
   const cursos = useMemo(() => {
-    const m = new Map<number, { id: number; title: string; total: number; hechos: number }>()
+    const m = new Map<number, { id: number; title: string; total: number; hechos: number; enCurso: number; pendientes: number; vencidas: number }>()
     for (const e of filtered) {
       if (!e.trainings?.id) continue
-      const c = m.get(e.trainings.id) ?? { id: e.trainings.id, title: e.trainings.title, total: 0, hechos: 0 }
+      const c = m.get(e.trainings.id) ?? { id: e.trainings.id, title: e.trainings.title, total: 0, hechos: 0, enCurso: 0, pendientes: 0, vencidas: 0 }
       c.total++
       if (e.status === 'completed') c.hechos++
+      else if (e.status === 'in_progress') c.enCurso++
+      else if (e.status === 'expired') c.vencidas++
+      else c.pendientes++
       m.set(e.trainings.id, c)
     }
     return [...m.values()].sort((a, b) => a.title.localeCompare(b.title, 'es'))
   }, [filtered])
+
+  /** Lo que se filtró, en palabras, para que el informe lo declare. */
+  const ESTADO_FILTRO: Record<string, string> = {
+    all: 'todos los estados', pending: 'pendientes', in_progress: 'en curso', completed: 'completados', expired: 'vencidos',
+  }
+  async function descargarInforme() {
+    const nombreCurso = filterCurso === 'all'
+      ? 'todos los cursos'
+      : (todosLosCursos.find(c => c.id === filterCurso)?.title ?? '')
+    const partes = [`Curso: ${nombreCurso}`, `Estado: ${ESTADO_FILTRO[filterStatus] ?? filterStatus}`]
+    if (search.trim()) partes.push(`búsqueda: "${search.trim()}"`)
+    await exportarTrazabilidadPDF(
+      filtered.map(e => ({
+        nombre: e.users?.name ?? '',
+        cedula: e.users?.cedula ?? '',
+        area: e.users?.area ?? null,
+        curso: e.trainings?.title ?? '',
+        estado: e.status,
+        vence: e.due_date,
+        realizo: e.completed_at,
+        puntaje: e.score,
+      })),
+      { empresa: empresa.nombre, filtros: partes.join(' · ') },
+    )
+  }
 
   /** Todos los cursos que hay en la empresa, para escoger uno en el filtro. */
   const todosLosCursos = useMemo(() => {
@@ -181,6 +211,43 @@ export default function EnrollmentsPage() {
           <span>{total} total</span>
         </div>
       </div>
+
+      {/* Cumplimiento por capacitación asignada: cuántos la completaron y cuántos faltan. */}
+      {cursos.length > 0 && (
+        <div className="mb-6">
+          <h2 className="text-sm font-bold mb-3" style={{ color: 'var(--text)' }}>Cumplimiento por capacitación</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            {cursos.map(c => {
+              const faltan = c.total - c.hechos
+              const seg = (n: number) => (c.total ? `${(n / c.total) * 100}%` : '0%')
+              return (
+                <div key={c.id} className="terra-card p-4">
+                  <div className="flex items-start justify-between gap-3 mb-2">
+                    <p className="text-xs font-semibold leading-snug" style={{ color: 'var(--text)' }}>{c.title}</p>
+                    <span className="text-lg font-bold flex-shrink-0" style={{ color: '#10B981' }}>
+                      {c.total ? Math.round((c.hechos / c.total) * 100) : 0}%
+                    </span>
+                  </div>
+                  <div className="flex h-2.5 w-full rounded-full overflow-hidden" style={{ background: 'var(--bg)' }}>
+                    <div style={{ width: seg(c.hechos), background: '#10B981' }} />
+                    <div style={{ width: seg(c.enCurso), background: 'var(--primary)' }} />
+                    <div style={{ width: seg(c.pendientes), background: '#F59E0B' }} />
+                    <div style={{ width: seg(c.vencidas), background: '#EF4444' }} />
+                  </div>
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2 text-[11px]" style={{ color: 'var(--text-dim)' }}>
+                    <span><b style={{ color: '#10B981' }}>{c.hechos}</b> cumplieron</span>
+                    <span><b style={{ color: 'var(--text)' }}>{faltan}</b> faltan</span>
+                    {c.pendientes > 0 && <span>{c.pendientes} pendientes</span>}
+                    {c.enCurso > 0 && <span>{c.enCurso} en curso</span>}
+                    {c.vencidas > 0 && <span style={{ color: '#EF4444' }}>{c.vencidas} vencidas</span>}
+                    <span className="ml-auto" style={{ color: 'var(--text-faint)' }}>de {c.total} asignadas</span>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
 
       {avisando && (
         <RecordatorioDialog
@@ -262,6 +329,13 @@ export default function EnrollmentsPage() {
               style={{ color: 'var(--text-faint)' }}><X size={13} /></button>
           )}
         </div>
+        {filtered.length > 0 && (
+          <button onClick={descargarInforme}
+            className="flex items-center gap-1.5 rounded-lg font-bold"
+            style={{ padding: '8px 14px', fontSize: 12, border: '1px solid rgba(36,60,44,0.4)', color: '#243C2C', background: 'rgba(36,60,44,0.06)' }}>
+            <FileText size={13} /> Descargar informe PDF
+          </button>
+        )}
         {cursos.length > 0 && (
           <button onClick={() => setEligiendoCurso(true)}
             className="flex items-center gap-1.5 rounded-lg font-bold"
