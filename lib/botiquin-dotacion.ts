@@ -5,14 +5,13 @@ import { insumosDeBotiquin } from './inspecciones'
  * AVC-FR42 («Curas (30 unidades)», «Tapabocas (10 unidades)»...). Si la hoja
  * cambia un número, se cambia aquí también.
  *
- * La unidad es la que la hoja nombra: «paquete» para las gasas y bajalenguas
- * (paquete x 20), «pares» para los guantes (10 pares). Por eso la cantidad
- * anotada en el inventario se cuenta en esa misma unidad.
+ * Gasas y bajalenguas vienen por paquete de 20: el ideal es de 20 unidades, que
+ * es lo que se cuenta en el inventario. Los guantes se cuentan en pares.
  */
 const IDEAL: Record<string, { ideal: number; unidad: string }> = {
-  gasas: { ideal: 1, unidad: 'paquete' },
+  gasas: { ideal: 20, unidad: 'unidades' },
   esparadrapo: { ideal: 1, unidad: 'rollo' },
-  bajalenguas: { ideal: 1, unidad: 'paquete' },
+  bajalenguas: { ideal: 20, unidad: 'unidades' },
   guantes: { ideal: 10, unidad: 'pares' },
   venda_elastica_2: { ideal: 1, unidad: 'unidad' },
   venda_elastica_3: { ideal: 1, unidad: 'unidad' },
