@@ -128,9 +128,17 @@ export default function CatalogoItems({ items, onCerrar, onCambio }: {
       if (!r.ok) throw new Error(d.error || 'No se pudo guardar')
       const nuevos = esNuevo ? [...lista, d] : lista.map(i => (i.id === d.id ? d : i))
       propagar(nuevos)
-      setSeleccion(d.id)
-      setBorrador(d)
-      setAviso('Guardado')
+      if (esNuevo) {
+        // Al crear, la ficha se limpia para poder crear otro; el aviso dice qué quedó creado.
+        setSeleccion('nuevo')
+        setBorrador(NUEVO())
+        setUnidadOtra(false)
+        setAviso(`Creado «${d.nombre}»${d.talla ? ` · talla ${d.talla}` : ''}. Puede crear otro.`)
+      } else {
+        setSeleccion(d.id)
+        setBorrador(d)
+        setAviso('Guardado')
+      }
     } catch (e: any) {
       setError(e.message)
     }
@@ -227,7 +235,7 @@ export default function CatalogoItems({ items, onCerrar, onCambio }: {
                   }}>
                   <p className={`text-sm font-semibold ${ampliado ? 'break-words' : 'truncate'}`} style={{ color: 'var(--text)' }}>{i.nombre}</p>
                   <p className={`text-[10px] ${ampliado ? 'break-words' : 'truncate'}`} style={{ color: 'var(--text-faint)' }}>
-                    {[i.categoria, i.referencia, !i.activo ? 'archivado' : null].filter(Boolean).join(' · ')}
+                    {[i.categoria, i.referencia, i.talla ? `talla ${i.talla}` : null, !i.activo ? 'archivado' : null].filter(Boolean).join(' · ')}
                   </p>
                 </button>
               ))}
