@@ -165,3 +165,13 @@ export function pendientesDelMes(filas: FilaMatriz[], mes: number): FilaMatriz[]
 export function anioEnCurso(): number {
   return Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric' }).format(new Date()))
 }
+
+/** La periodicidad del inventario de cada tipo de recurso, según una matriz ya leída. */
+export function periodicidadPorTipo(filas: FilaMatriz[]): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [tipo, n] of Object.entries(FILA_DE_TIPO)) {
+    const p = periodicidadDeFrecuencia(filaDe(filas, n)?.frecuencia_id ?? null)
+    if (p) out[tipo] = p
+  }
+  return out
+}

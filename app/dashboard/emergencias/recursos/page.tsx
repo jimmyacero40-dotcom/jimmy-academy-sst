@@ -8,7 +8,7 @@ import {
 import { comprimirImagen } from '@/lib/comprimir-imagen'
 import { descargarPlantillaRecursos } from '@/lib/plantilla-recursos'
 import { exportarTarjetasPDF, tarjetasDeInventario } from '@/lib/tarjetas-inspeccion-pdf'
-import { ANIOS_MATRIZ } from '@/lib/matriz-inspecciones'
+import { ANIOS_MATRIZ, anioEnCurso, periodicidadPorTipo } from '@/lib/matriz-inspecciones'
 import {
   TIPOS, PERIODICIDADES, ESTADOS, tipoDe, estadoDe, periodicidadDe,
   vigenciaDe, codigoSiguiente, normaliza, deDe,
@@ -104,6 +104,16 @@ export default function RecursosPage() {
   }, [])
 
   useEffect(() => { cargar() }, [cargar])
+
+  // La periodicidad que se muestra en el formulario es la de la matriz del año en curso,
+  // igual que la que guarda el servidor. Así el formulario y el inventario dicen lo mismo.
+  const [perTipo, setPerTipo] = useState<Record<string, string>>({})
+  useEffect(() => {
+    fetch(`/api/inspecciones/matriz?anio=${anioEnCurso()}`, { cache: 'no-store' })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d?.filas) setPerTipo(periodicidadPorTipo(d.filas)) })
+      .catch(() => { /* sin matriz se muestra la sugerida del tipo */ })
+  }, [])
 
   const sitiosActivos = useMemo(() => sitios.filter(s => s.activo), [sitios])
 
@@ -671,8 +681,8 @@ export default function RecursosPage() {
                     <Ayuda texto="La pone la matriz de inspecciones: si cambia allá, cambia aquí." />
                   </label>
                   <div className={campo} style={{ ...estiloCampo, opacity: 0.85 }}>
-                    {periodicidadDe(form.periodicidad).nombre}
-                    <span className="text-[11px] ml-2" style={{ color: 'var(--text-faint)' }}>según la matriz de inspecciones</span>
+                    {periodicidadDe(perTipo[form.tipo] ?? tipoDe(form.tipo).periodicidadSugerida).nombre}
+                    <span className="text-[11px] ml-2" style={{ color: 'var(--text-faint)' }}>según la matriz {anioEnCurso()}</span>
                   </div>
                 </div>
               </div>
