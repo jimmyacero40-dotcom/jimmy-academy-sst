@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId, requierePermiso } from '@/lib/get-company'
 import { puedeUsuario } from '@/lib/permisos'
-import { TIPOS, ESTADOS, codigoSiguiente, tipoDe } from '@/lib/recursos'
+import { TIPOS, ESTADOS, codigoSiguiente, tipoDe, limpiarInsumosBotiquin } from '@/lib/recursos'
+import { insumosDeBotiquin } from '@/lib/inspecciones'
 import { anioEnCurso, filaDe, FILA_DE_TIPO, periodicidadDeFrecuencia } from '@/lib/matriz-inspecciones'
 import { leerMatriz } from '@/lib/matriz-inspecciones-servidor'
 
@@ -48,6 +49,11 @@ function datosLimpios(tipo: string, crudos: any): Record<string, any> {
     } else {
       limpio[c.clave] = String(v).trim()
     }
+  }
+  // Los insumos del botiquín no son campos del tipo: se limpian aparte, si no se pierden al guardar.
+  if (tipo === 'botiquin') {
+    const insumos = limpiarInsumosBotiquin(crudos?.insumos, insumosDeBotiquin().map(i => i.id))
+    if (insumos) limpio.insumos = insumos
   }
   return limpio
 }

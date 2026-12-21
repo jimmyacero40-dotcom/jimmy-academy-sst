@@ -489,3 +489,26 @@ export function columnasDeCarga(tipo: string): ColumnaCarga[] {
   }
   return cols
 }
+
+/**
+ * Los insumos del botiquín, cada uno con su cantidad y su fecha de vencimiento
+ * («lo que haya ahora y hasta cuándo sirve»). Solo entran los insumos del
+ * formato, y solo los que tengan cantidad o vencimiento.
+ */
+export function limpiarInsumosBotiquin(crudos: any, idsDelFormato: string[]): Record<string, { cantidad?: number; vence?: string }> | null {
+  if (!crudos || typeof crudos !== 'object') return null
+  const permitidos = new Set(idsDelFormato)
+  const limpio: Record<string, { cantidad?: number; vence?: string }> = {}
+  for (const [id, d] of Object.entries(crudos)) {
+    if (!permitidos.has(id) || !d || typeof d !== 'object') continue
+    const crudo: any = d
+    const n = crudo.cantidad === undefined || crudo.cantidad === null || String(crudo.cantidad).trim() === ''
+      ? NaN : Number(String(crudo.cantidad).replace(',', '.'))
+    const vence = String(crudo.vence ?? '').trim().slice(0, 10)
+    const entrada: { cantidad?: number; vence?: string } = {}
+    if (!isNaN(n)) entrada.cantidad = n
+    if (vence) entrada.vence = vence
+    if (Object.keys(entrada).length) limpio[id] = entrada
+  }
+  return Object.keys(limpio).length ? limpio : null
+}
