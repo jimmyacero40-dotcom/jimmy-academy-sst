@@ -229,17 +229,19 @@ export default function HallazgosInspeccionesPage() {
             {parecidos.length > 0 && (
               <div className="mt-1.5 space-y-1">
                 {parecidos.map(q => (
-                  <div key={q.numero} className="flex items-center gap-2 flex-wrap">
-                    <CornerDownRight size={12} style={{ color: '#6366F1' }} />
-                    <span style={{ color: '#6366F1' }}>
-                      Ya abierto en la matriz: <strong>{q.numero}</strong> · {q.estado.toLowerCase()} · {q.puntaje}%
-                    </span>
-                    <span className="truncate max-w-[360px]" style={{ color: 'var(--text-faint)' }}>{q.descripcion}</span>
-                    <button onClick={() => abrirAprobacion(q.numero, [p.id])} disabled={pasando}
-                      className="px-2 py-0.5 rounded-md font-bold"
-                      style={{ border: '1px solid rgba(99,102,241,0.4)', color: '#6366F1', background: 'rgba(99,102,241,0.06)' }}>
-                      Sumar a {q.numero}
-                    </button>
+                  <div key={q.numero} className="rounded-lg p-2" style={{ background: 'rgba(99,102,241,0.06)', border: '1px solid rgba(99,102,241,0.25)' }}>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <CornerDownRight size={12} style={{ color: '#6366F1' }} />
+                      <span className="font-bold" style={{ color: '#6366F1' }}>Ya abierto en la matriz: {q.numero}</span>
+                      <span style={{ color: 'var(--text-dim)' }}>{q.estado.toLowerCase()} · {q.puntaje}%</span>
+                      {q.zona && <span style={{ color: 'var(--text-faint)' }}>· {q.zona}</span>}
+                      <button onClick={() => abrirAprobacion(q.numero, [p.id])} disabled={pasando}
+                        className="px-2 py-0.5 rounded-md font-bold"
+                        style={{ border: '1px solid rgba(99,102,241,0.4)', color: '#6366F1', background: 'var(--bg-card)' }}>
+                        Sumar a {q.numero}
+                      </button>
+                    </div>
+                    <p className="mt-1 break-words" style={{ color: 'var(--text)' }}>{q.descripcion}</p>
                   </div>
                 ))}
               </div>
@@ -342,14 +344,17 @@ export default function HallazgosInspeccionesPage() {
                 Ya hay registros abiertos que se parecen. Si es lo mismo, súmelo a uno de ellos.
               </p>
               {parecidosDeElegidos.map(q => (
-                <div key={q.numero} className="flex items-center gap-2 flex-wrap text-[11px]">
-                  <span style={{ color: 'var(--text)' }}><strong>{q.numero}</strong> · {q.estado.toLowerCase()} · {q.puntaje}%</span>
-                  <span className="truncate max-w-[420px]" style={{ color: 'var(--text-faint)' }}>{q.descripcion}</span>
-                  <button onClick={() => setSumarA(q.numero)} disabled={pasando}
-                    className="px-2 py-0.5 rounded-md font-bold"
-                    style={{ border: '1px solid rgba(99,102,241,0.4)', color: '#6366F1', background: 'var(--bg-card)' }}>
-                    Sumar a {q.numero}
-                  </button>
+                <div key={q.numero} className="rounded-lg p-2 text-[11px]" style={{ background: 'var(--bg-card)', border: '1px solid rgba(99,102,241,0.25)' }}>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span style={{ color: 'var(--text)' }}><strong>{q.numero}</strong> · {q.estado.toLowerCase()} · {q.puntaje}%</span>
+                    {q.zona && <span style={{ color: 'var(--text-faint)' }}>· {q.zona}</span>}
+                    <button onClick={() => setSumarA(q.numero)} disabled={pasando}
+                      className="px-2 py-0.5 rounded-md font-bold"
+                      style={{ border: '1px solid rgba(99,102,241,0.4)', color: '#6366F1', background: 'var(--bg)' }}>
+                      Sumar a {q.numero}
+                    </button>
+                  </div>
+                  <p className="mt-1 break-words" style={{ color: 'var(--text)' }}>{q.descripcion}</p>
                 </div>
               ))}
             </div>

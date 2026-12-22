@@ -17,6 +17,8 @@ type Hallazgo = {
   respuesta?: string | null
   item?: string | null
   estado: string; matriz_numero: string | null; motivo_rechazo: string | null; created_at: string
+  /** Registros abiertos de la matriz, de contratistas, que se parecen a este. */
+  parecidos?: { id: string; numero: string; estado: string; zona: string | null; descripcion: string; puntaje: number }[]
 }
 
 const ESTADO_LABEL: Record<string, { texto: string; tono: 'ambar' | 'verde' | 'rojo' }> = {
@@ -100,6 +102,12 @@ export default function HallazgosContratistasPage() {
    * Si ya pasó a la matriz, se avisa qué registro se llevaría por delante
    * antes de borrarlo: ese registro ya es parte de la Matriz de Mejoras.
    */
+  /** Suma este hallazgo a un registro abierto: no se crea otro. */
+  async function sumarA(h: Hallazgo, p: { id: string; numero: string }) {
+    if (!window.confirm(`¿Sumar este hallazgo a ${p.numero}?\n\nSe agrega como nota en las observaciones de ${p.numero}. No se crea otro registro.`)) return
+    await decidir(h, 'aceptar', { sumar_a: p.id })
+  }
+
   async function borrar(h: Hallazgo) {
     if (!window.confirm(`¿Borrar este hallazgo de la bandeja?\n\n${h.descripcion ?? ''}`)) return
     setProcesando(h.id); setError(null)
@@ -173,6 +181,23 @@ export default function HallazgosContratistasPage() {
                     </p>
                     {h.matriz_numero && <p className="font-mono font-bold" style={{ color: '#10B981' }}>Matriz: {h.matriz_numero}</p>}
                     {h.motivo_rechazo && <p style={{ color: '#EF4444' }}>Rechazado: {h.motivo_rechazo}</p>}
+                    {h.estado === 'pendiente_revision' && (h.parecidos ?? []).length > 0 && (
+                      <div className="mt-2 space-y-2">
+                        {(h.parecidos ?? []).map(p => (
+                          <div key={p.id} className="rounded-lg p-2" style={{ background: 'rgba(99,102,241,0.06)', border: '1px solid rgba(99,102,241,0.25)' }}>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-bold" style={{ color: '#6366F1' }}>Ya abierto en la matriz: {p.numero}</span>
+                              <span style={{ color: 'var(--text-dim)' }}>{p.estado.toLowerCase()} · {p.puntaje}%</span>
+                              {p.zona && <span style={{ color: 'var(--text-faint)' }}>· {p.zona}</span>}
+                              <Boton tono="indigo" disabled={procesando === h.id} onClick={() => sumarA(h, p)}>
+                                Sumar a {p.numero}
+                              </Boton>
+                            </div>
+                            <p className="mt-1 break-words" style={{ color: 'var(--text)' }}>{p.descripcion}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </>
                 }
                 acciones={

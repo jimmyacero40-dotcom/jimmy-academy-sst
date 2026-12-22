@@ -2,6 +2,14 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
 import { tienePermiso } from '@/lib/permisos'
+import { parecido, pesosDe, estaCerrado, type Registro } from '@/lib/matriz'
+
+/** Desde qué puntaje se muestra un registro como parecido (igual que en el Radar). */
+const PUNTAJE_MINIMO = 12
+
+function normalizarNombre(s: any): string {
+  return String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
+}
 
 export const dynamic = 'force-dynamic'
 
@@ -21,6 +29,32 @@ export async function GET() {
     const { data: cs } = await supabase.from('companies').select('id, name').in('id', ids)
     for (const c of cs ?? []) nombres.set(c.id, c.name)
   }
-  const hallazgos = (data ?? []).map(h => ({ ...h, empresa: nombres.get(h.company_id) ?? h.contratista_nombre ?? '—' }))
+  const hallazgos: any[] = (data ?? []).map(h => ({ ...h, empresa: nombres.get(h.company_id) ?? h.contratista_nombre ?? '—' }))
+
+  // Registros ABIERTOS de la matriz que nacieron de inspecciones a contratistas,
+  // del mismo contratista, y que se parecen a cada pendiente. Si la condición
+  // sigue, se suma a ese registro: el contratista puede repetirla cada semana.
+  const pendientes = hallazgos.filter(h => h.estado === 'pendiente_revision' && h.company_id)
+  for (const cid of [...new Set(pendientes.map(h => h.company_id as string))]) {
+    const { data: mats } = await supabase.from('matriz_registros')
+      .select('id, numero, estado, descripcion, propuesta, tarea, zona, origen, responsable')
+      .eq('company_id', cid).ilike('origen', '%CONTRATISTA%').limit(3000)
+    const abiertos = ((mats ?? []) as any[]).filter(m => !estaCerrado(m.estado))
+    const pesos = pesosDe(abiertos as Registro[])
+    for (const h of pendientes.filter(x => x.company_id === cid)) {
+      const contratista = normalizarNombre(h.contratista_nombre)
+      if (!contratista) { h.parecidos = []; continue }
+      const este = { descripcion: h.descripcion, propuesta: h.propuesta, tarea: h.criterio ?? h.item ?? null, zona: h.zona } as unknown as Registro
+      h.parecidos = abiertos
+        .filter(m => normalizarNombre(m.responsable).includes(contratista))
+        .map(m => ({
+          id: m.id, numero: m.numero, estado: m.estado, zona: m.zona, descripcion: m.descripcion ?? '',
+          puntaje: Math.round(parecido(este, m as Registro, pesos) * 100),
+        }))
+        .filter(p => p.puntaje >= PUNTAJE_MINIMO)
+        .sort((a, b) => b.puntaje - a.puntaje)
+        .slice(0, 3)
+    }
+  }
   return NextResponse.json({ hallazgos })
 }
