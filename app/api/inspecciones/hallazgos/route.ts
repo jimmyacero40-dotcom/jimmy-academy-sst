@@ -28,7 +28,7 @@ const PRIORIDADES = ['INMEDIATA', 'ALTA', 'MEDIA', 'BAJA']
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const PREFIJO_LEGADO = 'm:'
 /** El grupo general de la matriz para lo que sale de las inspecciones. Sin el código del formato. */
-export const ORIGEN_INSPECCION = 'INSPECCIONES DE SEGURIDAD'
+const ORIGEN_INSPECCION = 'INSPECCIONES DE SEGURIDAD'
 /** Desde qué puntaje se muestra un registro como parecido (igual que en el Radar). */
 const PUNTAJE_MINIMO = 12
 
