@@ -3,17 +3,20 @@
 /**
  * Hallazgos de las inspecciones, antes de entrar a la Matriz de Mejoras.
  *
- * Aquí se revisa cada no conforme: se unen los que se parecen (por ejemplo, los
- * extintores con la misma falla) en un solo hallazgo, se descartan los que no
- * aplican, y se aprueban los que sí, que es lo que crea el registro en la matriz.
- * Lo que ya está en la matriz se puede devolver a revisión desde aquí.
+ * Aquí se revisa cada no conforme. Si ya hay un registro abierto en la matriz
+ * que se parece, se puede sumar el hallazgo a ese registro, en vez de crear
+ * otro y después combinarlos allá. Los que se parecen entre sí se unen en un
+ * solo hallazgo. Lo que no aplica se descarta, y lo que sí se aprueba pasa a
+ * la matriz.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link2, Scissors, Trash2, Send, Undo2, RotateCcw, Loader2 } from 'lucide-react'
+import { Link2, Scissors, Trash2, Send, Undo2, RotateCcw, Loader2, CornerDownRight } from 'lucide-react'
 import {
   HallazgosShell, ResumenLinea, BarraFiltros, Boton, Tarjeta, Aviso,
 } from '@/components/matriz/HallazgosComun'
+
+type Parecido = { numero: string; estado: string; zona: string | null; descripcion: string; puntaje: number }
 
 type Hallazgo = {
   id: string
@@ -31,6 +34,7 @@ type Hallazgo = {
   estado: 'pendiente' | 'aprobado' | 'descartado'
   matriz_numero: string | null
   matriz_registro_id: string | null
+  parecidos?: Parecido[]
   legado?: boolean
 }
 
@@ -38,8 +42,8 @@ const PRIORIDADES = ['INMEDIATA', 'ALTA', 'MEDIA', 'BAJA'] as const
 const unicos = (xs: (string | null | undefined)[]) => [...new Set(xs.filter(Boolean) as string[])]
 
 /**
- * El texto que se propone para el hallazgo: si todos dicen lo mismo, se dice una
- * vez y se listan los elementos; si no, cada uno con su lugar.
+ * El texto que se propone: si todos dicen lo mismo, se dice una vez y se
+ * listan los elementos; si no, cada uno con su lugar.
  */
 function textoPropuesto(filas: Hallazgo[]): string {
   if (filas.length === 1) return filas[0].descripcion
@@ -64,6 +68,8 @@ export default function HallazgosInspeccionesPage() {
   const [formato, setFormato] = useState('')
   const [pasando, setPasando] = useState(false)
   const [aprobando, setAprobando] = useState(false)
+  /** Si se va a sumar a un registro abierto, su número. Si no, se crea uno nuevo. */
+  const [sumarA, setSumarA] = useState<string | null>(null)
   const [texto, setTexto] = useState('')
   const [responsable, setResponsable] = useState('')
   const [prioridad, setPrioridad] = useState<string>('MEDIA')
@@ -117,6 +123,16 @@ export default function HallazgosInspeccionesPage() {
   const elegidos = items.filter(i => seleccion.has(i.id))
   const todos = (estado: Hallazgo['estado']) => elegidos.length > 0 && elegidos.every(e => e.estado === estado)
 
+  // Los registros abiertos que se parecen a alguno de los elegidos.
+  const parecidosDeElegidos = useMemo(() => {
+    const mapa = new Map<string, Parecido>()
+    for (const e of elegidos) for (const p of e.parecidos ?? []) {
+      const previo = mapa.get(p.numero)
+      if (!previo || p.puntaje > previo.puntaje) mapa.set(p.numero, p)
+    }
+    return [...mapa.values()].sort((a, b) => b.puntaje - a.puntaje)
+  }, [elegidos])
+
   function alternar(id: string) {
     setSeleccion(s => {
       const n = new Set(s)
@@ -152,11 +168,16 @@ export default function HallazgosInspeccionesPage() {
     setPasando(false)
   }
 
-  function abrirAprobacion() {
+  /** Abre la aprobación. Con `sumarAlNumero` se suma a ese registro abierto. */
+  function abrirAprobacion(sumarAlNumero: string | null = null, extra: string[] = []) {
     setError(null); setAviso(null)
-    setTexto(textoPropuesto(elegidos))
-    setResponsable(unicos(elegidos.map(p => p.responsable))[0] ?? '')
+    const ids = new Set([...seleccion, ...extra])
+    if (extra.length) setSeleccion(ids)
+    const lista = items.filter(i => ids.has(i.id))
+    setTexto(textoPropuesto(lista))
+    setResponsable(unicos(lista.map(p => p.responsable))[0] ?? '')
     setPrioridad('MEDIA')
+    setSumarA(sumarAlNumero)
     setAprobando(true)
   }
 
@@ -165,34 +186,66 @@ export default function HallazgosInspeccionesPage() {
     try {
       const r = await fetch('/api/inspecciones/hallazgos', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ids: elegidos.map(p => p.id), descripcion: texto, responsable, prioridad }),
+        body: JSON.stringify({
+          ids: elegidos.map(p => p.id), descripcion: texto, responsable, prioridad,
+          sumar_a: sumarA ?? undefined,
+        }),
       })
       const d = await r.json()
       if (!r.ok) throw new Error(d.error || 'No se pudo pasar a la matriz')
       setAprobando(false)
+      setSumarA(null)
       setSeleccion(new Set())
-      setAviso(`Pasado a la matriz como ${d.numero}`)
+      setAviso(d.sumado ? `Sumado al registro ${d.numero}` : `Pasado a la matriz como ${d.numero}`)
       await cargar()
     } catch (e: any) { setError(e.message) }
     setPasando(false)
   }
 
+  function cancelarAprobacion() {
+    setAprobando(false)
+    setSumarA(null)
+  }
+
   function tarjeta(p: Hallazgo, enGrupo: boolean) {
     const legado = !!p.legado
     const est = ESTADO[p.estado]
+    const parecidos = p.estado === 'pendiente' ? (p.parecidos ?? []) : []
     return (
       <Tarjeta key={p.id} enGrupo={enGrupo}
         marcado={seleccion.has(p.id)} onMarcar={() => alternar(p.id)}
         pill={legado ? { texto: 'En la matriz (antes de la revisión)', tono: 'verde' } : { texto: est.texto, tono: est.tono }}
         encabezado={`${p.formato_codigo ?? 'Inspección'} ${p.consecutivo ?? ''}`.trim()}
         texto={p.descripcion}
-        detalle={[
-          p.zona,
-          p.fecha,
-          p.tarea,
-          p.responsable ? `responsable: ${p.responsable}` : null,
-          p.matriz_numero ? `matriz: ${p.matriz_numero}` : null,
-        ].filter(Boolean).join(' · ')}
+        detalle={
+          <>
+            <p>{[
+              p.zona,
+              p.fecha,
+              p.tarea,
+              p.responsable ? `responsable: ${p.responsable}` : null,
+              p.matriz_numero ? `matriz: ${p.matriz_numero}` : null,
+            ].filter(Boolean).join(' · ')}</p>
+            {parecidos.length > 0 && (
+              <div className="mt-1.5 space-y-1">
+                {parecidos.map(q => (
+                  <div key={q.numero} className="flex items-center gap-2 flex-wrap">
+                    <CornerDownRight size={12} style={{ color: '#6366F1' }} />
+                    <span style={{ color: '#6366F1' }}>
+                      Ya abierto en la matriz: <strong>{q.numero}</strong> · {q.estado.toLowerCase()} · {q.puntaje}%
+                    </span>
+                    <span className="truncate max-w-[360px]" style={{ color: 'var(--text-faint)' }}>{q.descripcion}</span>
+                    <button onClick={() => abrirAprobacion(q.numero, [p.id])} disabled={pasando}
+                      className="px-2 py-0.5 rounded-md font-bold"
+                      style={{ border: '1px solid rgba(99,102,241,0.4)', color: '#6366F1', background: 'rgba(99,102,241,0.06)' }}>
+                      Sumar a {q.numero}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        }
       />
     )
   }
@@ -204,10 +257,12 @@ export default function HallazgosInspeccionesPage() {
     { valor: 'todos', texto: 'Todos' },
   ]
 
+  const destinoSumar = sumarA ? parecidosDeElegidos.find(p => p.numero === sumarA) : null
+
   return (
     <HallazgosShell activa="inspecciones"
       titulo="Hallazgos de inspecciones"
-      descripcion="Lo que las inspecciones dejaron mal. Revise aquí antes de que entre a la Matriz de Mejoras: una los que se parecen, descarte lo que no aplica y pase a la matriz lo que sí.">
+      descripcion="Lo que las inspecciones dejaron mal. Revise aquí antes de que entre a la Matriz de Mejoras: si ya hay un registro abierto que se parece, súmelo; una los que se parecen entre sí; descarte lo que no aplica y pase a la matriz lo que sí.">
 
       <ResumenLinea cargando={cargando} onActualizar={cargar}
         texto={`${cuentas.pendiente} por revisar · ${cuentas.aprobado} en la matriz · ${cuentas.descartado} descartados`} />
@@ -241,7 +296,7 @@ export default function HallazgosInspeccionesPage() {
           disabled={!todos('pendiente') || pasando}>
           <Trash2 size={13} /> Descartar
         </Boton>
-        <Boton tono="primario" onClick={abrirAprobacion}
+        <Boton tono="primario" onClick={() => abrirAprobacion(null)}
           disabled={!todos('pendiente') || pasando}>
           <Send size={13} /> Pasar a la matriz ({seleccion.size})
         </Boton>
@@ -259,32 +314,68 @@ export default function HallazgosInspeccionesPage() {
 
       {aprobando && (
         <div className="rounded-xl p-4 mb-3 space-y-3" style={{ background: 'var(--bg)', border: '1px solid rgba(14,165,233,0.3)' }}>
-          <p className="text-xs font-bold" style={{ color: 'var(--text)' }}>
-            Así quedará en la matriz ({elegidos.length} {elegidos.length === 1 ? 'elemento' : 'elementos'})
-          </p>
+          {sumarA ? (
+            <>
+              <p className="text-xs font-bold" style={{ color: 'var(--text)' }}>
+                Sumar {elegidos.length === 1 ? 'este hallazgo' : `estos ${elegidos.length} hallazgos`} a {sumarA}
+              </p>
+              {destinoSumar && (
+                <p className="text-[11px]" style={{ color: 'var(--text-faint)' }}>
+                  Hoy {sumarA} dice: <span style={{ color: 'var(--text-dim)' }}>{destinoSumar.descripcion}</span>
+                </p>
+              )}
+              <p className="text-[11px]" style={{ color: 'var(--text-faint)' }}>
+                Lo que escriba abajo se agrega al final de {sumarA} como nuevo hallazgo de inspección. No se crea otro registro.
+              </p>
+            </>
+          ) : (
+            <p className="text-xs font-bold" style={{ color: 'var(--text)' }}>
+              Así quedará en la matriz ({elegidos.length} {elegidos.length === 1 ? 'elemento' : 'elementos'})
+            </p>
+          )}
           <textarea value={texto} onChange={e => setTexto(e.target.value)} rows={4}
             className="w-full px-3 py-2 rounded-lg text-xs outline-none"
             style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text)' }} />
-          <div className="grid grid-cols-2 gap-3">
-            <label className="text-[11px] font-semibold" style={{ color: 'var(--text-dim)' }}>
-              Responsable
-              <input value={responsable} onChange={e => setResponsable(e.target.value)}
-                className="mt-1 w-full px-3 py-2 rounded-lg text-xs outline-none"
-                style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text)' }} />
-            </label>
-            <label className="text-[11px] font-semibold" style={{ color: 'var(--text-dim)' }}>
-              Prioridad
-              <select value={prioridad} onChange={e => setPrioridad(e.target.value)}
-                className="mt-1 w-full px-3 py-2 rounded-lg text-xs outline-none"
-                style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text)' }}>
-                {PRIORIDADES.map(p => <option key={p} value={p}>{p}</option>)}
-              </select>
-            </label>
-          </div>
+          {!sumarA && parecidosDeElegidos.length > 0 && (
+            <div className="rounded-lg p-3 space-y-1.5" style={{ background: 'rgba(99,102,241,0.06)', border: '1px solid rgba(99,102,241,0.3)' }}>
+              <p className="text-[11px] font-bold" style={{ color: '#6366F1' }}>
+                Ya hay registros abiertos que se parecen. Si es lo mismo, súmelo a uno de ellos.
+              </p>
+              {parecidosDeElegidos.map(q => (
+                <div key={q.numero} className="flex items-center gap-2 flex-wrap text-[11px]">
+                  <span style={{ color: 'var(--text)' }}><strong>{q.numero}</strong> · {q.estado.toLowerCase()} · {q.puntaje}%</span>
+                  <span className="truncate max-w-[420px]" style={{ color: 'var(--text-faint)' }}>{q.descripcion}</span>
+                  <button onClick={() => setSumarA(q.numero)} disabled={pasando}
+                    className="px-2 py-0.5 rounded-md font-bold"
+                    style={{ border: '1px solid rgba(99,102,241,0.4)', color: '#6366F1', background: 'var(--bg-card)' }}>
+                    Sumar a {q.numero}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          {!sumarA && (
+            <div className="grid grid-cols-2 gap-3">
+              <label className="text-[11px] font-semibold" style={{ color: 'var(--text-dim)' }}>
+                Responsable
+                <input value={responsable} onChange={e => setResponsable(e.target.value)}
+                  className="mt-1 w-full px-3 py-2 rounded-lg text-xs outline-none"
+                  style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text)' }} />
+              </label>
+              <label className="text-[11px] font-semibold" style={{ color: 'var(--text-dim)' }}>
+                Prioridad
+                <select value={prioridad} onChange={e => setPrioridad(e.target.value)}
+                  className="mt-1 w-full px-3 py-2 rounded-lg text-xs outline-none"
+                  style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text)' }}>
+                  {PRIORIDADES.map(p => <option key={p} value={p}>{p}</option>)}
+                </select>
+              </label>
+            </div>
+          )}
           <div className="flex justify-end gap-2">
-            <Boton onClick={() => setAprobando(false)} disabled={pasando}>Cancelar</Boton>
+            <Boton onClick={cancelarAprobacion} disabled={pasando}>Cancelar</Boton>
             <Boton tono="primario" onClick={aprobar} disabled={pasando || !texto.trim()}>
-              <Send size={13} /> Pasar a la matriz
+              <Send size={13} /> {sumarA ? `Sumar a ${sumarA}` : 'Pasar a la matriz'}
             </Boton>
           </div>
         </div>

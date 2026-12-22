@@ -3,27 +3,34 @@ import { randomUUID } from 'crypto'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId, requierePermiso } from '@/lib/get-company'
 import { quitarRegistroDeItems } from '@/lib/matriz-inspeccion-enlace'
+import { parecido, pesosDe, estaCerrado, type Registro } from '@/lib/matriz'
 
 /**
  * Los hallazgos de las inspecciones, antes y después de la Matriz de Mejoras.
  *
  * Cada hallazgo tiene uno de tres estados:
  *   pendiente  — por revisar (tabla inspeccion_hallazgos)
- *   aprobado   — ya creado en la matriz
+ *   aprobado   — ya está en la matriz (creado o sumado a un registro abierto)
  *   descartado — no aplica
  *
  * Los que se abrieron antes de esta revisión existen solo en la matriz. Aparecen
  * aquí con el id "m:<id de la matriz>" y estado aprobado, y se pueden devolver
  * a revisión para gestionarlos desde esta pantalla.
  *
- * GET:   todos los hallazgos.
+ * GET:   todos los hallazgos. Cada pendiente trae los registros abiertos de la
+ *        matriz que se le parecen, para sumarlo a uno en vez de crear otro.
  * PATCH: unir, separar, descartar, restaurar, o devolver a revisión.
- * POST:  aprobar una selección: crea UN registro en la matriz.
+ * POST:  aprobar una selección: crea UN registro en la matriz, o la suma a un
+ *        registro abierto si viene `sumar_a`.
  */
 
 const PRIORIDADES = ['INMEDIATA', 'ALTA', 'MEDIA', 'BAJA']
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const PREFIJO_LEGADO = 'm:'
+/** El grupo general de la matriz para lo que sale de las inspecciones. Sin el código del formato. */
+export const ORIGEN_INSPECCION = 'INSPECCIONES DE SEGURIDAD'
+/** Desde qué puntaje se muestra un registro como parecido (igual que en el Radar). */
+const PUNTAJE_MINIMO = 12
 
 async function cargarSesion(permiso: 'radar.ver' | 'radar.crear') {
   const autorizacion = await requierePermiso(permiso)
@@ -69,7 +76,28 @@ export async function GET() {
     }
   })
 
-  return NextResponse.json({ hallazgos: [...(filas ?? []), ...legados] }, { headers: { 'Cache-Control': 'no-store' } })
+  // Los registros abiertos de la matriz, contra los que se compara cada pendiente.
+  const { data: todos } = await supabase.from('matriz_registros')
+    .select('id, numero, estado, descripcion, propuesta, tarea, zona, origen, responsable, fecha')
+    .eq('company_id', s.companyId).limit(3000)
+  const abiertos = ((todos ?? []) as any[]).filter(m => !estaCerrado(m.estado))
+  const pesos = pesosDe(abiertos as Registro[])
+
+  const hallazgos = (filas ?? []).map((f: any) => {
+    if (f.estado !== 'pendiente') return f
+    const este = { descripcion: f.descripcion, tarea: f.tarea, zona: f.zona } as unknown as Registro
+    const parecidos = abiertos
+      .map(m => ({
+        numero: m.numero, estado: m.estado, zona: m.zona, descripcion: m.descripcion ?? '',
+        puntaje: Math.round(parecido(este, m as Registro, pesos) * 100),
+      }))
+      .filter(p => p.puntaje >= PUNTAJE_MINIMO)
+      .sort((a, b) => b.puntaje - a.puntaje)
+      .slice(0, 3)
+    return { ...f, parecidos }
+  })
+
+  return NextResponse.json({ hallazgos: [...hallazgos, ...legados] }, { headers: { 'Cache-Control': 'no-store' } })
 }
 
 export async function PATCH(req: Request) {
@@ -134,7 +162,7 @@ export async function PATCH(req: Request) {
 
 /**
  * Devuelve hallazgos de la matriz a revisión: borra el registro de la matriz y
- * deja el hallazgo como pendiente. Solo si el registro sigue ABIERTA, sin
+ * deja el hallazgo como pendiente. Solo si el registro sigue abierto y sin
  * avance: lo que ya se está gestionando no se devuelve.
  */
 async function devolver(companyId: string, stagingIds: string[], legadoIds: string[]) {
@@ -165,13 +193,12 @@ async function devolver(companyId: string, stagingIds: string[], legadoIds: stri
     }
   }
 
-  const cerrados = porMatriz.filter(p => p.estado !== 'ABIERTA')
-  if (cerrados.length) {
-    return NextResponse.json({ error: `No se devuelve ${cerrados.map(c => c.numero).join(', ')}: ya no está ABIERTA en la matriz.` }, { status: 409 })
+  const avanzados = porMatriz.filter(p => p.estado !== 'ABIERTA')
+  if (avanzados.length) {
+    return NextResponse.json({ error: `No se devuelve ${avanzados.map(c => c.numero).join(', ')}: ya no está ABIERTA en la matriz (hay avance o está cerrado).` }, { status: 409 })
   }
 
-  // 1) Los de la matriz sin revisión previa entran como pendientes, ligados a su registro
-  //    para que no aparezcan dos veces mientras se devuelven.
+  // 1) Los de la matriz sin revisión previa entran como pendientes.
   const nuevos = porMatriz.filter(p => !p.stagingId)
   for (const p of nuevos) {
     const { formato, consecutivo } = leerOrigen(p.origen)
@@ -230,6 +257,7 @@ export async function POST(req: Request) {
   const descripcion = String(b?.descripcion ?? '').trim()
   const responsable = String(b?.responsable ?? '').trim() || null
   const prioridad = PRIORIDADES.includes(b?.prioridad) ? b.prioridad : 'MEDIA'
+  const sumarA = typeof b?.sumar_a === 'string' && b.sumar_a.trim() ? b.sumar_a.trim().toUpperCase() : null
   if (!ids.length) return NextResponse.json({ error: 'Seleccione los hallazgos a pasar a la matriz' }, { status: 400 })
   if (!descripcion) return NextResponse.json({ error: 'Escriba el texto del hallazgo' }, { status: 400 })
 
@@ -239,41 +267,72 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Alguno de los hallazgos ya no está pendiente. Recargue la lista.' }, { status: 409 })
   }
 
-  // El consecutivo siguiente, como en el resto de la matriz.
-  const { data: numeros } = await supabase.from('matriz_registros').select('numero').eq('company_id', s.companyId)
-  const n = Math.max(0, ...(numeros ?? []).map((x: any) => Number(String(x.numero).replace(/\D/g, '')) || 0)) + 1
-  const numero = `R-${String(n).padStart(2, '0')}`
-
   const unicos = (campo: string) => [...new Set(filas.map((f: any) => f[campo]).filter(Boolean))] as string[]
   const fechas = filas.map((f: any) => f.fecha).filter(Boolean).sort()
   const fecha = fechas[0] ?? new Date().toISOString().slice(0, 10)
   const ahora = new Date().toISOString()
   const quien = s.user
 
-  const { data: reg, error } = await supabase.from('matriz_registros').insert({
-    company_id: s.companyId,
-    numero,
-    origen_dato: 'plataforma',
-    fecha,
-    mes: fecha.slice(0, 7),
-    zona: unicos('zona').join(' · ') || null,
-    tarea: unicos('tarea').join(' · ') || null,
-    descripcion,
-    origen: [...new Set(filas.map((f: any) => `AVC-${f.formato_codigo ?? 'INSPECCION'} ${f.consecutivo ?? ''}`.trim()))].join(' · '),
-    tipo_accion: 'CORRECTIVA',
-    prioridad,
-    estado: 'ABIERTA',
-    fecha_solicitud: fecha,
-    responsable,
-    creado_por: quien.id ?? null,
-    creado_por_nombre: quien.name ?? null,
-    editado_at: ahora,
-    movido_at: ahora,
-  }).select('id').single()
-  if (error || !reg) return NextResponse.json({ error: error?.message ?? 'No se pudo crear el hallazgo' }, { status: 500 })
+  let numero: string
+  let registroId: string
+  let creado = false
+
+  if (sumarA) {
+    // Se agrega a un registro que ya está abierto, sin crear otro.
+    const { data: m } = await supabase.from('matriz_registros')
+      .select('id, numero, estado, descripcion, responsable, editado_en_plataforma')
+      .eq('company_id', s.companyId).eq('numero', sumarA).maybeSingle()
+    if (!m) return NextResponse.json({ error: `No existe el registro ${sumarA} en la matriz.` }, { status: 404 })
+    if (estaCerrado((m as any).estado)) {
+      return NextResponse.json({ error: `${sumarA} ya está cerrado. Escoja un registro abierto, o apruebe como nuevo.` }, { status: 409 })
+    }
+    const anadido = `Nuevo hallazgo de inspección (${fecha}): ${descripcion}`
+    const nuevaDescripcion = [String((m as any).descripcion ?? '').trim(), anadido].filter(Boolean).join(' ')
+    const editados = new Set<string>([...((m as any).editado_en_plataforma ?? []), 'descripcion'])
+    if (responsable && !(m as any).responsable) editados.add('responsable')
+    const { error } = await supabase.from('matriz_registros').update({
+      descripcion: nuevaDescripcion,
+      responsable: (m as any).responsable || responsable,
+      editado_en_plataforma: [...editados],
+      editado_at: ahora,
+      editado_por_nombre: quien.name ?? null,
+    }).eq('id', (m as any).id).eq('company_id', s.companyId)
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    numero = (m as any).numero
+    registroId = (m as any).id
+  } else {
+    // El consecutivo siguiente, como en el resto de la matriz.
+    const { data: numeros } = await supabase.from('matriz_registros').select('numero').eq('company_id', s.companyId)
+    const n = Math.max(0, ...(numeros ?? []).map((x: any) => Number(String(x.numero).replace(/\D/g, '')) || 0)) + 1
+    numero = `R-${String(n).padStart(2, '0')}`
+
+    const { data: reg, error } = await supabase.from('matriz_registros').insert({
+      company_id: s.companyId,
+      numero,
+      origen_dato: 'plataforma',
+      fecha,
+      mes: fecha.slice(0, 7),
+      zona: unicos('zona').join(' · ') || null,
+      tarea: unicos('tarea').join(' · ') || null,
+      descripcion,
+      origen: ORIGEN_INSPECCION,
+      tipo_accion: 'CORRECTIVA',
+      prioridad,
+      estado: 'ABIERTA',
+      fecha_solicitud: fecha,
+      responsable,
+      creado_por: quien.id ?? null,
+      creado_por_nombre: quien.name ?? null,
+      editado_at: ahora,
+      movido_at: ahora,
+    }).select('id').single()
+    if (error || !reg) return NextResponse.json({ error: error?.message ?? 'No se pudo crear el hallazgo' }, { status: 500 })
+    registroId = (reg as any).id
+    creado = true
+  }
 
   await supabase.from('inspeccion_hallazgos').update({
-    estado: 'aprobado', matriz_numero: numero, matriz_registro_id: (reg as any).id,
+    estado: 'aprobado', matriz_numero: numero, matriz_registro_id: registroId,
     revisado_por_nombre: quien.name ?? null, revisado_at: ahora,
   }).in('id', ids).eq('company_id', s.companyId)
 
@@ -294,5 +353,5 @@ export async function POST(req: Request) {
     await supabase.from('inspeccion_items').update({ plan }).eq('id', it.id)
   }
 
-  return NextResponse.json({ ok: true, numero }, { status: 201 })
+  return NextResponse.json({ ok: true, numero, sumado: !creado }, { status: creado ? 201 : 200 })
 }
