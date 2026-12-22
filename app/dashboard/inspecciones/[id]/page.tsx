@@ -167,6 +167,13 @@ export default function DiligenciarPage() {
   const enEspera = useRef<Map<string, any>>(new Map())
 
   const guardarItem = useCallback(async function guardar(itemId: string, cambios: any) {
+    // Lo que se escribió se pinta ya en la pantalla, antes de guardar. Si una
+    // respuesta anterior llega después y trae el valor viejo, no lo pisa: la
+    // pantalla lo conserva y la revisión de cierre lee lo mismo que se ve.
+    setIns(prev => prev && ({
+      ...prev,
+      items: (prev.items ?? []).map((x: any) => x.id === itemId ? { ...x, ...cambios } : x),
+    }))
     if (enVuelo.current.has(itemId)) { enEspera.current.set(itemId, cambios); return }
     enVuelo.current.add(itemId)
     setError(null)
