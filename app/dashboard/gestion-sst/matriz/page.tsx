@@ -746,6 +746,27 @@ export default function MatrizPage() {
 
 /** La ficha de un hallazgo: todos los campos del Excel, en sus tres bloques. */
 /**
+ * Las otras áreas que participan. Se escogen con casillas de la misma lista
+ * fija, sin repetir la principal.
+ */
+function Compartidos({ valor, principal, onCambio }: {
+  valor: string[]; principal: string; onCambio: (v: string[]) => void
+}) {
+  const opciones = (OPCIONES.responsable ?? []).filter(o => o !== principal)
+  return (
+    <div className="rounded-lg p-2 grid sm:grid-cols-2 gap-1.5" style={{ border: '1px solid var(--border)', background: 'var(--bg)' }}>
+      {opciones.map(o => (
+        <label key={o} className="flex items-center gap-2 text-[11px]" style={{ color: 'var(--text)' }}>
+          <input type="checkbox" checked={valor.includes(o)}
+            onChange={e => onCambio(e.target.checked ? [...valor, o] : valor.filter(x => x !== o))} />
+          {o}
+        </label>
+      ))}
+    </div>
+  )
+}
+
+/**
  * Un campo de lista, con su desplegable.
  *
  * Solo ofrece la lista fija de OPCIONES. Los valores que ya están escritos en
@@ -1000,6 +1021,7 @@ function Ficha({ registro, nuevo, siguiente, asuntos, cuentas, onCerrar, onGuard
     for (const c of COLUMNAS) if (c.campo !== 'numero') cuerpo[c.campo] = f[c.campo] ?? null
     cuerpo.nota_interna = f.nota_interna ?? null
     cuerpo.responsable_id = f.responsable_id || null
+    cuerpo.responsables_compartidos = f.responsables_compartidos ?? []
 
     const r = nuevo
       ? await fetch('/api/radar/registros', {
@@ -1079,7 +1101,14 @@ function Ficha({ registro, nuevo, siguiente, asuntos, cuentas, onCerrar, onGuard
                       </select>
                     ) : c.tipo === 'lista' ? (
                       <Lista campo={c.campo} valor={f[c.campo] ?? ''}
-                        onCambio={v => set(c.campo, v)} />
+                        onCambio={v => {
+                          set(c.campo, v)
+                          // Quien pasa a ser principal deja de estar también como compartido.
+                          if (v) set('responsables_compartidos', (f.responsables_compartidos ?? []).filter((x: string) => x !== v))
+                        }} />
+                    ) : c.tipo === 'compartidos' ? (
+                      <Compartidos valor={f.responsables_compartidos ?? []} principal={f.responsable ?? ''}
+                        onCambio={v => set('responsables_compartidos', v)} />
                     ) : c.tipo === 'fecha' ? (
                       <input type="date" value={(f[c.campo] ?? '').slice(0, 10)}
                         onChange={e => set(c.campo, e.target.value)} className={inp} style={estilo} />

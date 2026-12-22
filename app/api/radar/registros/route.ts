@@ -25,7 +25,7 @@ async function soloSuperadmin() {
 }
 
 const CAMPOS = `id, numero, mes, fecha, zona, tarea, descripcion, origen, tipo_accion,
-  propuesta, foto_antes, prioridad, fecha_solicitud, responsable, fecha_compromiso,
+  propuesta, foto_antes, prioridad, fecha_solicitud, responsable, responsables_compartidos, fecha_compromiso,
   fecha_ejecucion, foto_despues, evidencia_cierre, estado, observaciones,
   resultado_verificacion, accion_eficaz, nota_interna, movido_at,
   editado_en_plataforma, origen_dato, reporte_id, responsable_id, created_at`
@@ -33,7 +33,7 @@ const CAMPOS = `id, numero, mes, fecha, zona, tarea, descripcion, origen, tipo_a
 /** Lo que se puede escribir desde la plataforma. */
 const EDITABLES = [
   'mes', 'fecha', 'zona', 'tarea', 'descripcion', 'origen', 'tipo_accion',
-  'propuesta', 'foto_antes', 'prioridad', 'fecha_solicitud', 'responsable',
+  'propuesta', 'foto_antes', 'prioridad', 'fecha_solicitud', 'responsable', 'responsables_compartidos',
   'fecha_compromiso', 'fecha_ejecucion', 'foto_despues', 'evidencia_cierre',
   'estado', 'observaciones', 'resultado_verificacion', 'accion_eficaz', 'nota_interna',
   // La cuenta a la que se le asigna, cuando el responsable no es solo un área
@@ -44,6 +44,9 @@ const EDITABLES = [
 const FECHAS = new Set(['fecha', 'fecha_solicitud', 'fecha_compromiso', 'fecha_ejecucion'])
 
 const limpiar = (campo: string, v: any): any => {
+  if (campo === 'responsables_compartidos') {
+    return Array.isArray(v) ? [...new Set(v.map((x: any) => String(x).trim()).filter(Boolean))] : []
+  }
   if (v === null || v === undefined || v === '') return null
   if (campo === 'responsable_id') return String(v)
   if (FECHAS.has(campo)) return String(v).slice(0, 10)

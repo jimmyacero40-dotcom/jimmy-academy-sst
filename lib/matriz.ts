@@ -15,6 +15,8 @@
 
 export interface Registro {
   id?: string
+  /** Las otras áreas que participan. El responsable de siempre es el principal. */
+  responsables_compartidos?: string[] | null
   numero: string
   mes: string | null
   fecha: string | null
@@ -44,7 +46,7 @@ export interface Registro {
 }
 
 /** Las columnas, como se llaman en el Excel y en qué grupo van. */
-export const COLUMNAS: { campo: keyof Registro; titulo: string; grupo: string; tipo?: 'fecha' | 'texto' | 'largo' | 'lista' }[] = [
+export const COLUMNAS: { campo: keyof Registro; titulo: string; grupo: string; tipo?: 'fecha' | 'texto' | 'largo' | 'lista' | 'compartidos' }[] = [
   { campo: 'numero',       titulo: 'N° REGISTRO',                  grupo: 'Proceso de ingreso' },
   { campo: 'mes',          titulo: 'MES',                          grupo: 'Proceso de ingreso' },
   { campo: 'fecha',        titulo: 'FECHA (DÍA, MES, AÑO)',        grupo: 'Proceso de ingreso', tipo: 'fecha' },
@@ -59,6 +61,7 @@ export const COLUMNAS: { campo: keyof Registro; titulo: string; grupo: string; t
   { campo: 'fecha_solicitud', titulo: 'FECHA DE SOLICITUD U ORDEN DE TRABAJO', grupo: 'Proceso de ingreso', tipo: 'fecha' },
 
   { campo: 'responsable',     titulo: 'RESPONSABLE DE EJECUCIÓN',  grupo: 'Seguimiento y cierre', tipo: 'lista' },
+  { campo: 'responsables_compartidos', titulo: 'RESPONSABLES COMPARTIDOS', grupo: 'Seguimiento y cierre', tipo: 'compartidos' },
   { campo: 'fecha_compromiso', titulo: 'FECHA COMPROMISO',         grupo: 'Seguimiento y cierre', tipo: 'fecha' },
   { campo: 'fecha_ejecucion', titulo: 'FECHA DE EJECUCIÓN',        grupo: 'Seguimiento y cierre', tipo: 'fecha' },
   { campo: 'foto_despues',    titulo: 'FOTOGRAFÍA DEL DESPUÉS',    grupo: 'Seguimiento y cierre' },
@@ -94,7 +97,7 @@ export const OPCIONES: Record<string, string[]> = {
     'ACTIVIDADES DE LA BRIGADA DE EMERGENCIAS', 'ACTIVIDADES DEL COMITÉ DE CONVIVENCIA',
     'ACTIVIDADES DEL COMITÉ VIAL',
     'INSPECCIONES DE SEGURIDAD', 'MATRIZ DE PELIGROS', 'REVISIÓN DOCUMENTAL',
-    'DIAGNÓSTICO DEL SG-SST', 'OBSERVACIÓN DEL SISTEMA',
+    'DIAGNÓSTICO DEL SG-SST', 'OBSERVACIÓN DEL SISTEMA', 'GESTIÓN DEL SG-SST',
     'INVESTIGACIONES DE EVENTOS NO DESEADOS', 'ANÁLISIS DE VULNERABILIDAD',
     'REPORTE DE CONDICIÓN INSEGURA', 'REPORTE DE ACTO INSEGURO',
     'REHÚSO DE ACTIVIDAD', 'AUDITORÍA INTERNA', 'AUDITORÍA EXTERNA',
@@ -114,6 +117,18 @@ export const OPCIONES: Record<string, string[]> = {
  * si «NO VIABLE» contara como abierto, seguiría apareciendo en los vencidos y
  * en lo que gerencia tiene por decidir, que es justo de lo que se quería sacar.
  */
+/**
+ * Lo que va en la casilla de responsable, en el Excel y donde se necesite:
+ * la principal y las compartidas, cada una con su etiqueta.
+ */
+export function textoResponsables(principal: string | null | undefined, compartidas: string[] | null | undefined): string {
+  const otros = (compartidas ?? []).filter(Boolean)
+  const lineas: string[] = []
+  if (principal) lineas.push(`Responsabilidad principal: ${principal}`)
+  if (otros.length) lineas.push(`Responsabilidades compartidas: ${otros.join(', ')}`)
+  return lineas.join('\n')
+}
+
 export const estaCerrado = (estado: string | null | undefined) =>
   estado === 'CERRADA' || estado === 'NO VIABLE'
 

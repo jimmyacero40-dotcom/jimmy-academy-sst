@@ -12,6 +12,8 @@
  * de calcular sola, que es justo lo que no se quiere.
  */
 
+import { textoResponsables } from '@/lib/matriz'
+
 /** Dónde va cada campo, en la letra que le corresponde en la hoja real. */
 export const COLUMNAS_MT08: { col: string; titulo: string; campo?: string }[] = [
   { col: 'A', titulo: 'N° REGISTRO',                  campo: 'numero' },
@@ -181,6 +183,8 @@ export async function exportarMatrizMT08(registros: any[], empresa = '') {
       if (!c.campo) continue                // de fórmula: la calcula el libro
 
       let v: any = r[c.campo]
+      // La casilla de responsable lleva la principal y las compartidas, cada una con su etiqueta.
+      if (c.campo === 'responsable') v = textoResponsables(r.responsable, r.responsables_compartidos)
       // La fotografía no viaja; viaja dónde está.
       if (c.campo === 'foto_antes' || c.campo === 'evidencia_cierre') {
         v = v || (c.campo === 'foto_antes' ? 'Fotografía en el registro de Excel' : '')
