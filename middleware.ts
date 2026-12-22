@@ -148,6 +148,12 @@ export default withAuth(
     const esUnCurso = /^\/dashboard\/trainings\/(?!create(?:\/|$))[^/]+/.test(path)
     if (role === 'worker' && esUnCurso) return NextResponse.next()
 
+    // Mis acciones (lo que se le asignó a ejecutar) se abre por permiso, no por rol:
+    // lo tiene quien responde acciones, sea almacén, comité o mantenimiento.
+    if (path === '/dashboard/mis-acciones' && tienePermiso(role ?? '', permisos, 'sst.reportes.responder')) {
+      return NextResponse.next()
+    }
+
     // El trabajador que además reparte entra a la consola de entregas.
     if (role === 'worker' && puedeEntregas && path.startsWith('/dashboard/gestion-sst/entregas')) {
       return NextResponse.next()

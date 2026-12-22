@@ -494,7 +494,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
    */
   const enlacesTrabajador: EnlaceTrabajador[] = [
     ...(esComite ? [{ href: '/dashboard/comites', icon: Users, label: 'Comités' }] : []),
-    ...(esResponsable ? [{ href: '/dashboard/mis-acciones', icon: Wrench, label: 'Mis acciones' }] : []),
+    // Mis acciones aparece a quien tenga el permiso de responder acciones, sea cual sea su rol.
+    ...(esResponsable || puede('sst.reportes.responder') ? [{ href: '/dashboard/mis-acciones', icon: Wrench, label: 'Mis acciones' }] : []),
     // El trabajador que además reparte —el almacenista— ve la consola de
     // entregas aunque su rol sea trabajador: lo que manda es el permiso.
     ...(puedeRepartir ? [{ href: '/dashboard/gestion-sst/entregas', icon: Package, label: 'Entregas' }] : []),
