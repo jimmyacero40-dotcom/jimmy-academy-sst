@@ -154,6 +154,13 @@ export default withAuth(
       return NextResponse.next()
     }
 
+    // La pantalla de inicio (tablero) se abre por su permiso a cualquier cuenta que
+    // lo tenga, y es la primera que ve al entrar. El superadministrador conserva su entrada.
+    if (role !== 'superadmin' && tienePermiso(role ?? '', permisos, 'tablero.ver')) {
+      if (path === '/dashboard') return NextResponse.redirect(new URL('/dashboard/inicio', req.url))
+      if (path === '/dashboard/inicio') return NextResponse.next()
+    }
+
     // El trabajador que además reparte entra a la consola de entregas.
     if (role === 'worker' && puedeEntregas && path.startsWith('/dashboard/gestion-sst/entregas')) {
       return NextResponse.next()
