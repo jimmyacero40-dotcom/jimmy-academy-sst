@@ -4,6 +4,7 @@ import { getCurrentUser, getActiveCompanyId, requierePermiso } from '@/lib/get-c
 import { mesDe, parecido, pesosDe, estaCerrado, type Registro } from '@/lib/matriz'
 import { estadoReporteDesdeHallazgo } from '@/lib/seguimiento-reporte'
 import { sellarRecibido } from '@/lib/recibir-reporte'
+import { liberarRegistroDeInspeccion } from '@/lib/matriz-inspeccion-enlace'
 
 export const dynamic = 'force-dynamic'
 
@@ -496,17 +497,14 @@ export async function DELETE(req: NextRequest) {
   const numero = (req.nextUrl.searchParams.get('numero') ?? '').toUpperCase()
   if (!numero) return NextResponse.json({ error: 'numero requerido' }, { status: 400 })
 
-  let q = supabase.from('matriz_registros').select('origen_dato').eq('numero', numero)
+  let q = supabase.from('matriz_registros').select('id, origen, origen_dato').eq('numero', numero)
   if (companyId) q = q.eq('company_id', companyId)
   const { data: r } = await q.maybeSingle()
   if (!r) return NextResponse.json({ error: 'No existe' }, { status: 404 })
-  if (r.origen_dato !== 'plataforma') {
-    return NextResponse.json({
-      error: 'Ese registro viene de la matriz en Excel. Bórrelo allá y vuelva a subir el PDF; '
-        + 'si se borra aquí, la próxima carga lo trae de vuelta.',
-    }, { status: 409 })
-  }
 
+  // Se borra sin importar el origen. Si vino del Excel y se vuelve a subir el PDF de la
+  // matriz, la carga lo trae de vuelta; eso lo advierte la pantalla antes de borrar.
+  if (companyId) await liberarRegistroDeInspeccion(companyId, { id: (r as any).id, numero, origen: (r as any).origen })
   await supabase.from('asunto_registros').delete().eq('numero', numero)
   let qd = supabase.from('matriz_registros').delete().eq('numero', numero)
   if (companyId) qd = qd.eq('company_id', companyId)

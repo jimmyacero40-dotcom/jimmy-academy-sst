@@ -1202,9 +1202,15 @@ function Ficha({ registro, nuevo, siguiente, asuntos, cuentas, usados, onCerrar,
         </div>
 
         <div className="flex items-center gap-2 pt-1">
-          {!nuevo && registro?.origen_dato === 'plataforma' && (
+          {!nuevo && registro && (
             <button onClick={async () => {
-              if (!window.confirm(`¿Borrar el registro ${registro.numero}?`)) return
+              const delExcel = registro.origen_dato !== 'plataforma'
+              const aviso = delExcel
+                ? `¿Borrar el registro ${registro.numero}?
+
+Viene del Excel: si vuelve a subir el PDF de la matriz, regresa.`
+                : `¿Borrar el registro ${registro.numero}?`
+              if (!window.confirm(aviso)) return
               const r = await fetch(`/api/radar/registros?numero=${registro.numero}`, { method: 'DELETE' })
               if (r.ok) onGuardado()
               else onError((await r.json().catch(() => ({}))).error ?? 'No se pudo borrar')

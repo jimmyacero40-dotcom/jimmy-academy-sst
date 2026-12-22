@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { randomUUID } from 'crypto'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId, requierePermiso } from '@/lib/get-company'
+import { quitarRegistroDeItems } from '@/lib/matriz-inspeccion-enlace'
 
 /**
  * Los hallazgos de las inspecciones, antes y después de la Matriz de Mejoras.
@@ -38,24 +39,6 @@ async function cargarSesion(permiso: 'radar.ver' | 'radar.crear') {
 function leerOrigen(origen: string | null) {
   const m = String(origen ?? '').replace(/^AVC-/, '').trim().split(/\s+/)
   return { formato: m[0] ?? null, consecutivo: m.length > 1 ? m[m.length - 1] : null }
-}
-
-/** Quita el número de la matriz del campo "registro" de los elementos indicados. */
-async function quitarRegistro(numero: string, itemIds: string[]) {
-  if (!itemIds.length) return
-  const { data: items } = await supabase.from('inspeccion_items').select('id, plan').in('id', itemIds)
-  for (const it of (items ?? []) as any[]) {
-    const plan: Record<string, any> = { ...(it.plan ?? {}) }
-    let cambio = false
-    for (const k of Object.keys(plan)) {
-      if (plan[k]?.registro === numero) {
-        const { registro, ...resto } = plan[k]
-        plan[k] = resto
-        cambio = true
-      }
-    }
-    if (cambio) await supabase.from('inspeccion_items').update({ plan }).eq('id', it.id)
-  }
 }
 
 export async function GET() {
@@ -202,7 +185,7 @@ async function devolver(companyId: string, stagingIds: string[], legadoIds: stri
       criterio_id: `devuelto:${p.numero}`, formato_codigo: formato, consecutivo,
       tarea: p.tarea, zona: p.zona, descripcion: p.descripcion || p.tarea || '',
       responsable: p.responsable, fecha: p.fecha, estado: 'pendiente',
-      matriz_numero: p.numero, matriz_registro_id: p.matrizId,
+      matriz_numero: null, matriz_registro_id: null,
     })
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   }
@@ -219,7 +202,7 @@ async function devolver(companyId: string, stagingIds: string[], legadoIds: stri
 
   // 3) Se quita el número de la matriz de cada elemento inspeccionado.
   for (const p of porMatriz) {
-    if (p.itemId) await quitarRegistro(p.numero, [p.itemId])
+    if (p.itemId) await quitarRegistroDeItems(p.numero, [p.itemId])
     else if (!p.stagingId) {
       const { consecutivo } = leerOrigen(p.origen)
       if (!consecutivo) continue
@@ -227,7 +210,7 @@ async function devolver(companyId: string, stagingIds: string[], legadoIds: stri
       const inspIds = (insp ?? []).map((x: any) => x.id)
       if (!inspIds.length) continue
       const { data: its } = await supabase.from('inspeccion_items').select('id').in('inspeccion_id', inspIds)
-      await quitarRegistro(p.numero, (its ?? []).map((x: any) => x.id))
+      await quitarRegistroDeItems(p.numero, (its ?? []).map((x: any) => x.id))
     }
   }
 
