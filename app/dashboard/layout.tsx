@@ -114,7 +114,7 @@ const ADMIN_NAV: NavEntry[] = [
     kind: 'link',
     href: '/dashboard/inicio',
     icon: Home,
-    label: 'Tablero',
+    label: 'Inicio',
   },
   {
     kind: 'module',
@@ -332,9 +332,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   // Los módulos de administración salen para el superadministrador y para las cuentas de
   // gestión, según lo que cada una tenga. Lo que no tenga, no aparece; los módulos vacíos tampoco.
   const menuPorPermisos = isSuperAdmin || ['portero', 'consulta', 'talento_humano', 'analista_sst'].includes(userRole ?? '')
-  const navAdminVisible = ADMIN_NAV.filter(entry => entry.kind === 'link'
-    ? navVisible(entry.href)
+  const conTablero = !isSuperAdmin && puede('tablero.ver')
+  const esInicio = (e: NavEntry) => e.kind === 'link' && e.href === '/dashboard/inicio'
+  const visiblesAdmin = ADMIN_NAV.filter(entry => entry.kind === 'link'
+    ? navVisible(entry.href) && !(conTablero && entry.href === '/dashboard')
     : entry.items.some(item => navVisible((item as any).href ?? '', 'superadminOnly' in item && !!item.superadminOnly)))
+  const navAdminVisible = conTablero
+    ? [...visiblesAdmin.filter(esInicio), ...visiblesAdmin.filter(e => !esInicio(e))]
+    : visiblesAdmin
 
   const [activeCompany, setActiveCompany] = useState<{ name: string; logo_url?: string } | null>(null)
   const [workerDisplayName, setWorkerDisplayName] = useState<string | null>(null)
@@ -493,6 +498,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
    * tocar nada más, y no pueden decir cosas distintas.
    */
   const enlacesTrabajador: EnlaceTrabajador[] = [
+    // Inicio va primero para quien tenga el tablero (todo trabajador lo tiene).
+    ...(userRole === 'worker' || puede('tablero.ver') ? [{ href: '/dashboard/inicio', icon: Home, label: 'Inicio' }] : []),
     ...(esComite ? [{ href: '/dashboard/comites', icon: Users, label: 'Comités' }] : []),
     // Mis acciones aparece a quien tenga el permiso de responder acciones, sea cual sea su rol.
     ...(esResponsable || puede('sst.reportes.responder') ? [{ href: '/dashboard/mis-acciones', icon: Wrench, label: 'Mis acciones' }] : []),
@@ -505,6 +512,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
        así que no tiene perfil que llenar ni capacitaciones que hacer. El
        analista de SST sí consulta algunas cosas más. */
     ...WORKER_NAV.filter(x => {
+      if (x.href === '/dashboard/inicio') return false // ya va arriba, primero
       // El tablero depende del permiso tablero.ver en los roles de oficio. Antes
       // estos roles lo perdían por el rol, aunque la cuenta lo tuviera concedido.
       if (x.href === '/dashboard/inicio' && (userRole === 'almacen' || esResponsable || esComite)) return puede('tablero.ver')
