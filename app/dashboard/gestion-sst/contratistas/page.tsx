@@ -3,6 +3,8 @@
 import { tienePermiso } from '@/lib/permisos'
 import { useState, useEffect, useCallback } from 'react'
 import { useSession } from 'next-auth/react'
+import { Check, X, Trash2 } from 'lucide-react'
+import { HallazgosShell, ResumenLinea, BarraFiltros, Boton, Tarjeta, Aviso, Pill } from '@/components/matriz/HallazgosComun'
 
 type Hallazgo = {
   id: string; external_id: string; empresa: string; contratista_nit: string | null
@@ -17,10 +19,10 @@ type Hallazgo = {
   estado: string; matriz_numero: string | null; motivo_rechazo: string | null; created_at: string
 }
 
-const ESTADO_LABEL: Record<string, { t: string; c: string }> = {
-  pendiente_revision: { t: 'Pendiente de revisión', c: 'bg-amber-100 text-amber-800' },
-  aceptado: { t: 'Aceptado', c: 'bg-green-100 text-green-800' },
-  rechazado: { t: 'Rechazado', c: 'bg-red-100 text-red-800' },
+const ESTADO_LABEL: Record<string, { texto: string; tono: 'ambar' | 'verde' | 'rojo' }> = {
+  pendiente_revision: { texto: 'Pendiente de revisión', tono: 'ambar' },
+  aceptado: { texto: 'Aceptado', tono: 'verde' },
+  rechazado: { texto: 'Rechazado', tono: 'rojo' },
 }
 
 export default function HallazgosContratistasPage() {
@@ -29,6 +31,8 @@ export default function HallazgosContratistasPage() {
   const [procesando, setProcesando] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [aceptando, setAceptando] = useState<Hallazgo | null>(null)
+  const [busca, setBusca] = useState('')
+  const [estadoFiltro, setEstadoFiltro] = useState('pendiente_revision')
   const { data: session } = useSession()
   const esSuperadmin = tienePermiso((session?.user as any)?.role ?? '', (session?.user as any)?.permissions ?? null, 'contratistas.eliminar')
 
@@ -116,73 +120,94 @@ export default function HallazgosContratistasPage() {
   }
 
   const pendientes = items.filter(i => i.estado === 'pendiente_revision')
+  const aceptados = items.filter(i => i.estado === 'aceptado').length
+  const rechazados = items.filter(i => i.estado === 'rechazado').length
+
+  const visibles = items.filter(i => {
+    if (estadoFiltro !== 'todos' && i.estado !== estadoFiltro) return false
+    const q = busca.trim().toLowerCase()
+    if (!q) return true
+    return `${i.empresa} ${i.contratista_nit ?? ''} ${i.zona ?? ''} ${i.descripcion ?? ''} ${i.propuesta ?? ''} ${i.inspector ?? ''} ${i.matriz_numero ?? ''}`
+      .toLowerCase().includes(q)
+  })
 
   return (
-    <div className="p-4 sm:p-6 max-w-6xl mx-auto">
-      <div className="mb-4">
-        <h1 className="text-2xl font-bold text-gray-800">Hallazgos de contratistas</h1>
-        <p className="text-sm text-gray-500 mt-1">
-          Hallazgos NO CUMPLE que llegan de las inspecciones de Gestión de Contratistas. Al <strong>aceptar</strong>, se crean en la Matriz de Mejoras con su consecutivo; al <strong>rechazar</strong>, se devuelve el motivo.
-        </p>
-      </div>
+    <HallazgosShell activa="contratistas"
+      titulo="Hallazgos de contratistas"
+      descripcion="Hallazgos NO CUMPLE que llegan de las inspecciones de Gestión de Contratistas. Al aceptar, se crean en la Matriz de Mejoras con su consecutivo; al rechazar, se devuelve el motivo.">
 
-      {error && <div className="mb-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm p-3">{error}</div>}
+      <ResumenLinea cargando={cargando} onActualizar={cargar}
+        texto={`${pendientes.length} pendiente(s) · ${aceptados} aceptados · ${rechazados} rechazados`} />
 
-      <div className="mb-3 text-sm text-gray-600">
-        {cargando ? 'Cargando…' : `${pendientes.length} pendiente(s) · ${items.length} en total`}
-        <button onClick={cargar} className="ml-3 text-emerald-700 hover:underline">Actualizar</button>
-      </div>
+      {error && <Aviso tipo="error" texto={error} />}
 
-      <div className="space-y-3">
-        {items.map(h => {
-          const est = ESTADO_LABEL[h.estado] ?? { t: h.estado, c: 'bg-gray-100 text-gray-700' }
-          return (
-            <div key={h.id} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-              {/* Dos columnas fijas: sin flex-wrap, para que una propuesta larga
-                  no empuje los botones debajo y todas las tarjetas se vean igual. */}
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold text-gray-800">{h.empresa} {h.contratista_nit ? <span className="text-xs text-gray-400">· NIT {h.contratista_nit}</span> : null}</p>
-                  <p className="text-sm text-gray-700 mt-1">{h.descripcion}</p>
-                  {h.propuesta && <p className="text-xs text-gray-500 mt-1"><strong>Propuesta:</strong> {h.propuesta}</p>}
-                  <p className="text-xs text-gray-400 mt-1">
-                    {h.inspeccion_fecha ? `Inspección ${String(h.inspeccion_fecha).slice(0, 10)}` : ''}{h.inspector ? ` · Inspector: ${h.inspector}` : ''}
-                  </p>
-                  {h.matriz_numero && <p className="text-xs font-mono font-bold text-emerald-700 mt-1">Matriz: {h.matriz_numero}</p>}
-                  {h.motivo_rechazo && <p className="text-xs text-red-600 mt-1">Rechazado: {h.motivo_rechazo}</p>}
-                </div>
-                <div className="flex flex-col items-end gap-2 flex-shrink-0 w-[190px]">
-                  <span className={`text-xs font-semibold px-2 py-0.5 rounded ${est.c}`}>{est.t}</span>
-                  {h.estado === 'pendiente_revision' && (
-                    <div className="flex gap-2">
-                      <button disabled={procesando === h.id} onClick={() => setAceptando(h)}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50">Aceptar</button>
-                      <button disabled={procesando === h.id} onClick={() => decidir(h, 'rechazar')}
-                        className="px-3 py-1.5 rounded-lg border border-red-300 text-red-700 text-sm font-semibold hover:bg-red-50 disabled:opacity-50">Rechazar</button>
-                    </div>
-                  )}
-                  {/* Para limpiar pruebas. El servidor solo se lo permite al
-                      superadministrador, decida lo que decida esta pantalla. */}
-                  {esSuperadmin && (
-                    <button disabled={procesando === h.id} onClick={() => borrar(h)}
-                      className="text-xs text-gray-400 hover:text-red-600 disabled:opacity-50">
-                      Borrar
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-          )
-        })}
-        {!cargando && items.length === 0 && <p className="text-gray-500 text-sm py-8 text-center">No hay hallazgos de contratistas todavía.</p>}
-      </div>
+      <BarraFiltros busca={busca} onBusca={setBusca}
+        estado={estadoFiltro} onEstado={setEstadoFiltro}
+        placeholder="Buscar por empresa, NIT, zona, texto o responsable"
+        opciones={[
+          { valor: 'pendiente_revision', texto: `Pendientes de revisión (${pendientes.length})` },
+          { valor: 'aceptado', texto: `Aceptados (${aceptados})` },
+          { valor: 'rechazado', texto: `Rechazados (${rechazados})` },
+          { valor: 'todos', texto: 'Todos' },
+        ]} />
+
+      {cargando ? null : items.length === 0 ? (
+        <p className="py-10 text-center text-xs" style={{ color: 'var(--text-faint)' }}>No hay hallazgos de contratistas todavía.</p>
+      ) : visibles.length === 0 ? (
+        <p className="py-10 text-center text-xs" style={{ color: 'var(--text-faint)' }}>Nada coincide con el filtro.</p>
+      ) : (
+        <div className="rounded-xl overflow-hidden" style={{ border: '1px solid var(--border)' }}>
+          {visibles.map(h => {
+            const est = ESTADO_LABEL[h.estado] ?? { texto: h.estado, tono: 'ambar' as const }
+            return (
+              <Tarjeta key={h.id}
+                pill={{ texto: est.texto, tono: est.tono }}
+                encabezado={`${h.empresa}${h.contratista_nit ? ' · NIT ' + h.contratista_nit : ''}`}
+                texto={h.descripcion ?? ''}
+                detalle={
+                  <>
+                    {h.propuesta && <p><strong>Propuesta:</strong> {h.propuesta}</p>}
+                    <p>
+                      {[h.zona, h.inspeccion_fecha ? `Inspección ${String(h.inspeccion_fecha).slice(0, 10)}` : null, h.inspector ? `Inspector: ${h.inspector}` : null]
+                        .filter(Boolean).join(' · ')}
+                    </p>
+                    {h.matriz_numero && <p className="font-mono font-bold" style={{ color: '#10B981' }}>Matriz: {h.matriz_numero}</p>}
+                    {h.motivo_rechazo && <p style={{ color: '#EF4444' }}>Rechazado: {h.motivo_rechazo}</p>}
+                  </>
+                }
+                acciones={
+                  <>
+                    {h.estado === 'pendiente_revision' && (
+                      <div className="flex gap-2">
+                        <Boton tono="exito" disabled={procesando === h.id} onClick={() => setAceptando(h)}>
+                          <Check size={13} /> Aceptar
+                        </Boton>
+                        <Boton tono="peligro" disabled={procesando === h.id} onClick={() => decidir(h, 'rechazar')}>
+                          <X size={13} /> Rechazar
+                        </Boton>
+                      </div>
+                    )}
+                    {/* Para limpiar pruebas. El servidor solo se lo permite al
+                        superadministrador, decida lo que decida esta pantalla. */}
+                    {esSuperadmin && (
+                      <button disabled={procesando === h.id} onClick={() => borrar(h)}
+                        className="text-[11px] flex items-center gap-1 disabled:opacity-50" style={{ color: 'var(--text-faint)' }}>
+                        <Trash2 size={11} /> Borrar
+                      </button>
+                    )}
+                  </>
+                } />
+            )
+          })}
+        </div>
+      )}
 
       {aceptando && (
         <FormularioMatriz hallazgo={aceptando} procesando={procesando === aceptando.id}
           onCancelar={() => setAceptando(null)}
           onAceptar={datos => decidir(aceptando, 'aceptar', datos)} />
       )}
-    </div>
+    </HallazgosShell>
   )
 }
 

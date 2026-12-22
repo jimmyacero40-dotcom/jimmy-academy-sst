@@ -4,15 +4,25 @@ import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId, requierePermiso } from '@/lib/get-company'
 
 /**
- * Los hallazgos de las inspecciones, antes de la Matriz de Mejoras.
+ * Los hallazgos de las inspecciones, antes y después de la Matriz de Mejoras.
  *
- * GET: lo que está pendiente de revisar.
- * PATCH: unir varios que se parecen en uno, separarlos, o descartar.
- * POST: aprobar una selección: crea UN registro en la matriz con el texto
- *   que se revisó, y deja su número en cada elemento inspeccionado.
+ * Cada hallazgo tiene uno de tres estados:
+ *   pendiente  — por revisar (tabla inspeccion_hallazgos)
+ *   aprobado   — ya creado en la matriz
+ *   descartado — no aplica
+ *
+ * Los que se abrieron antes de esta revisión existen solo en la matriz. Aparecen
+ * aquí con el id "m:<id de la matriz>" y estado aprobado, y se pueden devolver
+ * a revisión para gestionarlos desde esta pantalla.
+ *
+ * GET:   todos los hallazgos.
+ * PATCH: unir, separar, descartar, restaurar, o devolver a revisión.
+ * POST:  aprobar una selección: crea UN registro en la matriz.
  */
 
 const PRIORIDADES = ['INMEDIATA', 'ALTA', 'MEDIA', 'BAJA']
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const PREFIJO_LEGADO = 'm:'
 
 async function cargarSesion(permiso: 'radar.ver' | 'radar.crear') {
   const autorizacion = await requierePermiso(permiso)
@@ -24,16 +34,59 @@ async function cargarSesion(permiso: 'radar.ver' | 'radar.crear') {
   return { user, companyId }
 }
 
+/** "AVC-FR25 FR25-2026-002" → formato FR25, consecutivo FR25-2026-002. */
+function leerOrigen(origen: string | null) {
+  const m = String(origen ?? '').replace(/^AVC-/, '').trim().split(/\s+/)
+  return { formato: m[0] ?? null, consecutivo: m.length > 1 ? m[m.length - 1] : null }
+}
+
+/** Quita el número de la matriz del campo "registro" de los elementos indicados. */
+async function quitarRegistro(numero: string, itemIds: string[]) {
+  if (!itemIds.length) return
+  const { data: items } = await supabase.from('inspeccion_items').select('id, plan').in('id', itemIds)
+  for (const it of (items ?? []) as any[]) {
+    const plan: Record<string, any> = { ...(it.plan ?? {}) }
+    let cambio = false
+    for (const k of Object.keys(plan)) {
+      if (plan[k]?.registro === numero) {
+        const { registro, ...resto } = plan[k]
+        plan[k] = resto
+        cambio = true
+      }
+    }
+    if (cambio) await supabase.from('inspeccion_items').update({ plan }).eq('id', it.id)
+  }
+}
+
 export async function GET() {
   const s = await cargarSesion('radar.ver')
   if ('error' in s) return s.error
-  const { data, error } = await supabase.from('inspeccion_hallazgos')
-    .select('id, inspeccion_id, inspeccion_item_id, criterio_id, formato_codigo, consecutivo, tarea, zona, descripcion, responsable, fecha, grupo, estado')
-    .eq('company_id', s.companyId).eq('estado', 'pendiente')
+
+  const { data: filas, error } = await supabase.from('inspeccion_hallazgos')
+    .select('id, inspeccion_id, inspeccion_item_id, criterio_id, formato_codigo, consecutivo, tarea, zona, descripcion, responsable, fecha, grupo, estado, matriz_numero, matriz_registro_id, revisado_por_nombre, revisado_at, created_at')
+    .eq('company_id', s.companyId)
     .order('fecha', { ascending: false }).order('created_at', { ascending: false })
     .limit(1000)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ pendientes: data ?? [] }, { headers: { 'Cache-Control': 'no-store' } })
+
+  // Los que ya están en la matriz desde inspecciones, pero sin pasar por esta revisión.
+  const vinculados = new Set((filas ?? []).map((f: any) => f.matriz_registro_id).filter(Boolean))
+  const { data: mats } = await supabase.from('matriz_registros')
+    .select('id, numero, origen, tarea, zona, descripcion, responsable, fecha, estado')
+    .eq('company_id', s.companyId).like('origen', 'AVC-%')
+    .order('fecha', { ascending: false }).limit(500)
+  const legados = (mats ?? []).filter((m: any) => !vinculados.has(m.id)).map((m: any) => {
+    const { formato, consecutivo } = leerOrigen(m.origen)
+    return {
+      id: `${PREFIJO_LEGADO}${m.id}`, inspeccion_id: null, inspeccion_item_id: null, criterio_id: '',
+      formato_codigo: formato, consecutivo, tarea: m.tarea, zona: m.zona,
+      descripcion: m.descripcion || m.tarea || '', responsable: m.responsable, fecha: m.fecha,
+      grupo: null, estado: 'aprobado', matriz_numero: m.numero, matriz_registro_id: m.id,
+      revisado_por_nombre: null, revisado_at: null, matriz_estado: m.estado, legado: true,
+    }
+  })
+
+  return NextResponse.json({ hallazgos: [...(filas ?? []), ...legados] }, { headers: { 'Cache-Control': 'no-store' } })
 }
 
 export async function PATCH(req: Request) {
@@ -43,21 +96,38 @@ export async function PATCH(req: Request) {
   const ids: string[] = Array.isArray(b?.ids) ? b.ids.filter((x: any) => typeof x === 'string') : []
   if (!ids.length) return NextResponse.json({ error: 'Seleccione al menos un hallazgo' }, { status: 400 })
 
-  const { data: filas } = await supabase.from('inspeccion_hallazgos')
-    .select('id, estado').eq('company_id', s.companyId).in('id', ids)
-  if (!filas || filas.length !== ids.length || filas.some((f: any) => f.estado !== 'pendiente')) {
-    return NextResponse.json({ error: 'Alguno de los hallazgos ya no está pendiente. Recargue la lista.' }, { status: 409 })
+  const legadoIds = ids.filter(i => i.startsWith(PREFIJO_LEGADO)).map(i => i.slice(PREFIJO_LEGADO.length))
+  const stagingIds = ids.filter(i => !i.startsWith(PREFIJO_LEGADO))
+  if (![...legadoIds, ...stagingIds].every(i => UUID.test(i))) {
+    return NextResponse.json({ error: 'Identificador de hallazgo no válido' }, { status: 400 })
+  }
+
+  if (b?.accion === 'devolver') return devolver(s.companyId, stagingIds, legadoIds)
+  if (legadoIds.length) {
+    return NextResponse.json({ error: 'Ese hallazgo ya está en la matriz. Use Devolver a revisión para gestionarlo aquí.' }, { status: 400 })
+  }
+
+  const { data: filas } = stagingIds.length
+    ? await supabase.from('inspeccion_hallazgos').select('id, estado').eq('company_id', s.companyId).in('id', stagingIds)
+    : { data: [] as any[] }
+  if (!filas || filas.length !== stagingIds.length) {
+    return NextResponse.json({ error: 'Alguno de los hallazgos ya no existe. Recargue la lista.' }, { status: 409 })
+  }
+  const estadoEsperado: Record<string, string> = { unir: 'pendiente', descartar: 'pendiente', restaurar: 'descartado' }
+  const requerido = estadoEsperado[b?.accion]
+  if (requerido && filas.some((f: any) => f.estado !== requerido)) {
+    return NextResponse.json({ error: 'Alguno de los hallazgos no está en el estado que requiere esta acción. Recargue la lista.' }, { status: 409 })
   }
 
   if (b?.accion === 'unir') {
-    if (ids.length < 2) return NextResponse.json({ error: 'Para unir, escoja al menos dos hallazgos' }, { status: 400 })
+    if (stagingIds.length < 2) return NextResponse.json({ error: 'Para unir, escoja al menos dos hallazgos' }, { status: 400 })
     const grupo = randomUUID()
-    const { error } = await supabase.from('inspeccion_hallazgos').update({ grupo }).in('id', ids).eq('company_id', s.companyId)
+    const { error } = await supabase.from('inspeccion_hallazgos').update({ grupo }).in('id', stagingIds).eq('company_id', s.companyId)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     return NextResponse.json({ ok: true, grupo })
   }
   if (b?.accion === 'separar') {
-    const { error } = await supabase.from('inspeccion_hallazgos').update({ grupo: null }).in('id', ids).eq('company_id', s.companyId)
+    const { error } = await supabase.from('inspeccion_hallazgos').update({ grupo: null }).in('id', stagingIds).eq('company_id', s.companyId)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     return NextResponse.json({ ok: true })
   }
@@ -65,18 +135,115 @@ export async function PATCH(req: Request) {
     const { error } = await supabase.from('inspeccion_hallazgos').update({
       estado: 'descartado', grupo: null,
       revisado_por_nombre: s.user.name ?? null, revisado_at: new Date().toISOString(),
-    }).in('id', ids).eq('company_id', s.companyId)
+    }).in('id', stagingIds).eq('company_id', s.companyId)
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ ok: true })
+  }
+  if (b?.accion === 'restaurar') {
+    const { error } = await supabase.from('inspeccion_hallazgos').update({
+      estado: 'pendiente', revisado_por_nombre: null, revisado_at: null,
+    }).in('id', stagingIds).eq('company_id', s.companyId)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     return NextResponse.json({ ok: true })
   }
   return NextResponse.json({ error: 'acción no válida' }, { status: 400 })
 }
 
+/**
+ * Devuelve hallazgos de la matriz a revisión: borra el registro de la matriz y
+ * deja el hallazgo como pendiente. Solo si el registro sigue ABIERTA, sin
+ * avance: lo que ya se está gestionando no se devuelve.
+ */
+async function devolver(companyId: string, stagingIds: string[], legadoIds: string[]) {
+  const porMatriz: { matrizId: string; numero: string; estado: string; origen: string | null; stagingId: string | null; itemId: string | null; tarea: string | null; zona: string | null; descripcion: string; responsable: string | null; fecha: string | null }[] = []
+
+  if (stagingIds.length) {
+    const { data: filas } = await supabase.from('inspeccion_hallazgos').select('*').eq('company_id', companyId).in('id', stagingIds)
+    if (!filas || filas.length !== stagingIds.length || filas.some((f: any) => f.estado !== 'aprobado' || !f.matriz_registro_id)) {
+      return NextResponse.json({ error: 'Solo se devuelven hallazgos que ya están en la matriz. Recargue la lista.' }, { status: 409 })
+    }
+    const { data: mats } = await supabase.from('matriz_registros').select('id, numero, estado, origen, tarea, zona, descripcion, responsable, fecha')
+      .eq('company_id', companyId).in('id', filas.map((f: any) => f.matriz_registro_id))
+    for (const f of filas as any[]) {
+      const m = (mats ?? []).find((x: any) => x.id === f.matriz_registro_id)
+      if (!m) return NextResponse.json({ error: `El registro de ${f.matriz_numero ?? 'la matriz'} ya no existe. Recargue la lista.` }, { status: 409 })
+      porMatriz.push({ matrizId: m.id, numero: m.numero, estado: m.estado, origen: m.origen, stagingId: f.id, itemId: f.inspeccion_item_id, tarea: m.tarea, zona: m.zona, descripcion: m.descripcion ?? '', responsable: m.responsable, fecha: m.fecha })
+    }
+  }
+
+  if (legadoIds.length) {
+    const { data: mats } = await supabase.from('matriz_registros').select('id, numero, estado, origen, tarea, zona, descripcion, responsable, fecha')
+      .eq('company_id', companyId).like('origen', 'AVC-%').in('id', legadoIds)
+    if (!mats || mats.length !== legadoIds.length) {
+      return NextResponse.json({ error: 'Alguno de los registros ya no existe. Recargue la lista.' }, { status: 409 })
+    }
+    for (const m of mats as any[]) {
+      porMatriz.push({ matrizId: m.id, numero: m.numero, estado: m.estado, origen: m.origen, stagingId: null, itemId: null, tarea: m.tarea, zona: m.zona, descripcion: m.descripcion ?? '', responsable: m.responsable, fecha: m.fecha })
+    }
+  }
+
+  const cerrados = porMatriz.filter(p => p.estado !== 'ABIERTA')
+  if (cerrados.length) {
+    return NextResponse.json({ error: `No se devuelve ${cerrados.map(c => c.numero).join(', ')}: ya no está ABIERTA en la matriz.` }, { status: 409 })
+  }
+
+  // 1) Los de la matriz sin revisión previa entran como pendientes, ligados a su registro
+  //    para que no aparezcan dos veces mientras se devuelven.
+  const nuevos = porMatriz.filter(p => !p.stagingId)
+  for (const p of nuevos) {
+    const { formato, consecutivo } = leerOrigen(p.origen)
+    let inspeccionId: string | null = null
+    if (consecutivo) {
+      const { data: insp } = await supabase.from('inspecciones').select('id').eq('company_id', companyId).eq('consecutivo', consecutivo).limit(1)
+      inspeccionId = (insp?.[0] as any)?.id ?? null
+    }
+    const { error } = await supabase.from('inspeccion_hallazgos').insert({
+      company_id: companyId, inspeccion_id: inspeccionId, inspeccion_item_id: null,
+      criterio_id: `devuelto:${p.numero}`, formato_codigo: formato, consecutivo,
+      tarea: p.tarea, zona: p.zona, descripcion: p.descripcion || p.tarea || '',
+      responsable: p.responsable, fecha: p.fecha, estado: 'pendiente',
+      matriz_numero: p.numero, matriz_registro_id: p.matrizId,
+    })
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  }
+
+  // 2) Los que ya tenían revisión vuelven a pendiente.
+  const ligados = porMatriz.filter(p => p.stagingId).map(p => p.stagingId as string)
+  if (ligados.length) {
+    const { error } = await supabase.from('inspeccion_hallazgos').update({
+      estado: 'pendiente', matriz_numero: null, matriz_registro_id: null,
+      revisado_por_nombre: null, revisado_at: null,
+    }).in('id', ligados).eq('company_id', companyId)
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  }
+
+  // 3) Se quita el número de la matriz de cada elemento inspeccionado.
+  for (const p of porMatriz) {
+    if (p.itemId) await quitarRegistro(p.numero, [p.itemId])
+    else if (!p.stagingId) {
+      const { consecutivo } = leerOrigen(p.origen)
+      if (!consecutivo) continue
+      const { data: insp } = await supabase.from('inspecciones').select('id').eq('company_id', companyId).eq('consecutivo', consecutivo)
+      const inspIds = (insp ?? []).map((x: any) => x.id)
+      if (!inspIds.length) continue
+      const { data: its } = await supabase.from('inspeccion_items').select('id').in('inspeccion_id', inspIds)
+      await quitarRegistro(p.numero, (its ?? []).map((x: any) => x.id))
+    }
+  }
+
+  // 4) Se borran los registros de la matriz.
+  const { error: errBorrar } = await supabase.from('matriz_registros').delete()
+    .eq('company_id', companyId).in('id', porMatriz.map(p => p.matrizId))
+  if (errBorrar) return NextResponse.json({ error: errBorrar.message }, { status: 500 })
+
+  return NextResponse.json({ ok: true, devueltos: porMatriz.map(p => p.numero) })
+}
+
 export async function POST(req: Request) {
   const s = await cargarSesion('radar.crear')
   if ('error' in s) return s.error
   const b = await req.json().catch(() => null)
-  const ids: string[] = Array.isArray(b?.ids) ? b.ids.filter((x: any) => typeof x === 'string') : []
+  const ids: string[] = Array.isArray(b?.ids) ? b.ids.filter((x: any) => typeof x === 'string' && UUID.test(x)) : []
   const descripcion = String(b?.descripcion ?? '').trim()
   const responsable = String(b?.responsable ?? '').trim() || null
   const prioridad = PRIORIDADES.includes(b?.prioridad) ? b.prioridad : 'MEDIA'
@@ -109,7 +276,7 @@ export async function POST(req: Request) {
     zona: unicos('zona').join(' · ') || null,
     tarea: unicos('tarea').join(' · ') || null,
     descripcion,
-    origen: [...new Set(filas.map((f: any) => `${f.formato_codigo ?? 'Inspección'} ${f.consecutivo ?? ''}`.trim()))].join(' · '),
+    origen: [...new Set(filas.map((f: any) => `AVC-${f.formato_codigo ?? 'INSPECCION'} ${f.consecutivo ?? ''}`.trim()))].join(' · '),
     tipo_accion: 'CORRECTIVA',
     prioridad,
     estado: 'ABIERTA',
@@ -129,7 +296,9 @@ export async function POST(req: Request) {
 
   // El número queda en cada elemento, que es la columna N° REGISTRO de la hoja.
   const itemIds = [...new Set(filas.map((f: any) => f.inspeccion_item_id).filter(Boolean))] as string[]
-  const { data: items } = await supabase.from('inspeccion_items').select('id, plan').in('id', itemIds)
+  const { data: items } = itemIds.length
+    ? await supabase.from('inspeccion_items').select('id, plan').in('id', itemIds)
+    : { data: [] as any[] }
   for (const it of (items ?? []) as any[]) {
     const plan: Record<string, any> = { ...(it.plan ?? {}) }
     for (const f of filas.filter((x: any) => x.inspeccion_item_id === it.id) as any[]) {

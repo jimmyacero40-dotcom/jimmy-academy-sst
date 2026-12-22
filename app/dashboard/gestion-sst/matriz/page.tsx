@@ -20,7 +20,7 @@ import {
   Layers, Sparkles, Trash2, Check, ChevronRight, Radar as RadarIcon,
   Inbox, ArrowRightLeft, ClipboardCheck, FileText,
 } from 'lucide-react'
-import HallazgosInspeccion from './HallazgosInspeccion'
+import { RUTA_INSPECCIONES, RUTA_CONTRATISTAS } from '@/components/matriz/HallazgosComun'
 import {
   COLUMNAS, OPCIONES, MESES, TRAMOS, hoyCol, mesDe,
   diasAbierta, diasAtraso, antiguedad, alertaDe, sugerirGrupos,
@@ -65,7 +65,6 @@ export default function MatrizPage() {
   const [subiendo, setSubiendo] = useState(false)
   const [empresa, setEmpresa] = useState('')
   // Los hallazgos de las inspecciones, antes de entrar a la matriz.
-  const [revisandoInspecciones, setRevisandoInspecciones] = useState(false)
   const [porRevisar, setPorRevisar] = useState<number | null>(null)
 
   const [busca, setBusca] = useState('')
@@ -116,7 +115,7 @@ export default function MatrizPage() {
   const contarRevision = useCallback(() => {
     fetch('/api/inspecciones/hallazgos', { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : null))
-      .then(d => setPorRevisar(d ? (d.pendientes ?? []).length : null))
+      .then(d => setPorRevisar(d ? (d.hallazgos ?? []).filter((h: any) => h.estado === 'pendiente').length : null))
       .catch(() => {})
   }, [])
 
@@ -348,7 +347,7 @@ export default function MatrizPage() {
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <button onClick={() => setRevisandoInspecciones(true)}
+          <Link href={RUTA_INSPECCIONES}
             title="Lo que las inspecciones dejaron mal, antes de entrar a la matriz. Aquí se unen los que se parecen y se pasa a la matriz lo que aplica."
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold"
             style={{ border: '1px solid rgba(14,165,233,0.4)', color: '#0EA5E9', background: 'rgba(14,165,233,0.06)' }}>
@@ -356,8 +355,8 @@ export default function MatrizPage() {
             {porRevisar !== null && porRevisar > 0 && (
               <span className="ml-1 px-1.5 py-0.5 rounded-md text-[10px] font-black" style={{ background: '#0EA5E9', color: '#fff' }}>{porRevisar}</span>
             )}
-          </button>
-          <Link href="/dashboard/gestion-sst/contratistas"
+          </Link>
+          <Link href={RUTA_CONTRATISTAS}
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold"
             style={{ border: '1px solid var(--border)', color: 'var(--text-dim)', background: 'var(--bg-card)' }}>
             <FileText size={13} /> Hallazgos de contratistas
@@ -733,12 +732,6 @@ export default function MatrizPage() {
           </p>
         )}
       </div>
-
-      {revisandoInspecciones && (
-        <HallazgosInspeccion
-          onCerrar={() => { setRevisandoInspecciones(false); contarRevision() }}
-          onAprobado={() => { cargar(); contarRevision() }} />
-      )}
 
       {(abierto || creando) && (
         <Ficha
