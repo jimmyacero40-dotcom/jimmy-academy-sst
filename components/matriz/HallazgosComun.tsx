@@ -172,3 +172,15 @@ export function Aviso({ tipo, texto }: { tipo: 'error' | 'ok'; texto: string }) 
     <p className="mb-3 text-xs" style={{ color: tipo === 'error' ? '#EF4444' : '#10B981' }}>{texto}</p>
   )
 }
+
+/** Registros abiertos que tienen todas las palabras escritas. Sin texto, los más recientes. */
+export function encontrarAbiertos<T extends { numero: string; zona?: string | null; tarea?: string | null; descripcion: string; origen?: string | null }>(q: string, lista: T[], maximo = 8): T[] {
+  const numeroDe = (n: string) => Number(String(n).replace(/\D/g, '')) || 0
+  const ordenados = [...lista].sort((a, b) => numeroDe(b.numero) - numeroDe(a.numero))
+  const palabras = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (!palabras.length) return ordenados.slice(0, maximo)
+  return ordenados.filter(m => {
+    const texto = `${m.numero} ${m.numero.replace('-', '')} ${m.zona ?? ''} ${m.tarea ?? ''} ${m.descripcion} ${m.origen ?? ''}`.toLowerCase()
+    return palabras.every(w => texto.includes(w))
+  }).slice(0, maximo)
+}

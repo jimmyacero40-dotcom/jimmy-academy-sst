@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link2, Scissors, Trash2, Send, Undo2, RotateCcw, Loader2, CornerDownRight } from 'lucide-react'
 import {
-  HallazgosShell, ResumenLinea, BarraFiltros, Boton, Tarjeta, Aviso,
+  HallazgosShell, ResumenLinea, BarraFiltros, Boton, Tarjeta, Aviso, encontrarAbiertos,
 } from '@/components/matriz/HallazgosComun'
 
 type Parecido = { numero: string; estado: string; zona: string | null; descripcion: string; puntaje: number }
@@ -75,6 +75,10 @@ export default function HallazgosInspeccionesPage() {
   const [prioridad, setPrioridad] = useState<string>('MEDIA')
   const [error, setError] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
+  /** Todos los registros abiertos de la matriz, para buscar uno que no salió sugerido. */
+  const [abiertosMatriz, setAbiertosMatriz] = useState<{ id: string; numero: string; estado: string; zona: string | null; tarea: string | null; origen: string | null; descripcion: string }[]>([])
+  const [buscando, setBuscando] = useState<string | null>(null)
+  const [busq, setBusq] = useState('')
 
   const cargar = useCallback(async () => {
     setCargando(true)
@@ -83,6 +87,7 @@ export default function HallazgosInspeccionesPage() {
       const d = await r.json()
       if (!r.ok) throw new Error(d.error || 'No se pudieron leer los hallazgos')
       setItems(d.hallazgos ?? [])
+      setAbiertosMatriz(d.abiertos ?? [])
       setError(null)
     } catch (e: any) { setError(e.message) }
     setCargando(false)
@@ -244,6 +249,38 @@ export default function HallazgosInspeccionesPage() {
                     <p className="mt-1 break-words" style={{ color: 'var(--text)' }}>{q.descripcion}</p>
                   </div>
                 ))}
+              </div>
+            )}
+            {p.estado === 'pendiente' && (
+              <div className="mt-2">
+                {buscando !== p.id ? (
+                  <button onClick={() => { setBuscando(p.id); setBusq('') }} className="text-[11px] underline" style={{ color: 'var(--text-dim)' }}>
+                    Buscar otro registro abierto…
+                  </button>
+                ) : (
+                  <div className="rounded-lg p-2 space-y-2" style={{ border: '1px solid var(--border)' }}>
+                    <input autoFocus value={busq} onChange={e => setBusq(e.target.value)}
+                      placeholder="Número del registro (R-179), o una palabra de la condición o la zona"
+                      className="w-full px-3 py-1.5 rounded-lg text-xs outline-none"
+                      style={{ background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text)' }} />
+                    {encontrarAbiertos(busq, abiertosMatriz).map(m => (
+                      <div key={m.id} className="rounded-lg p-2" style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold" style={{ color: 'var(--text)' }}>{m.numero}</span>
+                          <span style={{ color: 'var(--text-dim)' }}>{m.estado.toLowerCase()}</span>
+                          {m.zona && <span style={{ color: 'var(--text-faint)' }}>· {m.zona}</span>}
+                          <button onClick={() => { setBuscando(null); abrirAprobacion(m.numero, [p.id]) }} disabled={pasando}
+                            className="px-2 py-0.5 rounded-md font-bold"
+                            style={{ border: '1px solid rgba(99,102,241,0.4)', color: '#6366F1', background: 'var(--bg-card)' }}>
+                            Sumar a {m.numero}
+                          </button>
+                        </div>
+                        <p className="mt-1 break-words" style={{ color: 'var(--text)' }}>{m.descripcion}</p>
+                      </div>
+                    ))}
+                    <button onClick={() => setBuscando(null)} className="text-[11px] underline" style={{ color: 'var(--text-dim)' }}>Cerrar búsqueda</button>
+                  </div>
+                )}
               </div>
             )}
           </>

@@ -4,8 +4,8 @@ import { getCurrentUser, getActiveCompanyId } from '@/lib/get-company'
 import { tienePermiso } from '@/lib/permisos'
 import { parecido, pesosDe, estaCerrado, type Registro } from '@/lib/matriz'
 
-/** Desde qué puntaje se muestra un registro como parecido (igual que en el Radar). */
-const PUNTAJE_MINIMO = 12
+/** Desde qué puntaje se muestra un registro como parecido. Con 25% salen solo coincidencias claras. */
+const PUNTAJE_MINIMO = 25
 
 function normalizarNombre(s: any): string {
   return String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
@@ -35,11 +35,13 @@ export async function GET() {
   // del mismo contratista, y que se parecen a cada pendiente. Si la condición
   // sigue, se suma a ese registro: el contratista puede repetirla cada semana.
   const pendientes = hallazgos.filter(h => h.estado === 'pendiente_revision' && h.company_id)
+  const abiertosPorEmpresa: Record<string, any[]> = {}
   for (const cid of [...new Set(pendientes.map(h => h.company_id as string))]) {
     const { data: mats } = await supabase.from('matriz_registros')
       .select('id, numero, estado, descripcion, propuesta, tarea, zona, origen, responsable')
       .eq('company_id', cid).ilike('origen', '%CONTRATISTA%').limit(3000)
     const abiertos = ((mats ?? []) as any[]).filter(m => !estaCerrado(m.estado))
+    abiertosPorEmpresa[cid] = abiertos.map(m => ({ id: m.id, numero: m.numero, estado: m.estado, zona: m.zona, descripcion: m.descripcion ?? '' }))
     const pesos = pesosDe(abiertos as Registro[])
     for (const h of pendientes.filter(x => x.company_id === cid)) {
       const contratista = normalizarNombre(h.contratista_nombre)
@@ -56,5 +58,5 @@ export async function GET() {
         .slice(0, 3)
     }
   }
-  return NextResponse.json({ hallazgos })
+  return NextResponse.json({ hallazgos, abiertosPorEmpresa })
 }

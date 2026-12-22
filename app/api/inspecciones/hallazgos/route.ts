@@ -29,8 +29,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const PREFIJO_LEGADO = 'm:'
 /** El grupo general de la matriz para lo que sale de las inspecciones. Sin el código del formato. */
 const ORIGEN_INSPECCION = 'INSPECCIONES DE SEGURIDAD'
-/** Desde qué puntaje se muestra un registro como parecido (igual que en el Radar). */
-const PUNTAJE_MINIMO = 12
+/** Desde qué puntaje se muestra un registro como parecido. Con 25% salen solo coincidencias claras. */
+const PUNTAJE_MINIMO = 25
 
 async function cargarSesion(permiso: 'radar.ver' | 'radar.crear') {
   const autorizacion = await requierePermiso(permiso)
@@ -97,7 +97,10 @@ export async function GET() {
     return { ...f, parecidos }
   })
 
-  return NextResponse.json({ hallazgos: [...hallazgos, ...legados] }, { headers: { 'Cache-Control': 'no-store' } })
+  return NextResponse.json({
+    hallazgos: [...hallazgos, ...legados],
+    abiertos: abiertos.map(m => ({ id: m.id, numero: m.numero, estado: m.estado, zona: m.zona, tarea: m.tarea, origen: m.origen, descripcion: m.descripcion ?? '' })),
+  }, { headers: { 'Cache-Control': 'no-store' } })
 }
 
 export async function PATCH(req: Request) {

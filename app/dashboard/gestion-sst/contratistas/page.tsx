@@ -4,10 +4,10 @@ import { tienePermiso } from '@/lib/permisos'
 import { useState, useEffect, useCallback } from 'react'
 import { useSession } from 'next-auth/react'
 import { Check, X, Trash2 } from 'lucide-react'
-import { HallazgosShell, ResumenLinea, BarraFiltros, Boton, Tarjeta, Aviso, Pill } from '@/components/matriz/HallazgosComun'
+import { HallazgosShell, ResumenLinea, BarraFiltros, Boton, Tarjeta, Aviso, Pill, encontrarAbiertos } from '@/components/matriz/HallazgosComun'
 
 type Hallazgo = {
-  id: string; external_id: string; empresa: string; contratista_nit: string | null
+  id: string; external_id: string; empresa: string; company_id?: string | null; contratista_nit: string | null
   inspeccion_id: string | null; inspeccion_fecha: string | null; zona: string | null
   descripcion: string | null; propuesta: string | null; inspector: string | null
   /** El requisito de la lista de chequeo, tal como está escrito. */
@@ -31,6 +31,10 @@ export default function HallazgosContratistasPage() {
   const [items, setItems] = useState<Hallazgo[]>([])
   const [cargando, setCargando] = useState(true)
   const [procesando, setProcesando] = useState<string | null>(null)
+  /** Registros abiertos de contratistas, por empresa, para buscar uno que no salió sugerido. */
+  const [abiertosPorEmpresa, setAbiertosPorEmpresa] = useState<Record<string, { id: string; numero: string; estado: string; zona: string | null; descripcion: string }[]>>({})
+  const [buscando, setBuscando] = useState<string | null>(null)
+  const [busq, setBusq] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [aceptando, setAceptando] = useState<Hallazgo | null>(null)
   const [busca, setBusca] = useState('')
@@ -45,6 +49,7 @@ export default function HallazgosContratistasPage() {
       const d = await r.json()
       if (!r.ok) { setError(d?.error || 'No se pudo cargar'); return }
       setItems(d.hallazgos ?? [])
+      setAbiertosPorEmpresa(d.abiertosPorEmpresa ?? {})
     } finally { setCargando(false) }
   }, [])
 
@@ -196,6 +201,36 @@ export default function HallazgosContratistasPage() {
                             <p className="mt-1 break-words" style={{ color: 'var(--text)' }}>{p.descripcion}</p>
                           </div>
                         ))}
+                      </div>
+                    )}
+                    {h.estado === 'pendiente_revision' && (
+                      <div className="mt-2">
+                        {buscando !== h.id ? (
+                          <button onClick={() => { setBuscando(h.id); setBusq('') }} className="text-[11px] underline" style={{ color: 'var(--text-dim)' }}>
+                            Buscar otro registro abierto…
+                          </button>
+                        ) : (
+                          <div className="rounded-lg p-2 space-y-2" style={{ border: '1px solid var(--border)' }}>
+                            <input autoFocus value={busq} onChange={e => setBusq(e.target.value)}
+                              placeholder="Número del registro (R-179), o una palabra de la condición o la zona"
+                              className="w-full px-3 py-1.5 rounded-lg text-xs outline-none"
+                              style={{ background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text)' }} />
+                            {encontrarAbiertos(busq, abiertosPorEmpresa[h.company_id ?? ''] ?? []).map(m => (
+                              <div key={m.id} className="rounded-lg p-2" style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}>
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="font-bold" style={{ color: 'var(--text)' }}>{m.numero}</span>
+                                  <span style={{ color: 'var(--text-dim)' }}>{m.estado.toLowerCase()}</span>
+                                  {m.zona && <span style={{ color: 'var(--text-faint)' }}>· {m.zona}</span>}
+                                  <Boton tono="indigo" disabled={procesando === h.id} onClick={() => { setBuscando(null); sumarA(h, m) }}>
+                                    Sumar a {m.numero}
+                                  </Boton>
+                                </div>
+                                <p className="mt-1 break-words" style={{ color: 'var(--text)' }}>{m.descripcion}</p>
+                              </div>
+                            ))}
+                            <button onClick={() => setBuscando(null)} className="text-[11px] underline" style={{ color: 'var(--text-dim)' }}>Cerrar búsqueda</button>
+                          </div>
+                        )}
                       </div>
                     )}
                   </>
