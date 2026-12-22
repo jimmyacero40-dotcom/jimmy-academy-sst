@@ -2,12 +2,16 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { estaAbierta } from '@/lib/ventana'
 import { isAdminOrSuper, getCurrentUser, requierePermiso } from '@/lib/get-company'
+import { tienePermiso } from '@/lib/permisos'
 
 export async function GET() {
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
-  if (user.role === 'worker') {
+  // Ver todo (formacion.ver) es lo que abre la lista de la empresa. Con solo
+  // «ver lo propio» la cuenta recibe únicamente sus inscripciones.
+  const verTodo = tienePermiso(user.role, user.permissions, 'formacion.ver')
+  if (user.role === 'worker' || (!verTodo && tienePermiso(user.role, user.permissions, 'formacion.ver.propio'))) {
     // Workers see only their own enrollments
     const { data, error } = await supabase
       .from('enrollments')

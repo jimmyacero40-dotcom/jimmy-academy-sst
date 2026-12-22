@@ -61,7 +61,8 @@ export const CATALOGO_PERMISOS: GrupoPermisos[] = [
   {
     grupo: 'Formación',
     permisos: [
-      ver('formacion', 'Ver capacitaciones, perfiles, trazabilidad, asistencia y certificados'),
+      ver('formacion', 'Ver de toda la empresa: capacitaciones, perfiles, trazabilidad, asistencia, inscripciones y certificados'),
+      { id: 'formacion.ver.propio', label: 'Ver lo propio', descripcion: 'Ver solo sus propias capacitaciones, inscripciones y certificados. No ve los de los demás' },
       crear('formacion', 'Crear capacitaciones, subir material y diapositivas'),
       editar('formacion', 'Editar capacitaciones, bloques, perfiles y la trazabilidad de cada persona'),
       eliminar('formacion', 'Eliminar capacitaciones y su material'),
@@ -387,7 +388,10 @@ export function normalizarPermisos(lista: string[] | null | undefined): string[]
  */
 export function permisosEfectivos(role: string, permissions?: string[] | null): string[] {
   if (role === 'superadmin') return TODOS_LOS_PERMISOS
-  const propios = permissions && permissions.length ? normalizarPermisos(permissions) : (PERMISOS_POR_ROL[role] ?? [])
+  // La lista guardada es la única fuente. La plantilla de rol solo sirve para
+  // llenar el formulario al crear o cambiar una cuenta; no se hereda. Así
+  // cambiar una plantilla no le cambia los permisos a nadie.
+  const propios = normalizarPermisos(permissions)
   if (SOLO_LECTURA.has(role)) return propios.filter(p => PERMISOS_DE_LECTURA.has(p))
   return propios
 }

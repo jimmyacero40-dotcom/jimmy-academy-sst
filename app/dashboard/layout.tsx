@@ -504,6 +504,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
        así que no tiene perfil que llenar ni capacitaciones que hacer. El
        analista de SST sí consulta algunas cosas más. */
     ...WORKER_NAV.filter(x => {
+      // El tablero depende del permiso tablero.ver en los roles de oficio. Antes
+      // estos roles lo perdían por el rol, aunque la cuenta lo tuviera concedido.
+      if (x.href === '/dashboard/inicio' && (userRole === 'almacen' || esResponsable || esComite)) return puede('tablero.ver')
       if (userRole === 'almacen' || esResponsable || esComite) return false
       if (userRole === 'analista_sst') {
         return x.href === '/dashboard/inicio' ? puede('tablero.ver') : ['/dashboard/my-profile', '/dashboard/my-plan'].includes(x.href)
