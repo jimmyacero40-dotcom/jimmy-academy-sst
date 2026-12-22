@@ -742,6 +742,20 @@ export function usados(items: ItemInspeccion[], criterios: Criterio[]): ItemInsp
   return items.filter(it => !sinUsar(it, criterios))
 }
 
+/**
+ * El texto del hallazgo que va a la matriz. Es el mismo en el recuadro de la
+ * inspección, en la revisión y en el plan de acción impreso: lo que se ve
+ * escrito es lo que llega.
+ *
+ * Sale del requisito y de lo que pasó: la nota del requisito, o si no la hay,
+ * lo que se escribió en «Qué se encontró» del elemento.
+ */
+export function textoHallazgo(requisito: string | null | undefined, nota: string | null | undefined, hallazgo: string | null | undefined): string {
+  const req = String(requisito ?? '').replace(/\.\s*$/, '').trim()
+  const lo = String(nota ?? '').trim() || String(hallazgo ?? '').trim()
+  return (req ? 'No cumple: ' + req + '.' : 'No cumple.') + (lo ? ' ' + lo : '')
+}
+
 export function loQueFalta(items: ItemInspeccion[], criterios: Criterio[]): string[] {
   const faltas: string[] = []
   if (!items.length) faltas.push('No hay ningún elemento en la inspección.')

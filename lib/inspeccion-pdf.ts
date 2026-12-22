@@ -21,7 +21,7 @@
 
 import {
   criteriosDe, criteriosDeLaHoja, contar, contarTodo, lugarDe, sinUsar,
-  criteriosVigentes,
+  criteriosVigentes, textoHallazgo,
   esDoble, opcionesDe,
   type CortesEncabezado,
   PERIODICIDADES_FORMATO,
@@ -1448,7 +1448,9 @@ export async function exportarInspeccion(
       celda(M, y, xNum - M, hPF, cr ? String(f + 1) : '',
         { size: 6, grueso: { left: true, bottom: ultimo } })
       celda(xNum, y, xAct - xNum, hPF,
-        cr ? (pl?.actividad || cr.titulo) : '',
+        cr ? (pl?.actividad || textoHallazgo(
+          String(it?.notas?.['titulo.' + cr.id] ?? '').trim() || cr.titulo,
+          it?.notas?.[cr.id], it?.hallazgo)) : '',
         { size: 5.8, alinear: 'left', grueso: { bottom: ultimo } })
       celda(xAct, y, xResp - xAct, hPF, pl?.responsable ?? '',
         { size: 5.8, grueso: { bottom: ultimo } })

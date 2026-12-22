@@ -3,7 +3,7 @@ import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { getCurrentUser, getActiveCompanyId, requierePermiso } from '@/lib/get-company'
 import { puedeUsuario } from '@/lib/permisos'
 import {
-  consecutivoSiguiente, criteriosDe, criteriosDeLaHoja, loQueFalta, MARCAS, esInventario,
+  consecutivoSiguiente, criteriosDe, criteriosDeLaHoja, loQueFalta, textoHallazgo, MARCAS, esInventario,
   type Marca, type Criterio,
 } from '@/lib/inspecciones'
 
@@ -622,10 +622,8 @@ async function pasarARevision(
         zona: donde || null,
         // Lo que pasó: la nota del requisito, o si no la hay, lo que el inspector
         // escribió en «Qué se encontró» del elemento.
-        descripcion: (nombre
-          ? 'No cumple: ' + nombre + '.'
-          : 'No cumple (elemento sin nombre' + (donde ? ' en ' + donde : '') + ').')
-          + ((nota || String(it.hallazgo ?? '').trim()) ? ' ' + (nota || String(it.hallazgo).trim()) : ''),
+        descripcion: textoHallazgo(
+          nombre || ('elemento sin nombre' + (donde ? ' en ' + donde : '')), nota, it.hallazgo),
         responsable: inspeccion.responsable_lugar || null,
         fecha,
       })

@@ -9,7 +9,7 @@ import {
 } from 'lucide-react'
 import { exportarInspeccion } from '@/lib/inspeccion-pdf'
 import {
-  MARCAS, criteriosDe, criteriosDeLaHoja, contar, contarTodo, loQueFalta, lugarDe,
+  MARCAS, criteriosDe, criteriosDeLaHoja, contar, contarTodo, loQueFalta, lugarDe, textoHallazgo,
   cumplimientoFirme, avance, esInventario, sinUsar, criteriosVigentes,
   esDoble, opcionesDe,
   type Inspeccion, type ItemInspeccion, type Marca,
@@ -936,6 +936,7 @@ export default function DiligenciarPage() {
                                requisito={(ins?.formato?.criterios_nombrables
                                  ? String(it.notas?.['titulo.' + cr.id] ?? '').trim() : '')
                                  || cr.titulo.replace(/\.\s*$/, '').trim()}
+                               hallazgo={it.hallazgo ?? ''}
                                estilo={estiloCampo}
                                onGuardar={texto => guardarItem(it.id, {
                                  notas: { ...(it.notas ?? {}), [cr.id]: texto },
@@ -1163,16 +1164,18 @@ export default function DiligenciarPage() {
  * llegar a la Matriz de Mejoras, para corregir la redacción aquí mismo y no
  * después, en la revisión.
  */
-function NotaHallazgo({ valor, editable, requisito, estilo, onGuardar }: {
+function NotaHallazgo({ valor, editable, requisito, hallazgo, estilo, onGuardar }: {
   valor: string
   editable: boolean
   requisito: string
+  hallazgo: string
   estilo: CSSProperties
   onGuardar: (texto: string) => void
 }) {
   const [texto, setTexto] = useState(valor)
   useEffect(() => { setTexto(valor) }, [valor])
-  const limpio = texto.trim()
+  const sale = textoHallazgo(requisito, texto, hallazgo)
+  const hayAlgo = !!(texto.trim() || hallazgo.trim())
   return (
     <>
       <input value={texto} disabled={editable === false}
@@ -1181,9 +1184,9 @@ function NotaHallazgo({ valor, editable, requisito, estilo, onGuardar }: {
         placeholder="Qué fue lo que no cumplió (va a la Matriz de Mejoras)"
         className="w-full h-7 rounded-lg px-2 text-[11px] mt-1"
         style={{ ...estilo, border: '1px solid rgba(239,68,68,0.3)' }} />
-      <p className="text-[11px] mt-0.5 px-1" style={{ color: limpio ? 'var(--text-faint)' : '#F87171' }}>
-        {limpio
-          ? <>Así llegará a la matriz: <span style={{ color: 'var(--text)' }}>No cumple: {requisito}. {limpio}</span></>
+      <p className="text-[11px] mt-0.5 px-1" style={{ color: hayAlgo ? 'var(--text-faint)' : '#F87171' }}>
+        {hayAlgo
+          ? <>Así llegará a la matriz: <span style={{ color: 'var(--text)' }}>{sale}</span></>
           : 'Falta escribir qué pasó. Sin eso, a la matriz solo llega el nombre del requisito.'}
       </p>
     </>
