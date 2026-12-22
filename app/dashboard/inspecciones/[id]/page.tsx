@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import type { CSSProperties } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import {
   Loader2, Check, AlertTriangle, Download, Save, Lock, Unlock,
@@ -922,16 +923,16 @@ export default function DiligenciarPage() {
                             </div>
                            </div>
                            {(m === 'NC' || String(it.notas?.[cr.id] ?? '').trim()) && (
-                             <input
-                               defaultValue={it.notas?.[cr.id] ?? ''}
-                               disabled={!editable}
-                               onBlur={e => guardarItem(it.id, {
-                                 notas: { ...(it.notas ?? {}), [cr.id]: e.target.value },
-                               })}
-                               placeholder="Qué fue lo que no cumplió (va a la Matriz de Mejoras)"
-                               className="w-full h-7 rounded-lg px-2 text-[11px] mt-1"
-                               style={{ ...estiloCampo,
-                                 border: '1px solid rgba(239,68,68,0.3)' }} />
+                             <NotaHallazgo
+                               valor={it.notas?.[cr.id] ?? ''}
+                               editable={editable}
+                               requisito={(ins?.formato?.criterios_nombrables
+                                 ? String(it.notas?.['titulo.' + cr.id] ?? '').trim() : '')
+                                 || cr.titulo.replace(/\.\s*$/, '').trim()}
+                               estilo={estiloCampo}
+                               onGuardar={texto => guardarItem(it.id, {
+                                 notas: { ...(it.notas ?? {}), [cr.id]: texto },
+                               })} />
                            )}
                           </div>
                         )
@@ -1147,5 +1148,37 @@ export default function DiligenciarPage() {
         </p>
       )}
     </div>
+  )
+}
+
+/**
+ * La nota de un no cumple: lo que pasó. Muestra mientras se escribe cómo va a
+ * llegar a la Matriz de Mejoras, para corregir la redacción aquí mismo y no
+ * después, en la revisión.
+ */
+function NotaHallazgo({ valor, editable, requisito, estilo, onGuardar }: {
+  valor: string
+  editable: boolean
+  requisito: string
+  estilo: CSSProperties
+  onGuardar: (texto: string) => void
+}) {
+  const [texto, setTexto] = useState(valor)
+  useEffect(() => { setTexto(valor) }, [valor])
+  const limpio = texto.trim()
+  return (
+    <>
+      <input value={texto} disabled={editable === false}
+        onChange={e => setTexto(e.target.value)}
+        onBlur={() => onGuardar(texto)}
+        placeholder="Qué fue lo que no cumplió (va a la Matriz de Mejoras)"
+        className="w-full h-7 rounded-lg px-2 text-[11px] mt-1"
+        style={{ ...estilo, border: '1px solid rgba(239,68,68,0.3)' }} />
+      <p className="text-[11px] mt-0.5 px-1" style={{ color: limpio ? 'var(--text-faint)' : '#F87171' }}>
+        {limpio
+          ? <>Así llegará a la matriz: <span style={{ color: 'var(--text)' }}>No cumple: {requisito}. {limpio}</span></>
+          : 'Falta escribir qué pasó. Sin eso, a la matriz solo llega el nombre del requisito.'}
+      </p>
+    </>
   )
 }

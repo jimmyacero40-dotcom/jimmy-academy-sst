@@ -620,10 +620,12 @@ async function pasarARevision(
         consecutivo: inspeccion.consecutivo ?? null,
         tarea: inspeccion.formato?.nombre ?? 'Inspección',
         zona: donde || null,
+        // Lo que pasó: la nota del requisito, o si no la hay, lo que el inspector
+        // escribió en «Qué se encontró» del elemento.
         descripcion: (nombre
           ? 'No cumple: ' + nombre + '.'
           : 'No cumple (elemento sin nombre' + (donde ? ' en ' + donde : '') + ').')
-          + (nota ? ' ' + nota : ''),
+          + ((nota || String(it.hallazgo ?? '').trim()) ? ' ' + (nota || String(it.hallazgo).trim()) : ''),
         responsable: inspeccion.responsable_lugar || null,
         fecha,
       })
