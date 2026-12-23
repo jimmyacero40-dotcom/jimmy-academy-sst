@@ -19,6 +19,10 @@ interface Enrollment {
   completed_at: string | null
   score: number | null
   created_at: string
+  /** Ventana de la ronda: abre, cierra y si sigue abierta hoy (lo calcula la API). */
+  abre?: string | null
+  cierra?: string | null
+  abierta?: boolean
   trainings: {
     id: number
     title: string
@@ -92,17 +96,24 @@ export default function MyPlanPage() {
   const monthName = MONTHS_ES[monthIdx]
   const currentYM = `${year}-${String(monthIdx + 1).padStart(2, '0')}`
   const dueYM = (d: string) => d.slice(0, 7)
+  const hoyFecha = `${year}-${String(monthIdx + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`
+
+  // Una ronda ya abierta es de este mes aunque su cierre caiga en otro: si
+  // se programó hoy y cierra el 7 de enero, el trabajador la tiene que hacer
+  // ya, no verla bloqueada hasta enero.
+  const enVentana = (e: Enrollment) =>
+    !!e.cierra && e.abierta !== false && (!e.abre || e.abre <= hoyFecha)
 
   // ── Filter logic ──────────────────────────────────────────────────────────
   const thisMonth = enrollments.filter(e => {
     if (!e.due_date) return false
-    return dueYM(e.due_date) === currentYM &&
+    return (dueYM(e.due_date) === currentYM || enVentana(e)) &&
       (e.status === 'pending' || e.status === 'in_progress' || e.status === 'expired')
   })
 
   const future = enrollments.filter(e => {
     if (!e.due_date) return false
-    return dueYM(e.due_date) > currentYM &&
+    return dueYM(e.due_date) > currentYM && !enVentana(e) &&
       (e.status === 'pending' || e.status === 'in_progress')
   })
 

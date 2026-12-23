@@ -38,6 +38,9 @@ export async function GET() {
         // ronda vencida y la respondía como si nada.
         abierta: !plan_items || estaAbierta(plan_items),
         cierra: plan_items?.end_date ?? null,
+        // Cuándo abre la ronda. Sin esto el plan no distingue una ronda que
+        // empieza más adelante de una que ya está abierta.
+        abre: plan_items?.scheduled_date ?? null,
         // Una inscripción ya terminada no se vuelve a abrir aunque la ronda
         // siga viva: el certificado ya se emitió.
         puedeResponder: resto.status !== 'completed'
