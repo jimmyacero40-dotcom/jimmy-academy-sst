@@ -11,10 +11,11 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link2, Scissors, Trash2, Send, Undo2, RotateCcw, Loader2, CornerDownRight } from 'lucide-react'
+import { Link2, Scissors, Trash2, Send, Undo2, RotateCcw, Loader2, CornerDownRight, Layers } from 'lucide-react'
 import {
   HallazgosShell, ResumenLinea, BarraFiltros, Boton, Tarjeta, Aviso, encontrarAbiertos,
 } from '@/components/matriz/HallazgosComun'
+import { parecido, pesosDe, type Registro } from '@/lib/matriz'
 
 type Parecido = { numero: string; estado: string; zona: string | null; descripcion: string; puntaje: number }
 
@@ -40,6 +41,34 @@ type Hallazgo = {
 
 const PRIORIDADES = ['INMEDIATA', 'ALTA', 'MEDIA', 'BAJA'] as const
 const unicos = (xs: (string | null | undefined)[]) => [...new Set(xs.filter(Boolean) as string[])]
+
+/** Desde qué parecido dos hallazgos pendientes se consideran lo mismo. */
+const UMBRAL_REPETIDO = 0.6
+const sinAcentos = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+
+/**
+ * Los pendientes que dicen lo mismo, aunque vengan de inspecciones distintas
+ * (un error interno las repitió semana a semana). Se agrupan por texto igual o
+ * muy parecido. Solo se devuelven grupos de dos o más.
+ */
+function repetidosEntre(pendientes: Hallazgo[]): Hallazgo[][] {
+  const n = pendientes.length
+  const padre = pendientes.map((_, i) => i)
+  const raiz = (i: number): number => (padre[i] === i ? i : (padre[i] = raiz(padre[i])))
+  const comoRegistro = (h: Hallazgo) => ({ descripcion: h.descripcion, tarea: h.tarea, zona: h.zona }) as unknown as Registro
+  const pesos = pesosDe(pendientes.map(comoRegistro))
+  const textos = pendientes.map(h => sinAcentos(h.descripcion))
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const igual = textos[i] === textos[j]
+      const cerca = !igual && parecido(comoRegistro(pendientes[i]), comoRegistro(pendientes[j]), pesos) >= UMBRAL_REPETIDO
+      if (igual || cerca) padre[raiz(i)] = raiz(j)
+    }
+  }
+  const grupos = new Map<number, Hallazgo[]>()
+  pendientes.forEach((h, i) => grupos.set(raiz(i), [...(grupos.get(raiz(i)) ?? []), h]))
+  return [...grupos.values()].filter(g => g.length > 1).sort((a, b) => b.length - a.length)
+}
 
 /**
  * El texto que se propone: si todos dicen lo mismo, se dice una vez y se
@@ -79,6 +108,10 @@ export default function HallazgosInspeccionesPage() {
   const [abiertosMatriz, setAbiertosMatriz] = useState<{ id: string; numero: string; estado: string; zona: string | null; tarea: string | null; origen: string | null; descripcion: string }[]>([])
   const [buscando, setBuscando] = useState<string | null>(null)
   const [busq, setBusq] = useState('')
+  /** Búsqueda de un registro abierto dentro del panel de aprobación. */
+  const [busqPanel, setBusqPanel] = useState('')
+  /** Grupos de repetidos encontrados; null mientras el diálogo está cerrado. */
+  const [repetidos, setRepetidos] = useState<Hallazgo[][] | null>(null)
 
   const cargar = useCallback(async () => {
     setCargando(true)
@@ -174,10 +207,12 @@ export default function HallazgosInspeccionesPage() {
   }
 
   /** Abre la aprobación. Con `sumarAlNumero` se suma a ese registro abierto. */
-  function abrirAprobacion(sumarAlNumero: string | null = null, extra: string[] = []) {
+  /** Con `solo`, la aprobación toma exactamente los ids dados, sin sumar lo que estaba marcado. */
+  function abrirAprobacion(sumarAlNumero: string | null = null, extra: string[] = [], solo = false) {
     setError(null); setAviso(null)
-    const ids = new Set([...seleccion, ...extra])
-    if (extra.length) setSeleccion(ids)
+    const ids = new Set(solo ? extra : [...seleccion, ...extra])
+    if (solo || extra.length) setSeleccion(ids)
+    setBusqPanel('')
     const lista = items.filter(i => ids.has(i.id))
     setTexto(textoPropuesto(lista))
     setResponsable(unicos(lista.map(p => p.responsable))[0] ?? '')
@@ -306,6 +341,14 @@ export default function HallazgosInspeccionesPage() {
       <ResumenLinea cargando={cargando} onActualizar={cargar}
         texto={`${cuentas.pendiente} por revisar · ${cuentas.aprobado} en la matriz · ${cuentas.descartado} descartados`} />
 
+      <div className="flex items-center gap-2 mb-3 -mt-1">
+        <Boton onClick={() => setRepetidos(repetidosEntre(items.filter(i => i.estado === 'pendiente' && !i.grupo && !i.legado)))}
+          disabled={cargando || cuentas.pendiente < 2}
+          title="Encuentra los pendientes que dicen lo mismo, aunque vengan de inspecciones distintas">
+          <Layers size={13} /> Buscar repetidos
+        </Boton>
+      </div>
+
       {error && <Aviso tipo="error" texto={error} />}
       {aviso && <Aviso tipo="ok" texto={aviso} />}
 
@@ -397,6 +440,30 @@ export default function HallazgosInspeccionesPage() {
             </div>
           )}
           {!sumarA && (
+            <div className="rounded-lg p-3 space-y-2" style={{ border: '1px solid var(--border)' }}>
+              <p className="text-[11px] font-bold" style={{ color: 'var(--text)' }}>O busque un registro abierto por número o palabra</p>
+              <input value={busqPanel} onChange={e => setBusqPanel(e.target.value)}
+                placeholder="Número (R-179) o una palabra de la condición o la zona"
+                className="w-full px-3 py-1.5 rounded-lg text-xs outline-none"
+                style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text)' }} />
+              {encontrarAbiertos(busqPanel, abiertosMatriz).map(m => (
+                <div key={m.id} className="rounded-lg p-2 text-[11px]" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-bold" style={{ color: 'var(--text)' }}>{m.numero}</span>
+                    <span style={{ color: 'var(--text-dim)' }}>{m.estado.toLowerCase()}</span>
+                    {m.zona && <span style={{ color: 'var(--text-faint)' }}>· {m.zona}</span>}
+                    <button onClick={() => setSumarA(m.numero)} disabled={pasando}
+                      className="px-2 py-0.5 rounded-md font-bold"
+                      style={{ border: '1px solid rgba(99,102,241,0.4)', color: '#6366F1', background: 'var(--bg)' }}>
+                      Sumar a {m.numero}
+                    </button>
+                  </div>
+                  <p className="mt-1 break-words" style={{ color: 'var(--text)' }}>{m.descripcion}</p>
+                </div>
+              ))}
+            </div>
+          )}
+          {!sumarA && (
             <div className="grid grid-cols-2 gap-3">
               <label className="text-[11px] font-semibold" style={{ color: 'var(--text-dim)' }}>
                 Responsable
@@ -453,6 +520,45 @@ export default function HallazgosInspeccionesPage() {
               {bloques.sueltos.map(f => tarjeta(f, false))}
             </div>
           )}
+        </div>
+      )}
+      {repetidos !== null && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.55)' }}>
+          <div className="w-full max-w-3xl max-h-[85vh] overflow-y-auto rounded-xl p-5 space-y-4" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-sm font-bold" style={{ color: 'var(--text)' }}>Hallazgos repetidos</p>
+                <p className="text-[11px]" style={{ color: 'var(--text-faint)' }}>
+                  Pendientes que dicen lo mismo, aunque vengan de inspecciones distintas. Escoja qué hacer con cada grupo.
+                </p>
+              </div>
+              <button onClick={() => setRepetidos(null)} className="text-xs font-bold underline flex-shrink-0" style={{ color: 'var(--text-dim)' }}>Cerrar</button>
+            </div>
+            {repetidos.length === 0 ? (
+              <p className="text-xs" style={{ color: 'var(--text-faint)' }}>No encontré hallazgos repetidos entre los pendientes.</p>
+            ) : repetidos.map((g, gi) => (
+              <div key={gi} className="rounded-lg p-3 space-y-2" style={{ border: '1px solid rgba(99,102,241,0.35)' }}>
+                <p className="text-xs font-bold" style={{ color: '#6366F1' }}>Grupo {gi + 1} · {g.length} hallazgos</p>
+                {g.map(p => (
+                  <p key={p.id} className="text-[11px]" style={{ color: 'var(--text)' }}>
+                    <span style={{ color: 'var(--text-faint)' }}>{[p.formato_codigo, p.consecutivo, p.zona, p.fecha].filter(Boolean).join(' · ')} — </span>
+                    {p.descripcion}
+                  </p>
+                ))}
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <Boton tono="indigo" disabled={pasando} onClick={async () => { setRepetidos(null); await accion('unir', g.map(p => p.id)) }}>
+                    <Link2 size={13} /> Unir en un solo hallazgo
+                  </Boton>
+                  <Boton tono="primario" disabled={pasando} onClick={() => { setRepetidos(null); abrirAprobacion(null, g.map(p => p.id), true) }}>
+                    <Send size={13} /> Pasar a la matriz como un registro
+                  </Boton>
+                  <Boton disabled={pasando} onClick={() => { setRepetidos(null); abrirAprobacion(null, g.map(p => p.id), true) }}>
+                    Sumar a un registro abierto
+                  </Boton>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </HallazgosShell>
