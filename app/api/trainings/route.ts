@@ -22,7 +22,39 @@ export async function GET() {
   }
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json(data || [])
+
+  // Inscritos y completados salen de las inscripciones de verdad. La columna
+  // guardada en trainings no la actualiza nada al asignar, y se quedaba en 0
+  // para todos los cursos aunque tuvieran decenas de personas.
+  const lista = (data || []) as any[]
+  const ids = lista.map(t => t.id)
+  const conteo = new Map<number, { enrolled: number; completed: number }>()
+  if (ids.length) {
+    // Por páginas: Supabase devuelve como mucho 1000 filas por consulta.
+    const PAGINA = 1000
+    for (let desde = 0; ; desde += PAGINA) {
+      const { data: filas, error: errInsc } = await supabase
+        .from('enrollments')
+        .select('training_id, status, users!inner(retired_at)')
+        .in('training_id', ids)
+        .is('users.retired_at', null)
+        .order('id', { ascending: true })
+        .range(desde, desde + PAGINA - 1)
+      if (errInsc || !filas) break
+      for (const f of filas as any[]) {
+        const c = conteo.get(f.training_id) ?? { enrolled: 0, completed: 0 }
+        c.enrolled++
+        if (f.status === 'completed') c.completed++
+        conteo.set(f.training_id, c)
+      }
+      if (filas.length < PAGINA) break
+    }
+  }
+  return NextResponse.json(lista.map(t => ({
+    ...t,
+    enrolled: conteo.get(t.id)?.enrolled ?? 0,
+    completed: conteo.get(t.id)?.completed ?? 0,
+  })))
 }
 
 export async function POST(req: NextRequest) {
