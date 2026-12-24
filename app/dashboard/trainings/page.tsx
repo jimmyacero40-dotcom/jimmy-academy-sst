@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { TEMAS, nombreTema, colorTema, sugerirTema, TEMA_POR_DEFECTO, temaVigente } from '@/lib/temas'
 import PeligrosGTC45 from '@/components/trainings/PeligrosGTC45'
+import { DURACIONES } from '@/lib/duraciones'
 import { comprimirImagen, comprimirDiapositivas } from '@/lib/comprimir-imagen'
 import { useRol } from '@/lib/usar-rol'
 import OrganizarTemas from '@/components/trainings/OrganizarTemas'
@@ -1347,41 +1348,9 @@ Se alcanzaron a guardar ${r.guardadas} de ${slides.length} diapositivas.`)
                   onChange={e => setNewCourse({ ...newCourse, name: e.target.value })}
                   className="terra-input" />
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-semibold mb-1.5 block" style={{ color: 'var(--text-dim)' }}>Duración</label>
-                  <select value={newCourse.duration} onChange={e => setNewCourse({ ...newCourse, duration: e.target.value })}
-                    className="terra-input" style={{ backgroundColor: '#1a1207', color: '#e8d5b5' }}>
-                    <option value="" style={{ backgroundColor: '#1a1207' }}>Seleccionar</option>
-                    {['2h','4h','6h','8h','12h','16h','20h','24h','40h'].map(d => (
-                      <option key={d} value={d} style={{ backgroundColor: '#1a1207', color: '#e8d5b5' }}>{d}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs font-semibold mb-1.5 block" style={{ color: 'var(--text-dim)' }}>Tema</label>
-                  <select className="terra-input" value={newCourse.tema}
-                    onChange={e => setNewCourse({ ...newCourse, tema: e.target.value })}>
-                    <option value="" style={{ background: 'var(--bg-surface)' }}>Sugerido según el nombre</option>
-                    {TEMAS.map(tm => (
-                      <option key={tm.id} value={tm.id} style={{ background: 'var(--bg-surface)' }}>{tm.nombre}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: 'var(--text)' }}>
-                <input type="checkbox" checked={newCourse.obligatorio}
-                  onChange={e => setNewCourse({ ...newCourse, obligatorio: e.target.checked })} />
-                La ley lo exige
-              </label>
-              <PeligrosGTC45 value={newCourse.peligros} onChange={v => setNewCourse({ ...newCourse, peligros: v })} />
-              <div>
-                <label className="text-xs font-semibold mb-1.5 block" style={{ color: 'var(--text-dim)' }}>Descripción</label>
-                <textarea rows={3} placeholder="Describe el contenido del curso..."
-                  value={newCourse.description}
-                  onChange={e => setNewCourse({ ...newCourse, description: e.target.value })}
-                  className="terra-input resize-none" />
-              </div>
+              {/* Solo el nombre y el material. El tema, la obligación, las horas,
+                  los peligros y la descripción se configuran en la ficha que se
+                  abre al terminar: así no se piden dos veces. */}
               <div>
                 <label className="text-xs font-semibold mb-1.5 block" style={{ color: 'var(--text-dim)' }}>Material del curso</label>
                 <input ref={fileInputRef} type="file" accept=".pdf,.pptx,.ppt,.mp4,.doc,.docx" className="hidden" onChange={handleFileUpload} />
@@ -1438,7 +1407,7 @@ Se alcanzaron a guardar ${r.guardadas} de ${slides.length} diapositivas.`)
             <div className="px-6 pb-6 flex gap-3">
               <button onClick={() => { if (isDirtyCreate) { setConfirmCreate(true) } else { setShowModal(false); setUploadedFile(null); setNewCourse(NUEVO_CURSO_VACIO) } }}
                 className="terra-btn-outline flex-1 py-2.5 justify-center" disabled={creating}>Cancelar</button>
-              <button onClick={handleCreateCourse} disabled={!newCourse.name.trim() || !newCourse.duration || creating}
+              <button onClick={handleCreateCourse} disabled={!newCourse.name.trim() || creating}
                 className="terra-btn flex-1 py-2.5 justify-center">
                 {creating ? 'Procesando...' : 'Agregar a Biblioteca'}
               </button>
@@ -1567,7 +1536,10 @@ Se alcanzaron a guardar ${r.guardadas} de ${slides.length} diapositivas.`)
                   </label>
                   <select value={editForm.duration} onChange={e => setEditForm(f => ({ ...f, duration: e.target.value }))}
                     className="terra-input w-full" style={{ background: 'var(--bg-card)' }}>
-                    {['1h','2h','3h','4h','6h','8h','12h','16h','20h','24h','40h'].map(d => <option key={d} value={d}>{d}</option>)}
+                    {DURACIONES.map(d => <option key={d} value={d}>{d}</option>)}
+                    {editForm.duration && !(DURACIONES as readonly string[]).includes(editForm.duration) && (
+                      <option value={editForm.duration}>{editForm.duration}</option>
+                    )}
                   </select>
                 </div>
 
@@ -1672,7 +1644,7 @@ Se alcanzaron a guardar ${r.guardadas} de ${slides.length} diapositivas.`)
             {editTab === 'questions' && (
               <div className="px-5 py-3 flex-shrink-0" style={{ borderTop: '1px solid var(--border)' }}>
                 <p className="text-xs text-center" style={{ color: 'var(--text-faint)' }}>
-                  Las preguntas se guardan automáticamente al agregarlas o editarlas.
+                  Las preguntas se guardan al agregarlas o editarlas. Use «Guardar preguntas» para confirmar que quedaron.
                 </p>
               </div>
             )}

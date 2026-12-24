@@ -312,6 +312,7 @@ export function QuestionBuilder({ trainingId, trainingTitle, slideTexts }: {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [errorGuardar, setErrorGuardar] = useState('')
   const [mode, setMode] = useState<Mode>('list')
   const [editIdx, setEditIdx] = useState<number | null>(null)
   const [pasteText, setPasteText] = useState('')
@@ -341,21 +342,32 @@ export function QuestionBuilder({ trainingId, trainingTitle, slideTexts }: {
 
   useEffect(() => { load() }, [load])
 
-  const saveAll = async (qs: Question[]) => {
+  // Antes un fallo se tragaba en silencio: la pregunta parecía guardada y no lo
+  // estaba. Ahora se dice qué pasó.
+  const saveAll = async (qs: Question[]): Promise<boolean> => {
     setSaving(true)
     setSaved(false)
+    setErrorGuardar('')
+    let ok = false
     try {
       const res = await fetch('/api/trainings/questions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ training_id: trainingId, questions: qs }),
       })
+      const data = await res.json().catch(() => ({}))
       if (res.ok) {
+        ok = true
         setSaved(true)
         setTimeout(() => setSaved(false), 2500)
+      } else {
+        setErrorGuardar(data.error || 'No se pudieron guardar las preguntas')
       }
-    } catch {}
+    } catch {
+      setErrorGuardar('Sin conexión: las preguntas no se guardaron')
+    }
     setSaving(false)
+    return ok
   }
 
   const addQuestions = (incoming: Question[]) => {
@@ -564,6 +576,17 @@ export function QuestionBuilder({ trainingId, trainingTitle, slideTexts }: {
           ))}
         </div>
       )}
+
+      {/* Confirmar que todo quedó guardado. Cada cambio ya se guarda solo; este
+          botón deja claro si algo falló. */}
+      <div className="flex items-center justify-end gap-3 pt-3" style={{ borderTop: '1px solid var(--border)' }}>
+        {errorGuardar && <span className="text-xs flex-1" style={{ color: '#FCA5A5' }}>{errorGuardar}</span>}
+        {saved && !errorGuardar && <span className="text-xs flex-1" style={{ color: '#10B981' }}>✓ Preguntas guardadas</span>}
+        <button onClick={() => { void saveAll(questions) }} disabled={saving}
+          className="terra-btn px-4 py-2 text-xs disabled:opacity-50">
+          {saving ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />} Guardar preguntas
+        </button>
+      </div>
     </div>
   )
 }

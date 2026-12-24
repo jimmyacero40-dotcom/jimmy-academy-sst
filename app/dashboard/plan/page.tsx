@@ -15,6 +15,7 @@ import VistaAno from '@/components/plan/VistaAno'
 import VistaCobertura from '@/components/plan/VistaCobertura'
 import PanelAsignacion, { type ValoresIniciales } from '@/components/plan/PanelAsignacion'
 import PanelCapacitacion from '@/components/plan/PanelCapacitacion'
+import ErrorBoundary from '@/components/ErrorBoundary'
 import { colorCategoria, type PlanItem, type Tema, type Cobertura } from '@/components/plan/tipos'
 import { MESES, partes, enPalabras, horas } from '@/lib/plan-fechas'
 import { DIAS_POR_DEFECTO } from '@/lib/vigencia'
@@ -307,7 +308,7 @@ export default function PlanPage() {
   const alGuardar = (guardados: PlanItem[]) => {
     setItems(prev => {
       const mapa = new Map(prev.map(i => [i.id, i]))
-      for (const g of guardados) {
+      for (const g of guardados.filter(x => x?.id && x.trainings)) {
         const viejo = mapa.get(g.id)
         // El PATCH devuelve el ítem sin la categoría del curso; se conserva la
         // que ya se tenía para que el chip no cambie de color al guardar.
@@ -351,7 +352,14 @@ export default function PlanPage() {
       setAviso({ texto: err.error || 'No se pudo crear la capacitación' })
       return
     }
-    const creado: PlanItem = await res.json()
+    const creado: PlanItem | null = await res.json().catch(() => null)
+    if (!creado?.id || !creado.trainings) {
+      // Se guardó pero la respuesta no trajo el ítem completo: se vuelve a leer
+      // el plan en vez de abrir un panel a medias.
+      await recargarItems()
+      setAviso({ texto: 'La capacitación se creó. Revise el plan.' })
+      return
+    }
     alGuardar([creado])
     setPanel({ modo: 'editar', item: creado, pestanaInicial: 'detalles' })
   }
@@ -464,6 +472,7 @@ export default function PlanPage() {
             )}
           </AnimatePresence>
 
+          <ErrorBoundary titulo="el plan" resetKey={editingPlan?.id}>
           {/* Cuerpo: temas + calendario. En pantallas chicas, temas arriba. */}
           <div className="flex flex-col lg:flex-row flex-1 overflow-hidden">
             <div className="flex flex-col flex-shrink-0 lg:border-r overflow-hidden"
@@ -526,6 +535,8 @@ export default function PlanPage() {
             </div>
           </div>
 
+          </ErrorBoundary>
+
           {/* Panel */}
           <AnimatePresence>
             {panel && (
@@ -533,6 +544,7 @@ export default function PlanPage() {
                 <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
                   className="fixed inset-0 z-40" style={{ background: 'rgba(0,0,0,0.3)' }}
  />
+                <ErrorBoundary titulo="esta capacitación" resetKey={panel} onCerrar={() => setPanel(null)}>
                 {panel.modo === 'editar' ? (
                   <PanelCapacitacion
                     key={panel.item.id}
@@ -576,6 +588,7 @@ export default function PlanPage() {
                     onGuardado={alGuardar}
                   />
                 )}
+                </ErrorBoundary>
               </>
             )}
           </AnimatePresence>
