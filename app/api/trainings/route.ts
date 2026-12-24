@@ -9,7 +9,7 @@ import { borrarDeBodega, imagenesDelCurso } from '@/lib/bodega'
 export async function GET() {
   const companyId = await getActiveCompanyId()
 
-  const cols = 'id, title, category, duration, description, temario, status, due, slides_count, questions_count, color, file_name, created_by, company_id, valid_from, valid_until, created_at, cover_url, tema, obligatorio, portada_manual'
+  const cols = 'id, title, category, duration, description, temario, status, due, slides_count, questions_count, color, file_name, created_by, company_id, valid_from, valid_until, created_at, cover_url, tema, obligatorio, portada_manual, peligros'
   let query = supabase.from('trainings').select(cols).order('created_at', { ascending: false })
   if (companyId) query = query.eq('company_id', companyId)
 
@@ -95,6 +95,8 @@ export async function POST(req: NextRequest) {
       // propuesta revisable que dejarlo todo en el mismo cajón.
       tema: tema || sugerirTema(tituloNormalizado, description),
       obligatorio: obligatorio ?? (category === 'Obligatorio'),
+      // Peligros GTC 45: solo texto de la lista, sin valores sueltos.
+      peligros: Array.isArray(body.peligros) ? body.peligros.filter((x: unknown) => typeof x === 'string' && x.trim()).map((x: string) => x.trim()) : [],
     })
     .select()
     .single()

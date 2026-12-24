@@ -10,12 +10,13 @@ import { QuestionBuilder } from './QuestionBuilder'
 import {
   BookOpen, Plus, Search, Clock, CheckCircle, AlertCircle,
   Users, Star, Play, Upload, ChevronRight, X, Award, Zap,
-  FileText, Layers, Trash2, Loader2, Calendar, Save, Download,
+  FileText, Layers, Trash2, Loader2, Save, Download,
   ImagePlus, Copy, Archive, ArchiveRestore, Tag, Filter, RotateCcw,
   Pencil, RefreshCw, FileUp, AlignLeft, HelpCircle, History, FileDown, ClipboardList, Check, Sparkles,
   LayoutGrid, List, AlertTriangle
 } from 'lucide-react'
-import { TEMAS, nombreTema, colorTema, sugerirTema, TEMA_POR_DEFECTO } from '@/lib/temas'
+import { TEMAS, nombreTema, colorTema, sugerirTema, TEMA_POR_DEFECTO, temaVigente } from '@/lib/temas'
+import PeligrosGTC45 from '@/components/trainings/PeligrosGTC45'
 import { comprimirImagen, comprimirDiapositivas } from '@/lib/comprimir-imagen'
 import { useRol } from '@/lib/usar-rol'
 import OrganizarTemas from '@/components/trainings/OrganizarTemas'
@@ -31,8 +32,16 @@ const CARD_ACCENT_COLORS = [
   '#F59E0B', '#8595AD', '#3B82F6', '#0B1736',
 ]
 
-const CATEGORIES = ['Obligatorio', 'Especializado', 'Induccion', 'Reinduccion', 'Complementario']
-const RISK_TYPES = ['Alto riesgo', 'Riesgo físico', 'Riesgo químico', 'Riesgo biomecánico', 'Riesgo psicosocial', 'General']
+// Lo que llena el formulario de la biblioteca al crear un curso nuevo.
+const NUEVO_CURSO_VACIO = { name: '', duration: '', description: '', tema: '', obligatorio: false, peligros: [] as string[] }
+
+// La categoría que lee el resto de la app (color, inducción automática) sale
+// del tema y de la casilla de obligatorio; ya no se escoge aparte.
+const categoriaDe = (c: { obligatorio: boolean; tema: string }) =>
+  c.obligatorio ? 'Obligatorio'
+    : c.tema === 'induccion-reinduccion' ? 'Induccion'
+    : c.tema === 'complementario' ? 'Complementario'
+    : 'Especializado'
 
 const statusStyles: Record<string, { label: string; color: string; bg: string; border: string }> = {
   activo:     { label: 'Vigente',     color: '#60A5FA', bg: 'rgba(96,165,250,0.1)',   border: 'rgba(96,165,250,0.25)' },
@@ -245,7 +254,7 @@ export default function BibliotecaPage() {
   const [statusFilter, setStatusFilter] = useState('activos')
   const [categoryFilter, setCategoryFilter] = useState('todos')
   const [showModal, setShowModal] = useState(false)
-  const [newCourse, setNewCourse] = useState({ name: '', duration: '', description: '', category: 'Obligatorio', risk_type: '', valid_from: '', valid_until: '' })
+  const [newCourse, setNewCourse] = useState(NUEVO_CURSO_VACIO)
   const [uploadedFile, setUploadedFile] = useState<File | null>(null)
   const [creating, setCreating] = useState(false)
   const [uploadProgress, setUploadProgress] = useState('')
@@ -253,16 +262,12 @@ export default function BibliotecaPage() {
   const [migrating, setMigrating] = useState(false)
   const [duplicating, setDuplicating] = useState<number | null>(null)
 
-  const [editingTraining, setEditingTraining] = useState<any>(null)
-  const [editValidFrom, setEditValidFrom] = useState('')
-  const [editValidUntil, setEditValidUntil] = useState('')
-  const [savingValidity, setSavingValidity] = useState(false)
 
   // ── Edit training full modal ──────────────────────────────────────────────
   const [editCourse, setEditCourse] = useState<any>(null)
   const [editForm, setEditForm] = useState({
     title: '', category: 'Obligatorio', description: '', duration: '8h',
-    status: 'activo', temario: '', valid_from: '', valid_until: '',
+    status: 'activo', temario: '', peligros: [] as string[],
     tema: TEMA_POR_DEFECTO, obligatorio: false,
   })
   const [editFile, setEditFile] = useState<File | null>(null)
@@ -278,8 +283,6 @@ export default function BibliotecaPage() {
   const [confirmCreate, setConfirmCreate] = useState(false)
   const [isDirtyEdit, setIsDirtyEdit] = useState(false)
   const [confirmEdit, setConfirmEdit] = useState(false)
-  const [isDirtyValidity, setIsDirtyValidity] = useState(false)
-  const [confirmValidity, setConfirmValidity] = useState(false)
 
   // ── Attendance history modal (per-training) ───────────────────────────────
   const [historyTraining, setHistoryTraining] = useState<any>(null)
@@ -332,9 +335,8 @@ export default function BibliotecaPage() {
       duration: t.duration || '8h',
       status: t.status || 'activo',
       temario: t.temario || '',
-      valid_from: t.valid_from || '',
-      valid_until: t.valid_until || '',
-      tema: t.tema || sugerirTema(t.title || '', t.description),
+      peligros: t.peligros || [],
+      tema: temaVigente(t.tema) || sugerirTema(t.title || '', t.description),
       obligatorio: t.obligatorio ?? (t.category === 'Obligatorio'),
     })
     setEditFile(null)
@@ -397,8 +399,7 @@ export default function BibliotecaPage() {
           duration: editForm.duration,
           status: editForm.status,
           temario: editForm.temario || null,
-          valid_from: editForm.valid_from || null,
-          valid_until: editForm.valid_until || null,
+          peligros: editForm.peligros,
           tema: editForm.tema,
           obligatorio: !!editForm.obligatorio,
         }),
@@ -634,15 +635,16 @@ Se alcanzaron a guardar ${r.guardadas} de ${slides.length} diapositivas.`)
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           title: newCourse.name,
-          category: newCourse.category,
-          duration: newCourse.duration || '8h',
+          category: categoriaDe(newCourse),
+          duration: newCourse.duration,
           description: newCourse.description,
           slides_count: 0,
           cover_url: null,
           color: CARD_ACCENT_COLORS[trainings.length % CARD_ACCENT_COLORS.length],
           file_name: uploadedFile?.name,
-          valid_from: newCourse.valid_from || null,
-          valid_until: newCourse.valid_until || null,
+          tema: newCourse.tema || null,
+          obligatorio: newCourse.obligatorio,
+          peligros: newCourse.peligros,
         }),
       })
       const training = await res.json()
@@ -698,8 +700,11 @@ Se alcanzaron a guardar ${r.guardadas} de ${slides.length} diapositivas.`)
       }
       setTrainings(prev => [finalTraining, ...prev])
       setShowModal(false); setIsDirtyCreate(false)
-      setNewCourse({ name: '', duration: '', description: '', category: 'Obligatorio', risk_type: '', valid_from: '', valid_until: '' })
+      setNewCourse(NUEVO_CURSO_VACIO)
       setUploadedFile(null)
+      // Lo recién creado abre en su configuración: preguntas, presentación y el
+      // resto de los datos, sin volver a buscarlo en la lista.
+      openEditCourse(finalTraining)
     } catch (e) {
       console.error('Error creating course:', e)
       alert('Error de conexión al crear el curso')
@@ -782,37 +787,6 @@ Se alcanzaron a guardar ${r.guardadas} de ${slides.length} diapositivas.`)
     } catch (_) {}
   }
 
-  const openEditValidity = (e: React.MouseEvent, t: any) => {
-    e.stopPropagation()
-    setEditingTraining(t)
-    setEditValidFrom(t.valid_from || '')
-    setEditValidUntil(t.valid_until || '')
-    setIsDirtyValidity(false); setConfirmValidity(false)
-  }
-
-  const saveValidity = async () => {
-    if (!editingTraining) return
-    setSavingValidity(true)
-    try {
-      const res = await fetch('/api/trainings', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: editingTraining.id,
-          valid_from: editValidFrom || null,
-          valid_until: editValidUntil || null,
-        }),
-      })
-      if (res.ok) {
-        setTrainings(prev => prev.map(t =>
-          t.id === editingTraining.id ? { ...t, valid_from: editValidFrom || null, valid_until: editValidUntil || null } : t
-        ))
-        setIsDirtyValidity(false); setEditingTraining(null)
-      }
-    } catch (_) {}
-    setSavingValidity(false)
-  }
-
   const now = new Date().toISOString().split('T')[0]
 
   /**
@@ -822,7 +796,7 @@ Se alcanzaron a guardar ${r.guardadas} de ${slides.length} diapositivas.`)
    * dato: lo que se propone se ve, y se vuelve definitivo cuando usted lo
    * confirma en "Organizar por temas".
    */
-  const temaDe = (t: any) => t?.tema || sugerirTema(t?.title ?? '', t?.description)
+  const temaDe = (t: any) => temaVigente(t?.tema) || sugerirTema(t?.title ?? '', t?.description)
 
   const filtered = trainings.filter(t => {
     if (!t || !t.title) return false
@@ -904,7 +878,6 @@ Se alcanzaron a guardar ${r.guardadas} de ${slides.length} diapositivas.`)
    */
   const tarjeta = (t: any, i: number) => {
     const isExpired = t.valid_until && t.valid_until < now
-    const notYetValid = t.valid_from && t.valid_from > now
     const effectiveStatus = isExpired ? 'vencido' : (t.status || 'activo')
     const st = statusStyles[effectiveStatus as keyof typeof statusStyles] || statusStyles.activo
     const progress = (t.enrolled || 0) > 0 ? Math.round(((t.completed || 0) / t.enrolled) * 100) : 0
@@ -999,15 +972,6 @@ Se alcanzaron a guardar ${r.guardadas} de ${slides.length} diapositivas.`)
           <h3 className="font-bold text-[15px] mb-1.5 leading-snug" style={{ color: 'var(--text)' }}>{t.title}</h3>
           <p className="text-xs mb-3 line-clamp-2 leading-relaxed" style={{ color: 'var(--text-dim)' }}>{t.description}</p>
 
-          {(t.valid_from || t.valid_until) && (
-            <div className="text-[10px] mb-2 px-2 py-1 rounded-lg inline-block"
-              style={{
-                background: isExpired ? 'rgba(239,68,68,0.1)' : notYetValid ? 'rgba(245,158,11,0.1)' : 'rgba(16,185,129,0.1)',
-                color: isExpired ? '#FCA5A5' : notYetValid ? '#FCD34D' : '#6EE7B7'
-              }}>
-              Vigencia: {t.valid_from || '...'} → {t.valid_until || '...'}
-            </div>
-          )}
           {/* La cuenta de diapositivas y preguntas bajó de la portada: dice lo
               mismo y aquí no tapa nada. */}
           <div className="flex items-center gap-3 text-xs mb-3 flex-wrap" style={{ color: 'var(--text-dim)' }}>
@@ -1065,8 +1029,6 @@ Se alcanzaron a guardar ${r.guardadas} de ${slides.length} diapositivas.`)
                       onClick: () => downloadPPTX({ stopPropagation: () => {} } as any, t) },
                   ] },
                   { titulo: 'Gestión', acciones: [
-                    { id: 'vigencia', texto: 'Editar vigencia', icono: <Calendar size={13} className="text-amber-400" />,
-                      onClick: () => openEditValidity({ stopPropagation: () => {} } as any, t) },
                     { id: 'lista', texto: 'Generar lista de asistencia', icono: <ClipboardList size={13} className="text-emerald-400" />,
                       onClick: () => setWizardTraining(t) },
                     { id: 'duplicar', texto: duplicating === t.id ? 'Duplicando…' : 'Duplicar curso',
@@ -1360,7 +1322,7 @@ Se alcanzaron a guardar ${r.guardadas} de ${slides.length} diapositivas.`)
                   <p className="text-sm mb-4" style={{ color: 'var(--text-dim)' }}>¿Deseas salir sin guardar?</p>
                   <div className="flex gap-2">
                     <button onClick={() => setConfirmCreate(false)} className="terra-btn-outline flex-1 py-2 text-sm">Continuar editando</button>
-                    <button onClick={() => { setConfirmCreate(false); setIsDirtyCreate(false); setShowModal(false); setUploadedFile(null); setNewCourse({ name: '', duration: '', description: '', category: 'Obligatorio', risk_type: '', valid_from: '', valid_until: '' }) }}
+                    <button onClick={() => { setConfirmCreate(false); setIsDirtyCreate(false); setShowModal(false); setUploadedFile(null); setNewCourse(NUEVO_CURSO_VACIO) }}
                       className="flex-1 py-2 text-sm font-semibold rounded-lg" style={{ background: '#EF4444', color: '#fff' }}>Salir sin guardar</button>
                   </div>
                 </div>
@@ -1374,7 +1336,7 @@ Se alcanzaron a guardar ${r.guardadas} de ${slides.length} diapositivas.`)
                 </div>
                 <h2 className="font-bold" style={{ color: 'var(--text)' }}>Agregar Curso a la Biblioteca</h2>
               </div>
-              <button onClick={() => { if (isDirtyCreate) { setConfirmCreate(true) } else { setShowModal(false); setUploadedFile(null); setNewCourse({ name: '', duration: '', description: '', category: 'Obligatorio', risk_type: '', valid_from: '', valid_until: '' }) } }}
+              <button onClick={() => { if (isDirtyCreate) { setConfirmCreate(true) } else { setShowModal(false); setUploadedFile(null); setNewCourse(NUEVO_CURSO_VACIO) } }}
                 style={{ color: 'var(--text-dim)' }}><X size={18} /></button>
             </div>
             <div className="p-6 space-y-4" onChange={() => setIsDirtyCreate(true)}>
@@ -1397,47 +1359,28 @@ Se alcanzaron a guardar ${r.guardadas} de ${slides.length} diapositivas.`)
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs font-semibold mb-1.5 block" style={{ color: 'var(--text-dim)' }}>Categoría</label>
-                  <select className="terra-input" value={newCourse.category}
-                    onChange={e => setNewCourse({ ...newCourse, category: e.target.value })}>
-                    {CATEGORIES.map(c => (
-                      <option key={c} style={{ background: 'var(--bg-surface)' }}>{c}</option>
+                  <label className="text-xs font-semibold mb-1.5 block" style={{ color: 'var(--text-dim)' }}>Tema</label>
+                  <select className="terra-input" value={newCourse.tema}
+                    onChange={e => setNewCourse({ ...newCourse, tema: e.target.value })}>
+                    <option value="" style={{ background: 'var(--bg-surface)' }}>Sugerido según el nombre</option>
+                    {TEMAS.map(tm => (
+                      <option key={tm.id} value={tm.id} style={{ background: 'var(--bg-surface)' }}>{tm.nombre}</option>
                     ))}
                   </select>
                 </div>
               </div>
-              <div>
-                <label className="text-xs font-semibold mb-1.5 block" style={{ color: 'var(--text-dim)' }}>
-                  Tipo de riesgo <span style={{ color: 'var(--text-faint)', fontWeight: 400 }}>(opcional)</span>
-                </label>
-                <select className="terra-input" value={newCourse.risk_type}
-                  onChange={e => setNewCourse({ ...newCourse, risk_type: e.target.value })}>
-                  <option value="" style={{ background: 'var(--bg-surface)' }}>Sin clasificar</option>
-                  {RISK_TYPES.map(r => (
-                    <option key={r} style={{ background: 'var(--bg-surface)' }}>{r}</option>
-                  ))}
-                </select>
-              </div>
+              <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: 'var(--text)' }}>
+                <input type="checkbox" checked={newCourse.obligatorio}
+                  onChange={e => setNewCourse({ ...newCourse, obligatorio: e.target.checked })} />
+                La ley lo exige
+              </label>
+              <PeligrosGTC45 value={newCourse.peligros} onChange={v => setNewCourse({ ...newCourse, peligros: v })} />
               <div>
                 <label className="text-xs font-semibold mb-1.5 block" style={{ color: 'var(--text-dim)' }}>Descripción</label>
                 <textarea rows={3} placeholder="Describe el contenido del curso..."
                   value={newCourse.description}
                   onChange={e => setNewCourse({ ...newCourse, description: e.target.value })}
                   className="terra-input resize-none" />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-semibold mb-1.5 block" style={{ color: 'var(--text-dim)' }}>Vigencia desde</label>
-                  <input type="date" value={newCourse.valid_from}
-                    onChange={e => setNewCourse({ ...newCourse, valid_from: e.target.value })}
-                    className="terra-input" style={{ colorScheme: 'dark' }} />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold mb-1.5 block" style={{ color: 'var(--text-dim)' }}>Vigencia hasta</label>
-                  <input type="date" value={newCourse.valid_until}
-                    onChange={e => setNewCourse({ ...newCourse, valid_until: e.target.value })}
-                    className="terra-input" style={{ colorScheme: 'dark' }} />
-                </div>
               </div>
               <div>
                 <label className="text-xs font-semibold mb-1.5 block" style={{ color: 'var(--text-dim)' }}>Material del curso</label>
@@ -1493,9 +1436,9 @@ Se alcanzaron a guardar ${r.guardadas} de ${slides.length} diapositivas.`)
               </div>
             )}
             <div className="px-6 pb-6 flex gap-3">
-              <button onClick={() => { if (isDirtyCreate) { setConfirmCreate(true) } else { setShowModal(false); setUploadedFile(null); setNewCourse({ name: '', duration: '', description: '', category: 'Obligatorio', risk_type: '', valid_from: '', valid_until: '' }) } }}
+              <button onClick={() => { if (isDirtyCreate) { setConfirmCreate(true) } else { setShowModal(false); setUploadedFile(null); setNewCourse(NUEVO_CURSO_VACIO) } }}
                 className="terra-btn-outline flex-1 py-2.5 justify-center" disabled={creating}>Cancelar</button>
-              <button onClick={handleCreateCourse} disabled={!newCourse.name.trim() || creating}
+              <button onClick={handleCreateCourse} disabled={!newCourse.name.trim() || !newCourse.duration || creating}
                 className="terra-btn flex-1 py-2.5 justify-center">
                 {creating ? 'Procesando...' : 'Agregar a Biblioteca'}
               </button>
@@ -1638,20 +1581,8 @@ Se alcanzaron a guardar ${r.guardadas} de ${slides.length} diapositivas.`)
                   </select>
                 </div>
 
-                <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider mb-1.5 block" style={{ color: 'var(--text-dim)' }}>
-                    Vigencia desde
-                  </label>
-                  <input type="date" value={editForm.valid_from} onChange={e => setEditForm(f => ({ ...f, valid_from: e.target.value }))}
-                    className="terra-input w-full" style={{ colorScheme: 'dark' }} />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider mb-1.5 block" style={{ color: 'var(--text-dim)' }}>
-                    Vigencia hasta
-                  </label>
-                  <input type="date" value={editForm.valid_until} onChange={e => setEditForm(f => ({ ...f, valid_until: e.target.value }))}
-                    className="terra-input w-full" style={{ colorScheme: 'dark' }} />
+                <div className="sm:col-span-2">
+                  <PeligrosGTC45 value={editForm.peligros} onChange={v => setEditForm(f => ({ ...f, peligros: v }))} />
                 </div>
 
                 <div className="sm:col-span-2">
@@ -1779,63 +1710,6 @@ Se alcanzaron a guardar ${r.guardadas} de ${slides.length} diapositivas.`)
                 </button>
               </div>
             )}
-          </motion.div>
-        </div>
-      )}
-
-      {/* Edit validity modal */}
-      {editingTraining && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }}
-            className="relative w-full max-w-sm rounded-2xl"
-            style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-strong)' }}>
-
-            {confirmValidity && (
-              <div className="absolute inset-0 flex items-center justify-center z-10 rounded-2xl"
-                style={{ background: 'rgba(0,0,0,0.75)' }}>
-                <div className="mx-6 p-5 rounded-xl text-center"
-                  style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-strong)' }}>
-                  <p className="font-bold mb-1" style={{ color: 'var(--text)' }}>Tienes cambios sin guardar</p>
-                  <p className="text-sm mb-4" style={{ color: 'var(--text-dim)' }}>¿Deseas salir sin guardar?</p>
-                  <div className="flex gap-2">
-                    <button onClick={() => setConfirmValidity(false)} className="terra-btn-outline flex-1 py-2 text-sm">Continuar editando</button>
-                    <button onClick={() => { setConfirmValidity(false); setIsDirtyValidity(false); setEditingTraining(null) }}
-                      className="flex-1 py-2 text-sm font-semibold rounded-lg" style={{ background: '#EF4444', color: '#fff' }}>Salir sin guardar</button>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div className="flex items-center justify-between px-5 py-4" style={{ borderBottom: '1px solid var(--border)' }}>
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg flex items-center justify-center"
-                  style={{ background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.2)' }}>
-                  <Calendar size={15} style={{ color: 'var(--amber)' }} />
-                </div>
-                <h2 className="font-bold text-sm" style={{ color: 'var(--text)' }}>Editar Vigencia</h2>
-              </div>
-              <button onClick={() => { if (isDirtyValidity) { setConfirmValidity(true) } else { setEditingTraining(null) } }} style={{ color: 'var(--text-dim)' }}><X size={18} /></button>
-            </div>
-            <div className="p-5 space-y-4" onChange={() => setIsDirtyValidity(true)}>
-              <div className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{editingTraining.title}</div>
-              <div>
-                <label className="text-xs font-semibold mb-1.5 block" style={{ color: 'var(--text-dim)' }}>Vigencia desde</label>
-                <input type="date" value={editValidFrom} onChange={e => setEditValidFrom(e.target.value)}
-                  className="terra-input w-full" style={{ colorScheme: 'dark' }} />
-              </div>
-              <div>
-                <label className="text-xs font-semibold mb-1.5 block" style={{ color: 'var(--text-dim)' }}>Vigencia hasta</label>
-                <input type="date" value={editValidUntil} onChange={e => setEditValidUntil(e.target.value)}
-                  className="terra-input w-full" style={{ colorScheme: 'dark' }} />
-              </div>
-              <div className="flex gap-3">
-                <button onClick={() => { if (isDirtyValidity) { setConfirmValidity(true) } else { setEditingTraining(null) } }} className="terra-btn-outline flex-1 py-2.5 justify-center">Cancelar</button>
-                <button onClick={saveValidity} disabled={savingValidity}
-                  className="terra-btn flex-1 py-2.5 justify-center flex items-center gap-2">
-                  {savingValidity ? <Loader2 size={14} className="animate-spin" /> : <><Save size={14} /> Guardar</>}
-                </button>
-              </div>
-            </div>
           </motion.div>
         </div>
       )}

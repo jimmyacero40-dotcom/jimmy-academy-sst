@@ -3,7 +3,7 @@
 import { useState, useMemo } from 'react'
 import { motion } from 'framer-motion'
 import { X, Loader2, Check, Tag, AlertTriangle, Wand2 } from 'lucide-react'
-import { TEMAS, sugerirTema, colorTema } from '@/lib/temas'
+import { TEMAS, sugerirTema, colorTema, temaVigente } from '@/lib/temas'
 
 /**
  * Repartir la biblioteca en temas, de una sentada.
@@ -35,7 +35,7 @@ export default function OrganizarTemas({ cursos, onCerrar, onGuardado }: {
   // propone. Se toca aquí y solo se manda al confirmar.
   const [temas, setTemas] = useState<Record<number, string>>(() => {
     const m: Record<number, string> = {}
-    for (const c of cursos) m[c.id] = c.tema || sugerirTema(c.title, c.description)
+    for (const c of cursos) m[c.id] = temaVigente(c.tema) || sugerirTema(c.title, c.description)
     return m
   })
   const [obligatorios, setObligatorios] = useState<Record<number, boolean>>(() => {
