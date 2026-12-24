@@ -17,6 +17,7 @@ import PanelAsignacion, { type ValoresIniciales } from '@/components/plan/PanelA
 import PanelCapacitacion from '@/components/plan/PanelCapacitacion'
 import { colorCategoria, type PlanItem, type Tema, type Cobertura } from '@/components/plan/tipos'
 import { MESES, partes, enPalabras, horas } from '@/lib/plan-fechas'
+import { DIAS_POR_DEFECTO } from '@/lib/vigencia'
 import {
   Calendar, Plus, Trash2, X, Loader2, AlertCircle, ChevronLeft,
   BookOpen, ArrowRight, GraduationCap, LayoutGrid, CalendarDays, BarChart2,
@@ -41,7 +42,7 @@ type Panel =
   | { modo: 'crear'; tema: Tema | null; inicial: ValoresIniciales }
   // `reprogramar` trae la fecha a la que se arrastró: abre el mismo panel, en
   // los detalles, con esa fecha puesta.
-  | { modo: 'editar'; item: PlanItem; reprogramar?: { fecha: string | null; mes: number } }
+  | { modo: 'editar'; item: PlanItem; reprogramar?: { fecha: string | null; mes: number }; pestanaInicial?: 'detalles' }
 
 export default function PlanPage() {
   // Asistente de asignación nominal (el de "Asignar capacitación").
@@ -244,12 +245,15 @@ export default function PlanPage() {
     return () => window.removeEventListener('keydown', alTeclear)
   }, [armado])
 
-  // ── Abrir el panel en modo creación ─────────────────────────────────────
-  const crearEn = useCallback((temaId: number | null, mes: number, fecha: string | null) => {
-    const tema = temaId !== null ? (temas.find(t => t.id === temaId) ?? null) : null
-    setPanel({ modo: 'crear', tema, inicial: { month: mes, scheduled_date: fecha, required: tema?.obligatorio } })
+  // ── Soltar un curso en el plan ─────────────────────────────────────────
+  // Con tema, la ronda se crea de una vez y se abre la pantalla de la
+  // capacitación (la de detalles, que tiene plazo, modalidad y asignación).
+  // Sin tema, queda el formulario de siempre, que es el que pide escogerlo.
+  const crearEn = (temaId: number | null, mes: number, fecha: string | null) => {
+    if (temaId !== null) { void crearRapido(temaId, mes, fecha); return }
+    setPanel({ modo: 'crear', tema: null, inicial: { month: mes, scheduled_date: fecha, required: undefined } })
     setArmado(null)
-  }, [temas])
+  }
 
   // ── Arrastrar y soltar ──────────────────────────────────────────────────
   const alEmpezar = (e: DragStartEvent) => {
@@ -317,6 +321,39 @@ export default function PlanPage() {
     const primero = guardados[0]
     if (primero && vista.clase === 'mes') setMes(primero.month)
     setPanel(null)
+  }
+
+  const crearRapido = async (temaId: number, mes: number, fecha: string | null) => {
+    if (!editingPlan) return
+    const tema = temas.find(t => t.id === temaId) ?? null
+    setArmado(null)
+    // Mismo cuerpo que manda el formulario de creación con sus valores por
+    // defecto: lo que cambie el usuario se guarda después, en detalles.
+    const res = await fetch(`/api/plans/${editingPlan.id}/items`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        training_id: temaId,
+        month: mes,
+        scheduled_date: fecha || null,
+        dias_vigencia: DIAS_POR_DEFECTO,
+        estado: 'pendiente',
+        required: tema?.obligatorio ?? true,
+        reinduccion: false,
+        periodicity: 'once',
+        valid_days: null,
+        modalidad: 'presencial',
+        observaciones: null,
+      }),
+    })
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}))
+      setAviso({ texto: err.error || 'No se pudo crear la capacitación' })
+      return
+    }
+    const creado: PlanItem = await res.json()
+    alGuardar([creado])
+    setPanel({ modo: 'editar', item: creado, pestanaInicial: 'detalles' })
   }
 
   const asistente = (
@@ -503,7 +540,7 @@ export default function PlanPage() {
                     planId={editingPlan.id}
                     anioPlan={editingPlan.year}
                     temas={temas}
-                    pestanaInicial={panel.reprogramar ? 'detalles' : undefined}
+                    pestanaInicial={panel.pestanaInicial ?? (panel.reprogramar ? 'detalles' : undefined)}
                     fechaPropuesta={panel.reprogramar?.fecha}
                     mesPropuesto={panel.reprogramar?.mes}
                     onCerrar={() => setPanel(null)}
