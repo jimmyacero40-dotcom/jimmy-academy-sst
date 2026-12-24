@@ -18,7 +18,9 @@ import PanelCapacitacion from '@/components/plan/PanelCapacitacion'
 import ErrorBoundary from '@/components/ErrorBoundary'
 import { colorCategoria, type PlanItem, type Tema, type Cobertura } from '@/components/plan/tipos'
 import { MESES, partes, enPalabras, horas } from '@/lib/plan-fechas'
-import { DIAS_POR_DEFECTO } from '@/lib/vigencia'
+// De ventana, no de vigencia: vigencia importa el cliente de Supabase con la
+// clave de servidor, y en el navegador eso tumba toda la página del plan.
+import { DIAS_POR_DEFECTO } from '@/lib/ventana'
 import {
   Calendar, Plus, Trash2, X, Loader2, AlertCircle, ChevronLeft,
   BookOpen, ArrowRight, GraduationCap, LayoutGrid, CalendarDays, BarChart2,
