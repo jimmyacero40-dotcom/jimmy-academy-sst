@@ -72,6 +72,8 @@ export default function ModuloPage({ params }: { params: { id: string } }) {
   }
 
   useEffect(() => { cargar() /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [params.id])
+  // «Crear y escribir preguntas» llega aquí con ?pestana=preguntas.
+  useEffect(() => { if (window.location.search.includes('pestana=preguntas')) setPestana('preguntas') }, [])
 
   useEffect(() => {
     fetch('/api/company-info').then(r => r.ok ? r.json() : null)
@@ -366,6 +368,7 @@ export default function ModuloPage({ params }: { params: { id: string } }) {
             iniciales={preguntas}
             bloqueado={respondieron.length > 0}
             onGuardado={setPreguntas}
+            onPortada={p => setModulo(m => (m ? { ...m, ...p } : m))}
             nombre={modulo.nombre}
             descripcion={modulo.descripcion}
             color={modulo.color}
@@ -698,8 +701,6 @@ function Ajustes({
   respondieron: number
 }) {
   const [form, setForm] = useState({
-    nombre: modulo.nombre,
-    descripcion: modulo.descripcion ?? '',
     periodo: modulo.periodo,
     dirigido_a: modulo.dirigido_a,
     dirigido_valor: modulo.dirigido_valor ?? '',
@@ -714,18 +715,9 @@ function Ajustes({
 
   return (
     <div className="space-y-3 max-w-lg">
-      <div>
-        <label className="text-[11px] font-bold uppercase tracking-wider mb-1.5 block" style={{ color: 'var(--text-dim)' }}>Nombre</label>
-        <input value={form.nombre} onChange={e => setForm(f => ({ ...f, nombre: e.target.value }))}
-          className={inp} style={estiloInp} />
-      </div>
-
-      <div>
-        <label className="text-[11px] font-bold uppercase tracking-wider mb-1.5 block" style={{ color: 'var(--text-dim)' }}>De qué se trata</label>
-        <textarea rows={3} value={form.descripcion}
-          onChange={e => setForm(f => ({ ...f, descripcion: e.target.value }))}
-          className={`${inp} resize-none`} style={estiloInp} />
-      </div>
+      <p className="text-[11px]" style={{ color: 'var(--text-faint)' }}>
+        El título y el contexto se escriben arriba, en la pestaña Preguntas: se guardan junto con ellas.
+      </p>
 
       <div className="grid sm:grid-cols-2 gap-3">
         <div>

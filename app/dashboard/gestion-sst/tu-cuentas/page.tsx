@@ -68,7 +68,8 @@ export default function ConsolaTuCuentasPage() {
       })
       const d = await r.json().catch(() => ({}))
       if (!r.ok) { setError(d.error ?? 'No fue posible crear el módulo'); return }
-      router.push(`/dashboard/gestion-sst/modulos/${d.id}`)
+      // Va directo a escribir las preguntas: el título y el contexto ya se pusieron.
+      router.push(`/dashboard/gestion-sst/modulos/${d.id}?pestana=preguntas`)
     } finally { setGuardando(false) }
   }
 

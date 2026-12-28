@@ -64,6 +64,19 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     })
   }
 
+  // El título y el contexto van con las preguntas: son lo primero que lee el
+  // trabajador, así que se guardan en el mismo paso.
+  if (body.modulo && typeof body.modulo === 'object') {
+    const nombre = String(body.modulo.nombre ?? '').trim()
+    if (!nombre) return NextResponse.json({ error: 'Ponle un título al módulo' }, { status: 400 })
+    const { error: eMod } = await supabase.from('modulos').update({
+      nombre,
+      descripcion: String(body.modulo.descripcion ?? '').trim() || null,
+      updated_at: new Date().toISOString(),
+    }).eq('id', params.id)
+    if (eMod) return NextResponse.json({ error: eMod.message }, { status: 500 })
+  }
+
   const conservar = limpias.map(p => (p as any).id).filter(Boolean)
   const { data: actuales } = await supabase.from('modulo_preguntas')
     .select('id').eq('modulo_id', params.id)
