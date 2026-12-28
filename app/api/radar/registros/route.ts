@@ -28,7 +28,7 @@ const CAMPOS = `id, numero, mes, fecha, zona, tarea, descripcion, origen, tipo_a
   propuesta, foto_antes, prioridad, fecha_solicitud, responsable, responsables_compartidos, fecha_compromiso,
   fecha_ejecucion, foto_despues, evidencia_cierre, estado, observaciones,
   resultado_verificacion, accion_eficaz, nota_interna, movido_at,
-  editado_en_plataforma, origen_dato, reporte_id, responsable_id, created_at`
+  editado_en_plataforma, origen_dato, reporte_id, responsable_id, etiqueta, created_at`
 
 /** Lo que se puede escribir desde la plataforma. */
 const EDITABLES = [
@@ -39,6 +39,8 @@ const EDITABLES = [
   // La cuenta a la que se le asigna, cuando el responsable no es solo un área
   // escrita: es lo que hace que le salga en «Mis acciones».
   'responsable_id',
+  // Solo de la plataforma: no sale en el Excel ni la carga del PDF la toca.
+  'etiqueta',
 ] as const
 
 const FECHAS = new Set(['fecha', 'fecha_solicitud', 'fecha_compromiso', 'fecha_ejecucion'])

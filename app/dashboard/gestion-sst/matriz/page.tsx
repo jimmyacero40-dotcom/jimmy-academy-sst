@@ -74,6 +74,12 @@ export default function MatrizPage() {
   const [fAsunto, setFAsunto] = useState('')
 
   const [abierto, setAbierto] = useState<Registro | null>(null)
+  // El último hallazgo que se abrió: queda sombreado al volver a la lista, para
+  // saber desde dónde seguir. Se guarda en la sesión para sobrevivir a recargas.
+  const [ultimo, setUltimo] = useState<string | null>(null)
+  useEffect(() => { setUltimo(sessionStorage.getItem('matriz-ultimo-abierto')) }, [])
+  useEffect(() => { if (ultimo) sessionStorage.setItem('matriz-ultimo-abierto', ultimo) }, [ultimo])
+  const abrirFila = (r: Registro) => { setUltimo(r.numero); setAbierto(r) }
   const [creando, setCreando] = useState(false)
   const [marcados, setMarcados] = useState<Set<string>>(new Set())
   const [sugeridos, setSugeridos] = useState<GrupoSugerido[] | null>(null)
@@ -143,7 +149,7 @@ export default function MatrizPage() {
       if (fAsunto === 'sin' && r.asunto) return false
       if (fAsunto === 'con' && !r.asunto) return false
       if (!q) return true
-      return [r.numero, r.descripcion, r.propuesta, r.zona, r.tarea, r.observaciones, r.responsable]
+      return [r.numero, r.etiqueta, r.descripcion, r.propuesta, r.zona, r.tarea, r.observaciones, r.responsable]
         .some(x => (x ?? '').toLowerCase().includes(q))
     })
   }, [registros, busca, fEstado, fZona, fResponsable, fAsunto])
@@ -648,7 +654,8 @@ export default function MatrizPage() {
               {visibles.map(r => {
                 const alerta = alertaDe(r)
                 return (
-                  <tr key={r.numero}>
+                  <tr key={r.numero}
+                    style={r.numero === ultimo ? { background: 'rgba(59,130,246,0.12)' } : undefined}>
                     <td>
                       <input type="checkbox" checked={marcados.has(r.numero)}
                         onChange={e => setMarcados(p => {
@@ -665,7 +672,10 @@ export default function MatrizPage() {
                     </td>
                     <td>
                       <div className="max-w-[320px]">
-                        <p className="text-xs truncate" style={{ color: 'var(--text)' }}>{r.descripcion ?? '—'}</p>
+                        {r.etiqueta && (
+                          <p className="text-xs font-bold truncate" style={{ color: 'var(--primary)' }}>{r.etiqueta}</p>
+                        )}
+                        <p className="text-xs truncate" style={{ color: r.etiqueta ? 'var(--text-dim)' : 'var(--text)' }}>{r.descripcion ?? '—'}</p>
                         {r.propuesta && (
                           <p className="text-[10px] truncate" style={{ color: 'var(--text-faint)' }}>→ {r.propuesta}</p>
                         )}
@@ -698,7 +708,7 @@ export default function MatrizPage() {
                         : <span className="text-[10px]" style={{ color: 'var(--text-faint)' }}>sin asunto</span>}
                     </td>
                     <td>
-                      <button onClick={() => setAbierto(r)} className="p-1.5 rounded-lg" style={{ color: 'var(--primary)' }}>
+                      <button onClick={() => abrirFila(r)} className="p-1.5 rounded-lg" style={{ color: 'var(--primary)' }}>
                         <ChevronRight size={15} />
                       </button>
                     </td>
@@ -1020,6 +1030,7 @@ function Ficha({ registro, nuevo, siguiente, asuntos, cuentas, onCerrar, onGuard
     const cuerpo: any = {}
     for (const c of COLUMNAS) if (c.campo !== 'numero') cuerpo[c.campo] = f[c.campo] ?? null
     cuerpo.nota_interna = f.nota_interna ?? null
+    cuerpo.etiqueta = String(f.etiqueta ?? '').trim() || null
     cuerpo.responsable_id = f.responsable_id || null
     cuerpo.responsables_compartidos = f.responsables_compartidos ?? []
 
@@ -1074,6 +1085,19 @@ function Ficha({ registro, nuevo, siguiente, asuntos, cuentas, onCerrar, onGuard
           <button onClick={onCerrar} className="p-1.5 rounded-lg" style={{ color: 'var(--text-faint)' }}>
             <X size={15} />
           </button>
+        </div>
+
+        {/* La etiqueta es solo de la plataforma: no va a la matriz ni al Excel. */}
+        <div>
+          <label className="block text-[11px] font-bold mb-1" style={{ color: 'var(--text-dim)' }}>
+            Etiqueta para reconocerlo en la lista
+          </label>
+          <input value={f.etiqueta ?? ''} onChange={e => set('etiqueta', e.target.value)}
+            maxLength={120} placeholder="Ej: Ausencia kit de derrames caseta de bombeo"
+            className={inp} style={estilo} />
+          <p className="text-[10px] mt-1" style={{ color: 'var(--text-faint)' }}>
+            Una frase corta o palabras clave. Se ve en la lista y sirve para buscar; no se escribe en el Excel.
+          </p>
         </div>
 
         {grupos.map(g => (

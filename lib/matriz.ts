@@ -39,6 +39,8 @@ export interface Registro {
   accion_eficaz: string | null
   fecha_compromiso: string | null
   nota_interna?: string | null
+  /** Frase corta o palabras clave para reconocer el hallazgo. Solo de la plataforma. */
+  etiqueta?: string | null
   movido_at?: string | null
   editado_en_plataforma?: string[]
   origen_dato?: string
