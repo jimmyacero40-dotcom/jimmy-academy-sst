@@ -38,10 +38,16 @@ export async function GET() {
   const abiertosPorEmpresa: Record<string, any[]> = {}
   for (const cid of [...new Set(pendientes.map(h => h.company_id as string))]) {
     const { data: mats } = await supabase.from('matriz_registros')
-      .select('id, numero, estado, descripcion, propuesta, tarea, zona, origen, responsable')
-      .eq('company_id', cid).ilike('origen', '%CONTRATISTA%').limit(3000)
-    const abiertos = ((mats ?? []) as any[]).filter(m => !estaCerrado(m.estado))
-    abiertosPorEmpresa[cid] = abiertos.map(m => ({ id: m.id, numero: m.numero, estado: m.estado, zona: m.zona, descripcion: m.descripcion ?? '' }))
+      .select('id, numero, estado, descripcion, propuesta, tarea, zona, origen, responsable, etiqueta')
+      .eq('company_id', cid).limit(3000)
+    const todosAbiertos = ((mats ?? []) as any[]).filter(m => !estaCerrado(m.estado))
+    // Para buscar por número o palabra: cualquier registro abierto de la empresa.
+    abiertosPorEmpresa[cid] = todosAbiertos.map(m => ({
+      id: m.id, numero: m.numero, estado: m.estado, zona: m.zona, tarea: m.tarea, origen: m.origen,
+      descripcion: m.descripcion ?? '', etiqueta: m.etiqueta ?? null,
+    }))
+    // Las sugerencias automáticas siguen siendo solo de los de origen contratista.
+    const abiertos = todosAbiertos.filter(m => /CONTRATISTA/i.test(String(m.origen ?? '')))
     const pesos = pesosDe(abiertos as Registro[])
     for (const h of pendientes.filter(x => x.company_id === cid)) {
       const contratista = normalizarNombre(h.contratista_nombre)
@@ -50,7 +56,7 @@ export async function GET() {
       h.parecidos = abiertos
         .filter(m => normalizarNombre(m.responsable).includes(contratista))
         .map(m => ({
-          id: m.id, numero: m.numero, estado: m.estado, zona: m.zona, descripcion: m.descripcion ?? '',
+          id: m.id, numero: m.numero, estado: m.estado, zona: m.zona, descripcion: m.descripcion ?? '', etiqueta: m.etiqueta ?? null,
           puntaje: Math.round(parecido(este, m as Registro, pesos) * 100),
         }))
         .filter(p => p.puntaje >= PUNTAJE_MINIMO)

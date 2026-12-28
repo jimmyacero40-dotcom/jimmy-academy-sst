@@ -174,13 +174,23 @@ export function Aviso({ tipo, texto }: { tipo: 'error' | 'ok'; texto: string }) 
 }
 
 /** Registros abiertos que tienen todas las palabras escritas. Sin texto, los más recientes. */
-export function encontrarAbiertos<T extends { numero: string; zona?: string | null; tarea?: string | null; descripcion: string; origen?: string | null }>(q: string, lista: T[], maximo = 8): T[] {
+export function encontrarAbiertos<T extends { numero: string; zona?: string | null; tarea?: string | null; descripcion: string; origen?: string | null; etiqueta?: string | null }>(q: string, lista: T[], maximo = 8): T[] {
   const numeroDe = (n: string) => Number(String(n).replace(/\D/g, '')) || 0
   const ordenados = [...lista].sort((a, b) => numeroDe(b.numero) - numeroDe(a.numero))
   const palabras = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
   if (!palabras.length) return ordenados.slice(0, maximo)
   return ordenados.filter(m => {
-    const texto = `${m.numero} ${m.numero.replace('-', '')} ${m.zona ?? ''} ${m.tarea ?? ''} ${m.descripcion} ${m.origen ?? ''}`.toLowerCase()
+    const texto = `${m.numero} ${m.numero.replace('-', '')} ${m.etiqueta ?? ''} ${m.zona ?? ''} ${m.tarea ?? ''} ${m.descripcion} ${m.origen ?? ''}`.toLowerCase()
     return palabras.every(w => texto.includes(w))
   }).slice(0, maximo)
+}
+
+/**
+ * Título de un registro en las búsquedas: su etiqueta si la tiene; si no, el texto
+ * del hallazgo. Así siempre sale algo que reconocer, sin repetir el texto abajo.
+ */
+export function tituloRegistro(m: { etiqueta?: string | null; descripcion: string }): { titulo: string; detalle: string | null } {
+  const etiqueta = (m.etiqueta ?? '').trim()
+  if (etiqueta) return { titulo: etiqueta.toUpperCase(), detalle: m.descripcion || null }
+  return { titulo: m.descripcion || '—', detalle: null }
 }

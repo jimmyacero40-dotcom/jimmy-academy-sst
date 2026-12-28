@@ -78,7 +78,7 @@ export async function GET() {
 
   // Los registros abiertos de la matriz, contra los que se compara cada pendiente.
   const { data: todos } = await supabase.from('matriz_registros')
-    .select('id, numero, estado, descripcion, propuesta, tarea, zona, origen, responsable, fecha')
+    .select('id, numero, estado, descripcion, propuesta, tarea, zona, origen, responsable, fecha, etiqueta')
     .eq('company_id', s.companyId).limit(3000)
   const abiertos = ((todos ?? []) as any[]).filter(m => !estaCerrado(m.estado))
   const pesos = pesosDe(abiertos as Registro[])
@@ -88,7 +88,7 @@ export async function GET() {
     const este = { descripcion: f.descripcion, tarea: f.tarea, zona: f.zona } as unknown as Registro
     const parecidos = abiertos
       .map(m => ({
-        numero: m.numero, estado: m.estado, zona: m.zona, descripcion: m.descripcion ?? '',
+        numero: m.numero, estado: m.estado, zona: m.zona, descripcion: m.descripcion ?? '', etiqueta: m.etiqueta ?? null,
         puntaje: Math.round(parecido(este, m as Registro, pesos) * 100),
       }))
       .filter(p => p.puntaje >= PUNTAJE_MINIMO)
@@ -99,7 +99,7 @@ export async function GET() {
 
   return NextResponse.json({
     hallazgos: [...hallazgos, ...legados],
-    abiertos: abiertos.map(m => ({ id: m.id, numero: m.numero, estado: m.estado, zona: m.zona, tarea: m.tarea, origen: m.origen, descripcion: m.descripcion ?? '' })),
+    abiertos: abiertos.map(m => ({ id: m.id, numero: m.numero, estado: m.estado, zona: m.zona, tarea: m.tarea, origen: m.origen, descripcion: m.descripcion ?? '', etiqueta: m.etiqueta ?? null })),
   }, { headers: { 'Cache-Control': 'no-store' } })
 }
 

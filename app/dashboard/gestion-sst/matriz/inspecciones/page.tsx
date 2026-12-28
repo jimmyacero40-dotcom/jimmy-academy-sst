@@ -13,11 +13,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link2, Scissors, Trash2, Send, Undo2, RotateCcw, Loader2, CornerDownRight, Layers } from 'lucide-react'
 import {
-  HallazgosShell, ResumenLinea, BarraFiltros, Boton, Tarjeta, Aviso, encontrarAbiertos,
+  HallazgosShell, ResumenLinea, BarraFiltros, Boton, Tarjeta, Aviso, encontrarAbiertos, tituloRegistro,
 } from '@/components/matriz/HallazgosComun'
 import { parecido, pesosDe, type Registro } from '@/lib/matriz'
 
-type Parecido = { numero: string; estado: string; zona: string | null; descripcion: string; puntaje: number }
+type Parecido = { numero: string; estado: string; zona: string | null; descripcion: string; etiqueta?: string | null; puntaje: number }
 
 type Hallazgo = {
   id: string
@@ -105,7 +105,7 @@ export default function HallazgosInspeccionesPage() {
   const [error, setError] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   /** Todos los registros abiertos de la matriz, para buscar uno que no salió sugerido. */
-  const [abiertosMatriz, setAbiertosMatriz] = useState<{ id: string; numero: string; estado: string; zona: string | null; tarea: string | null; origen: string | null; descripcion: string }[]>([])
+  const [abiertosMatriz, setAbiertosMatriz] = useState<{ id: string; numero: string; estado: string; zona: string | null; tarea: string | null; origen: string | null; descripcion: string; etiqueta?: string | null }[]>([])
   const [buscando, setBuscando] = useState<string | null>(null)
   const [busq, setBusq] = useState('')
   /** Búsqueda de un registro abierto dentro del panel de aprobación. */
@@ -273,6 +273,7 @@ export default function HallazgosInspeccionesPage() {
                     <div className="flex items-center gap-2 flex-wrap">
                       <CornerDownRight size={12} style={{ color: '#6366F1' }} />
                       <span className="font-bold" style={{ color: '#6366F1' }}>Ya abierto en la matriz: {q.numero}</span>
+                      {q.etiqueta && <span className="font-bold" style={{ color: 'var(--primary)' }}>{q.etiqueta.toUpperCase()}</span>}
                       <span style={{ color: 'var(--text-dim)' }}>{q.estado.toLowerCase()} · {q.puntaje}%</span>
                       {q.zona && <span style={{ color: 'var(--text-faint)' }}>· {q.zona}</span>}
                       <button onClick={() => abrirAprobacion(q.numero, [p.id])} disabled={pasando}
@@ -281,7 +282,7 @@ export default function HallazgosInspeccionesPage() {
                         Sumar a {q.numero}
                       </button>
                     </div>
-                    <p className="mt-1 break-words" style={{ color: 'var(--text)' }}>{q.descripcion}</p>
+                    <p className="mt-1 break-words" style={{ color: 'var(--text)' }}>{q.etiqueta ? q.descripcion : tituloRegistro(q).titulo}</p>
                   </div>
                 ))}
               </div>
@@ -310,7 +311,8 @@ export default function HallazgosInspeccionesPage() {
                             Sumar a {m.numero}
                           </button>
                         </div>
-                        <p className="mt-1 break-words" style={{ color: 'var(--text)' }}>{m.descripcion}</p>
+                        <p className="mt-1 break-words font-bold" style={{ color: m.etiqueta ? 'var(--primary)' : 'var(--text)' }}>{tituloRegistro(m).titulo}</p>
+                        {tituloRegistro(m).detalle && <p className="mt-0.5 break-words text-[11px]" style={{ color: 'var(--text-dim)' }}>{tituloRegistro(m).detalle}</p>}
                       </div>
                     ))}
                     <button onClick={() => setBuscando(null)} className="text-[11px] underline" style={{ color: 'var(--text-dim)' }}>Cerrar búsqueda</button>
@@ -427,6 +429,7 @@ export default function HallazgosInspeccionesPage() {
                 <div key={q.numero} className="rounded-lg p-2 text-[11px]" style={{ background: 'var(--bg-card)', border: '1px solid rgba(99,102,241,0.25)' }}>
                   <div className="flex items-center gap-2 flex-wrap">
                     <span style={{ color: 'var(--text)' }}><strong>{q.numero}</strong> · {q.estado.toLowerCase()} · {q.puntaje}%</span>
+                    {q.etiqueta && <span className="font-bold" style={{ color: 'var(--primary)' }}>{q.etiqueta.toUpperCase()}</span>}
                     {q.zona && <span style={{ color: 'var(--text-faint)' }}>· {q.zona}</span>}
                     <button onClick={() => setSumarA(q.numero)} disabled={pasando}
                       className="px-2 py-0.5 rounded-md font-bold"
@@ -434,7 +437,7 @@ export default function HallazgosInspeccionesPage() {
                       Sumar a {q.numero}
                     </button>
                   </div>
-                  <p className="mt-1 break-words" style={{ color: 'var(--text)' }}>{q.descripcion}</p>
+                  <p className="mt-1 break-words" style={{ color: 'var(--text)' }}>{q.etiqueta ? q.descripcion : tituloRegistro(q).titulo}</p>
                 </div>
               ))}
             </div>
@@ -458,7 +461,8 @@ export default function HallazgosInspeccionesPage() {
                       Sumar a {m.numero}
                     </button>
                   </div>
-                  <p className="mt-1 break-words" style={{ color: 'var(--text)' }}>{m.descripcion}</p>
+                  <p className="mt-1 break-words font-bold" style={{ color: m.etiqueta ? 'var(--primary)' : 'var(--text)' }}>{tituloRegistro(m).titulo}</p>
+                  {tituloRegistro(m).detalle && <p className="mt-0.5 break-words text-[11px]" style={{ color: 'var(--text-dim)' }}>{tituloRegistro(m).detalle}</p>}
                 </div>
               ))}
             </div>
