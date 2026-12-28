@@ -51,6 +51,7 @@ const limpiar = (campo: string, v: any): any => {
   }
   if (v === null || v === undefined || v === '') return null
   if (campo === 'responsable_id') return String(v)
+  if (campo === 'etiqueta') return String(v).trim().toUpperCase().slice(0, 120) || null
   if (FECHAS.has(campo)) return String(v).slice(0, 10)
   return String(v).trim().slice(0, 4000) || null
 }

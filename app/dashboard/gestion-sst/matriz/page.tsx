@@ -673,7 +673,7 @@ export default function MatrizPage() {
                     <td>
                       <div className="max-w-[320px]">
                         {r.etiqueta && (
-                          <p className="text-xs font-bold truncate" style={{ color: 'var(--primary)' }}>{r.etiqueta}</p>
+                          <p className="text-xs font-bold truncate" style={{ color: 'var(--primary)' }}>{r.etiqueta.toUpperCase()}</p>
                         )}
                         <p className="text-xs truncate" style={{ color: r.etiqueta ? 'var(--text-dim)' : 'var(--text)' }}>{r.descripcion ?? '—'}</p>
                         {r.propuesta && (
@@ -1030,7 +1030,7 @@ function Ficha({ registro, nuevo, siguiente, asuntos, cuentas, onCerrar, onGuard
     const cuerpo: any = {}
     for (const c of COLUMNAS) if (c.campo !== 'numero') cuerpo[c.campo] = f[c.campo] ?? null
     cuerpo.nota_interna = f.nota_interna ?? null
-    cuerpo.etiqueta = String(f.etiqueta ?? '').trim() || null
+    cuerpo.etiqueta = String(f.etiqueta ?? '').trim().toUpperCase() || null
     cuerpo.responsable_id = f.responsable_id || null
     cuerpo.responsables_compartidos = f.responsables_compartidos ?? []
 
@@ -1092,7 +1092,7 @@ function Ficha({ registro, nuevo, siguiente, asuntos, cuentas, onCerrar, onGuard
           <label className="block text-[11px] font-bold mb-1" style={{ color: 'var(--text-dim)' }}>
             Etiqueta para reconocerlo en la lista
           </label>
-          <input value={f.etiqueta ?? ''} onChange={e => set('etiqueta', e.target.value)}
+          <input value={f.etiqueta ?? ''} onChange={e => set('etiqueta', e.target.value.toUpperCase())}
             maxLength={120} placeholder="Ej: Ausencia kit de derrames caseta de bombeo"
             className={inp} style={estilo} />
           <p className="text-[10px] mt-1" style={{ color: 'var(--text-faint)' }}>
