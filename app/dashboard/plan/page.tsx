@@ -328,24 +328,56 @@ export default function PlanPage() {
     setPanel(null)
   }
 
-  /** Cambia frecuencia, recursos o responsable de una fila de la matriz. */
+  /**
+   * Cambia frecuencia, recursos o responsable de una fila de la matriz. Se ve
+   * al instante; si el servidor falla, vuelve como estaba. Con frecuencia
+   * repetida, el servidor devuelve los meses que faltaron y se agregan.
+   */
   const editarFilaMatriz = async (
     itemIds: string[],
     campos: { periodicity?: string; recursos?: string | null; responsable?: string | null },
   ): Promise<boolean> => {
     if (!editingPlan) return false
+    const antes = items
+    const ids = new Set(itemIds)
+    setItems(prev => prev.map(i => ids.has(i.id) ? {
+      ...i,
+      ...(campos.periodicity !== undefined ? { periodicity: campos.periodicity as PlanItem['periodicity'] } : {}),
+      ...(campos.responsable !== undefined ? { responsable: campos.responsable as PlanItem['responsable'] } : {}),
+      ...(campos.recursos !== undefined ? { recursos: campos.recursos } : {}),
+    } : i))
+
     const res = await fetch(`/api/plans/${editingPlan.id}/matriz/fila`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ item_ids: itemIds, ...campos }),
     })
     if (!res.ok) {
+      setItems(antes)
       const err = await res.json().catch(() => ({}))
       setAviso({ texto: err.error || 'No se pudo guardar el cambio' })
       return false
     }
-    await recargarItems()
+    const datos = await res.json().catch(() => ({ creados: [] }))
+    const creados: PlanItem[] = Array.isArray(datos.creados) ? datos.creados : []
+    if (creados.length) setItems(prev => [...prev, ...creados])
     return true
+  }
+
+  /** Quita una propuesta (la P) de la matriz, sin abrir ventana. */
+  const quitarPropuesta = async (item: PlanItem) => {
+    if (!editingPlan) return
+    setItems(prev => prev.filter(i => i.id !== item.id))
+    const res = await fetch(`/api/plans/${editingPlan.id}/matriz/propuesta`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ item_id: item.id }),
+    })
+    if (!res.ok) {
+      setItems(prev => [...prev, item])
+      const err = await res.json().catch(() => ({}))
+      setAviso({ texto: err.error || 'No se pudo quitar la propuesta' })
+    }
   }
 
   /**
@@ -381,7 +413,9 @@ export default function PlanPage() {
       setAviso({ texto: err.error || 'No se pudo proponer la actividad' })
       return
     }
-    await recargarItems()
+    const dato = await res.json().catch(() => null)
+    const nuevos: PlanItem[] = Array.isArray(dato) ? dato : dato ? [dato] : []
+    if (nuevos.length) setItems(prev => [...prev, ...nuevos])
   }
 
   const crearRapido = async (temaId: number, mes: number, fecha: string | null) => {
@@ -582,6 +616,7 @@ export default function PlanPage() {
                   items={items}
                   cobertura={cobertura}
                   onEditarFila={editarFilaMatriz}
+                  onQuitarPropuesta={quitarPropuesta}
                   anio={editingPlan.year}
                   planId={editingPlan.id}
                   armado={armado !== null}

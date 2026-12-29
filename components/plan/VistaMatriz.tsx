@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, useState, type ReactNode } from 'react'
-import { Download } from 'lucide-react'
+import { CalendarDays, Download } from 'lucide-react'
 import { MESES_CORTOS } from '@/lib/plan-fechas'
 import {
   construirMatriz, fuenteDe, porcentaje, RESPONSABLE_TEXTO,
@@ -15,14 +15,18 @@ import type { PlanItem, Cobertura } from './tipos'
 // marcas: P (propuesta, asignada a ese mes) y E (ejecutada, ya programada o
 // hecha). Una actividad propuesta y ejecutada lleva las dos.
 //
-// Clic en un mes:
-//   · con un tema armado en la Biblioteca → se crea ahí;
-//   · con marca → se abre la actividad;
-//   · vacío → queda propuesta en ese mes, con el mismo público de la fila.
+// En un mes:
+//   · vacío → clic propone la actividad ahí, sin abrir nada;
+//   · solo P sin fecha ni personas → la P se quita con su ✕, y el calendario
+//     abre la programación (fecha y personas);
+//   · con E o ya programada → clic abre la actividad;
+//   · con un tema armado en la Biblioteca → clic crea el tema en ese mes.
 //
 // Frecuencia, recursos y responsable se cambian en la propia fila y valen
-// para todos los meses de esa actividad.
+// para todos los meses de esa actividad. Se aplican al instante.
 // ──────────────────────────────────────────────────────────────────────────
+
+interface Campos { periodicity?: string; recursos?: string | null; responsable?: string | null }
 
 interface Props {
   items: PlanItem[]
@@ -34,7 +38,8 @@ interface Props {
   onAbrirItem: (item: PlanItem) => void
   onProponer: (trainingId: number, mes: number, targets: FilaMatriz['targets']) => void
   onCrearConArmado: (mes: number) => void
-  onEditarFila: (itemIds: string[], campos: { periodicity?: string; recursos?: string | null; responsable?: string | null }) => Promise<boolean>
+  onEditarFila: (itemIds: string[], campos: Campos) => Promise<boolean>
+  onQuitarPropuesta: (item: PlanItem) => void
 }
 
 const ANCHO_ACTIVIDAD = 240
@@ -69,13 +74,18 @@ function Marca({ celda }: { celda: CeldaMes }) {
   )
 }
 
+/** Una P se puede quitar si no se programó, no tiene personas y está pendiente. */
+function quitable(item: PlanItem, cobertura: Cobertura): boolean {
+  return item.estado === 'pendiente' && !item.scheduled_date && (cobertura[item.id]?.asignados ?? 0) === 0
+}
+
 function pct(v: number | null): string {
   return v === null ? '—' : `${Math.round(v * 100)}%`
 }
 
 export default function VistaMatriz({
   items, cobertura, anio, planId, armado, seleccionado,
-  onAbrirItem, onProponer, onCrearConArmado, onEditarFila,
+  onAbrirItem, onProponer, onCrearConArmado, onEditarFila, onQuitarPropuesta,
 }: Props) {
   const bloques = construirMatriz(items, cobertura)
   const porId = new Map(items.map(i => [i.id, i]))
@@ -104,7 +114,9 @@ export default function VistaMatriz({
             <span className="text-[10px] font-black rounded px-1" style={ESTILO_E}>E</span> Ejecutada
           </span>
           <span style={{ color: 'var(--text-faint)' }}>
-            {armado ? 'Clic en un mes para crear el tema armado.' : 'Clic en un mes vacío para proponerlo ahí.'}
+            {armado
+              ? 'Clic en un mes para crear el tema armado.'
+              : 'Clic en un mes vacío para proponerlo. Quite una P con su ×; el calendario la programa.'}
           </span>
         </div>
         <a href={`/api/plans/${planId}/matriz-excel`} download
@@ -138,14 +150,17 @@ export default function VistaMatriz({
               {bloques.map(bloque => (
                 <Fragment key={bloque.poblacion}>
                   <tr>
-                  <td colSpan={5 + 12 + 4} className="sticky left-0 px-2 py-1.5 font-black uppercase tracking-wider text-[10px]"
-                    style={{ background: 'var(--bg-surface)', color: 'var(--text)', borderTop: '1px solid var(--border)', borderBottom: '1px solid var(--border)' }}>
-                    {bloque.poblacion}
-                  </td>
+                    <td colSpan={5 + 12 + 4} className="sticky left-0 px-2 py-1.5 font-black uppercase tracking-wider text-[10px]"
+                      style={{ background: 'var(--bg-surface)', color: 'var(--text)', borderTop: '1px solid var(--border)', borderBottom: '1px solid var(--border)' }}>
+                      {bloque.poblacion}
+                    </td>
                   </tr>
                   {bloque.filas.map(fila => (
                     <FilaTabla key={fila.clave} fila={fila}
-                      seleccionado={seleccionado} onClicMes={alClicarMes}
+                      seleccionado={seleccionado} armado={armado}
+                      porId={porId} cobertura={cobertura}
+                      onClicMes={alClicarMes}
+                      onQuitar={onQuitarPropuesta} onAbrir={onAbrirItem}
                       onEditar={(campos) => onEditarFila(fila.itemIds, campos)} />
                   ))}
                   <tr>
@@ -193,12 +208,17 @@ function Th({ children, ancho, sticky, mes }: { children: ReactNode; ancho: numb
 }
 
 function FilaTabla({
-  fila, seleccionado, onClicMes, onEditar,
+  fila, seleccionado, armado, porId, cobertura, onClicMes, onQuitar, onAbrir, onEditar,
 }: {
   fila: FilaMatriz
   seleccionado: string | null
+  armado: boolean
+  porId: Map<string, PlanItem>
+  cobertura: Cobertura
   onClicMes: (fila: FilaMatriz, mes: number) => void
-  onEditar: (campos: { periodicity?: string; recursos?: string | null; responsable?: string | null }) => Promise<boolean>
+  onQuitar: (item: PlanItem) => void
+  onAbrir: (item: PlanItem) => void
+  onEditar: (campos: Campos) => Promise<boolean>
 }) {
   const [recursos, setRecursos] = useState(fila.recursos)
   const enEdicion = recursos !== fila.recursos
@@ -213,6 +233,7 @@ function FilaTabla({
       </td>
       <td className="px-1 py-1" style={{ borderBottom: '1px solid var(--border)' }}>
         <select aria-label={`Frecuencia de ${fila.actividad}`} value={fila.periodicidad}
+          title="Mensual, trimestral, semestral o anual: completa los meses que faltan desde la primera marca de la fila"
           onChange={e => { void onEditar({ periodicity: e.target.value }) }}
           className={CAMPO} style={ESTILO_CAMPO}>
           {Object.entries(PERIODICIDAD_NOMBRE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -221,10 +242,9 @@ function FilaTabla({
       <td className="px-1 py-1" style={{ borderBottom: '1px solid var(--border)' }}>
         <input aria-label={`Recursos de ${fila.actividad}`} value={recursos} placeholder="Sala, multimedia…"
           onChange={e => setRecursos(e.target.value)}
-          onBlur={async () => {
+          onBlur={() => {
             if (!enEdicion) return
-            const ok = await onEditar({ recursos: recursos.trim() || null })
-            if (!ok) setRecursos(fila.recursos)
+            void onEditar({ recursos: recursos.trim() || null })
           }}
           className={CAMPO} style={ESTILO_CAMPO} />
       </td>
@@ -242,15 +262,27 @@ function FilaTabla({
       {Array.from({ length: 12 }, (_, i) => i + 1).map(mes => {
         const celda = fila.meses[mes]
         const vacia = !celda.P && !celda.E
+        const propuestas = celda.ids.map(id => porId.get(id)).filter((x): x is PlanItem => Boolean(x))
+        const soloPropuesta = !armado && celda.P > 0 && celda.E === 0 && propuestas.length === 1
         return (
           <td key={mes} className="p-0.5 text-center" style={{ borderBottom: '1px solid var(--border)' }}>
-            <button type="button" onClick={() => onClicMes(fila, mes)}
-              aria-label={vacia
-                ? `Proponer ${fila.actividad} en ${MESES_CORTOS[mes - 1]}`
-                : `${fila.actividad}, ${MESES_CORTOS[mes - 1]}: ${[celda.P ? 'propuesta' : '', celda.E ? 'ejecutada' : ''].filter(Boolean).join(' y ')}`}
-              className="w-full h-8 rounded-md flex items-center justify-center transition-colors hover:bg-white/5">
-              <Marca celda={celda} />
-            </button>
+            {soloPropuesta ? (
+              <PropuestaCelda
+                actividad={fila.actividad}
+                mes={MESES_CORTOS[mes - 1]}
+                celda={celda}
+                puedeQuitar={quitable(propuestas[0], cobertura)}
+                onQuitar={() => onQuitar(propuestas[0])}
+                onAbrir={() => onAbrir(propuestas[0])} />
+            ) : (
+              <button type="button" onClick={() => onClicMes(fila, mes)}
+                aria-label={vacia
+                  ? `Proponer ${fila.actividad} en ${MESES_CORTOS[mes - 1]}`
+                  : `${fila.actividad}, ${MESES_CORTOS[mes - 1]}: ${[celda.P ? 'propuesta' : '', celda.E ? 'ejecutada' : ''].filter(Boolean).join(' y ')}`}
+                className="w-full h-8 rounded-md flex items-center justify-center transition-colors hover:bg-white/5">
+                <Marca celda={celda} />
+              </button>
+            )}
           </td>
         )
       })}
@@ -259,5 +291,42 @@ function FilaTabla({
       <td className="text-center" style={{ color: 'var(--text-dim)', borderBottom: '1px solid var(--border)' }}>{pct(porcentaje(fila.A, fila.C))}</td>
       <td className="text-center" style={{ color: 'var(--text-dim)', borderBottom: '1px solid var(--border)' }}>{pct(porcentaje(fila.aprobados, fila.evaluados))}</td>
     </tr>
+  )
+}
+
+/** Mes con solo P: la P se quita con su ×, y el calendario abre la programación. */
+function PropuestaCelda({
+  actividad, mes, celda, puedeQuitar, onQuitar, onAbrir,
+}: {
+  actividad: string
+  mes: string
+  celda: CeldaMes
+  puedeQuitar: boolean
+  onQuitar: () => void
+  onAbrir: () => void
+}) {
+  return (
+    <div className="h-8 flex items-center justify-center gap-0.5">
+      {puedeQuitar ? (
+        <button type="button" onClick={onQuitar}
+          title="Quitar la propuesta de este mes"
+          aria-label={`Quitar la propuesta de ${actividad} en ${mes}`}
+          className="text-[10px] font-black rounded px-1 hover:opacity-70"
+          style={ESTILO_P}>
+          P{celda.P > 1 ? celda.P : ''}×
+        </button>
+      ) : (
+        <span className="text-[10px] font-black rounded px-1" style={ESTILO_P}>
+          P{celda.P > 1 ? celda.P : ''}
+        </span>
+      )}
+      <button type="button" onClick={onAbrir}
+        title="Programar: fecha y personas"
+        aria-label={`Programar ${actividad} en ${mes}`}
+        className="h-6 w-6 rounded flex items-center justify-center hover:bg-white/10"
+        style={{ color: 'var(--primary)' }}>
+        <CalendarDays size={13} />
+      </button>
+    </div>
   )
 }
