@@ -14,6 +14,7 @@ import VistaMes from '@/components/plan/VistaMes'
 import VistaAno from '@/components/plan/VistaAno'
 import VistaCobertura from '@/components/plan/VistaCobertura'
 import VistaMatriz from '@/components/plan/VistaMatriz'
+import VistaInforme from '@/components/plan/VistaInforme'
 import PanelAsignacion, { type ValoresIniciales } from '@/components/plan/PanelAsignacion'
 import PanelCapacitacion from '@/components/plan/PanelCapacitacion'
 import ErrorBoundary from '@/components/ErrorBoundary'
@@ -24,7 +25,7 @@ import { MESES, partes, enPalabras, horas } from '@/lib/plan-fechas'
 import { DIAS_POR_DEFECTO } from '@/lib/ventana'
 import {
   Calendar, Plus, Trash2, X, Loader2, AlertCircle, ChevronLeft,
-  BookOpen, ArrowRight, GraduationCap, LayoutGrid, CalendarDays, BarChart2, Table2,
+  BookOpen, ArrowRight, GraduationCap, LayoutGrid, CalendarDays, BarChart2, Table2, FileText,
   Check, Clock, AlertTriangle, Undo2, Users,
 } from 'lucide-react'
 
@@ -40,7 +41,7 @@ interface Plan {
 
 interface TrainingProfile { id: string; name: string }
 
-interface Vista { clase: 'mes' | 'ano' | 'cobertura' | 'matriz' }
+interface Vista { clase: 'mes' | 'ano' | 'cobertura' | 'matriz' | 'informe' }
 
 type Panel =
   | { modo: 'crear'; tema: Tema | null; inicial: ValoresIniciales }
@@ -327,6 +328,26 @@ export default function PlanPage() {
     setPanel(null)
   }
 
+  /** Cambia frecuencia, recursos o responsable de una fila de la matriz. */
+  const editarFilaMatriz = async (
+    itemIds: string[],
+    campos: { periodicity?: string; recursos?: string | null; responsable?: string | null },
+  ): Promise<boolean> => {
+    if (!editingPlan) return false
+    const res = await fetch(`/api/plans/${editingPlan.id}/matriz/fila`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ item_ids: itemIds, ...campos }),
+    })
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}))
+      setAviso({ texto: err.error || 'No se pudo guardar el cambio' })
+      return false
+    }
+    await recargarItems()
+    return true
+  }
+
   /**
    * Propone una actividad en un mes desde la matriz: queda pendiente, con el
    * mismo público de su fila. No abre panel: la matriz sigue donde estaba.
@@ -452,7 +473,7 @@ export default function PlanPage() {
             <div className="flex items-center gap-2">
               {/* Mes | Año */}
               <div className="flex rounded-xl overflow-hidden" style={{ border: '1px solid var(--border)' }}>
-                {([['mes', 'Mes', CalendarDays], ['ano', 'Año', LayoutGrid], ['matriz', 'Matriz', Table2], ['cobertura', 'Cobertura', BarChart2]] as const).map(([k, nombre, Icono]) => (
+                {([['mes', 'Mes', CalendarDays], ['ano', 'Año', LayoutGrid], ['matriz', 'Matriz', Table2], ['cobertura', 'Cobertura', BarChart2], ['informe', 'Informe', FileText]] as const).map(([k, nombre, Icono]) => (
                   <button key={k} onClick={() => setVista({ clase: k })}
                     className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold transition-all"
                     style={{
@@ -554,9 +575,13 @@ export default function PlanPage() {
                   onAbrirItem={item => setPanel({ modo: 'editar', item })}
                   onCrearEnDia={fecha => crearEn(armado, fecha ? partes(fecha)!.mes : mesVisible, fecha)}
                 />
+              ) : vista.clase === 'informe' && editingPlan ? (
+                <VistaInforme planId={editingPlan.id} anio={editingPlan.year} mesInicial={mesVisible} />
               ) : vista.clase === 'matriz' && editingPlan ? (
                 <VistaMatriz
                   items={items}
+                  cobertura={cobertura}
+                  onEditarFila={editarFilaMatriz}
                   anio={editingPlan.year}
                   planId={editingPlan.id}
                   armado={armado !== null}

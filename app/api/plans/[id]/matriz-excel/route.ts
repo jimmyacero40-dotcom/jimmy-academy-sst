@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { requierePermiso } from '@/lib/get-company'
-import { construirMatriz, type ItemMatriz } from '@/lib/plan-matriz'
+import { construirMatriz } from '@/lib/plan-matriz'
+import { cargarDatosPlan } from '@/lib/plan-datos'
 import { exportarPlanMatriz } from '@/lib/plan-matriz-excel'
 
 export const dynamic = 'force-dynamic'
@@ -23,18 +24,13 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
   if (errPlan) return NextResponse.json({ error: errPlan.message }, { status: 500 })
   if (!plan) return NextResponse.json({ error: 'Plan no encontrado' }, { status: 404 })
 
-  const { data, error } = await supabase
-    .from('plan_items')
-    .select(`
-      id, month, scheduled_date, estado, periodicity, observaciones,
-      trainings(id, title),
-      plan_item_targets(target_type, target_id)
-    `)
-    .eq('plan_id', plan.id)
-    .order('month')
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-
-  const bloques = construirMatriz((data ?? []) as unknown as ItemMatriz[])
+  let datos
+  try {
+    datos = await cargarDatosPlan(plan.id)
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message }, { status: 500 })
+  }
+  const bloques = construirMatriz(datos.items, datos.conteos)
   const buffer = await exportarPlanMatriz({ anio: plan.year, bloques })
   const nombre = `PLAN_DE_FORMACION_SST_${plan.year}.xlsx`
 

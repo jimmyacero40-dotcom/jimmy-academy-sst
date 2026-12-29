@@ -16,7 +16,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
   const { data, error } = await supabase
     .from('plan_items')
     .select(`
-      id, month, scheduled_date, end_date, dias_vigencia, cerrado_at, periodicity, required, valid_days, estado, reinduccion, observaciones, modalidad, created_at,
+      id, month, scheduled_date, end_date, dias_vigencia, cerrado_at, periodicity, required, valid_days, estado, reinduccion, observaciones, modalidad, responsable, recursos, created_at,
       trainings(id, title, duration, category),
       plan_item_targets(id, target_type, target_id)
     `)
@@ -103,7 +103,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   const { data: full } = await supabase
     .from('plan_items')
     .select(`
-      id, month, scheduled_date, end_date, dias_vigencia, cerrado_at, periodicity, required, valid_days, estado, reinduccion, observaciones, modalidad, created_at,
+      id, month, scheduled_date, end_date, dias_vigencia, cerrado_at, periodicity, required, valid_days, estado, reinduccion, observaciones, modalidad, responsable, recursos, created_at,
       trainings(id, title, duration, category),
       plan_item_targets(id, target_type, target_id)
     `)
@@ -177,7 +177,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   // Return updated item
   const { data } = await supabase
     .from('plan_items')
-    .select('id, month, scheduled_date, end_date, dias_vigencia, cerrado_at, periodicity, required, valid_days, estado, reinduccion, observaciones, modalidad, trainings(id, title, duration), plan_item_targets(id, target_type, target_id)')
+    .select('id, month, scheduled_date, end_date, dias_vigencia, cerrado_at, periodicity, required, valid_days, estado, reinduccion, observaciones, modalidad, responsable, recursos, trainings(id, title, duration), plan_item_targets(id, target_type, target_id)')
     .eq('id', item_id)
     .single()
 

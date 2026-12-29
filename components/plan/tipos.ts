@@ -27,12 +27,16 @@ export interface PlanItem {
   reinduccion: boolean
   observaciones: string | null
   modalidad: string
+  /** Quién responde: lider_sst, analista_sst, recurso_externo, eps, arl. */
+  responsable?: string | null
+  /** Lo que se necesita: sala, multimedia, materiales… */
+  recursos?: string | null
   trainings: { id: number; title: string; duration: string | null; category: string | null }
   plan_item_targets: { id: string; target_type: string; target_id: string | null }[]
 }
 
 /** Cuánta gente lleva cada capacitación del plan, por id del ítem. */
-export type Cobertura = Record<string, { asignados: number; asistieron: number }>
+export type Cobertura = Record<string, { asignados: number; asistieron: number; evaluados?: number; aprobados?: number }>
 
 export const ESTADOS = ['pendiente', 'programada', 'en_curso', 'completada', 'cancelada', 'postergada']
 
