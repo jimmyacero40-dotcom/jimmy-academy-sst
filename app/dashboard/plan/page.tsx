@@ -402,6 +402,17 @@ export default function PlanPage() {
   ) => {
     if (!editingPlan) return
     const principal = publico[0]
+    // Se pinta ya: la P aparece al instante y el servidor la confirma después.
+    const tema = temas.find(t => t.id === temaId)
+    const provisionalId = `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    setItems(prev => [...prev, {
+      id: provisionalId, month: mes, scheduled_date: null, end_date: null, dias_vigencia: DIAS_POR_DEFECTO,
+      cerrado_at: null, periodicity: 'once', required: true, valid_days: null, estado: 'pendiente',
+      reinduccion: false, observaciones: null, modalidad: 'presencial', responsable: null, recursos: null,
+      created_at: new Date().toISOString(),
+      trainings: { id: temaId, title: tema?.title ?? '', duration: tema?.duration ?? null, category: tema?.category ?? null },
+      plan_item_targets: [{ id: `${provisionalId}-t`, target_type: principal?.target_type ?? 'all', target_id: principal?.target_id ?? null }],
+    } as unknown as PlanItem])
     const res = await fetch(`/api/plans/${editingPlan.id}/items`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -422,13 +433,14 @@ export default function PlanPage() {
       }),
     })
     if (!res.ok) {
+      setItems(prev => prev.filter(i => i.id !== provisionalId))
       const err = await res.json().catch(() => ({}))
       setAviso({ texto: err.error || 'No se pudo proponer la actividad' })
       return
     }
     const dato = await res.json().catch(() => null)
     const nuevos: PlanItem[] = Array.isArray(dato) ? dato : dato ? [dato] : []
-    if (nuevos.length) setItems(prev => [...prev, ...nuevos])
+    setItems(prev => [...prev.filter(i => i.id !== provisionalId), ...nuevos])
   }
 
   const crearRapido = async (temaId: number, mes: number, fecha: string | null) => {

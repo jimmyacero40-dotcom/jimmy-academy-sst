@@ -302,6 +302,7 @@ function FilaTabla({
                 anio={anio}
                 numeroMes={mes}
                 celda={celda}
+                dia={propuestas[0].scheduled_date ? Number(propuestas[0].scheduled_date.slice(8, 10)) : null}
                 puedeQuitar={quitable(propuestas[0], cobertura)}
                 onQuitar={() => onQuitar(propuestas[0])}
                 onAbrir={() => onAbrir(propuestas[0])}
@@ -328,13 +329,15 @@ function FilaTabla({
 
 /** Mes con solo P: la × la quita; el calendario pone día aquí o lleva a la ficha. */
 function PropuestaCelda({
-  actividad, mes, anio, numeroMes, celda, puedeQuitar, onQuitar, onAbrir, onProgramar,
+  actividad, mes, anio, numeroMes, celda, dia, puedeQuitar, onQuitar, onAbrir, onProgramar,
 }: {
   actividad: string
   mes: string
   anio: number
   numeroMes: number
   celda: CeldaMes
+  /** Día ya programado: sin él la P no dice que hubo una fecha. */
+  dia: number | null
   puedeQuitar: boolean
   onQuitar: () => void
   onAbrir: () => void
@@ -358,8 +361,14 @@ function PropuestaCelda({
           P{celda.P > 1 ? celda.P : ''}×
         </button>
       ) : (
-        <span className="text-[10px] font-black rounded px-1" style={ESTILO_P}>
+        <span className="text-[10px] font-black rounded px-1" style={ESTILO_P}
+          title={dia ? `Programada para el día ${dia}` : 'Propuesta sin día'}>
           P{celda.P > 1 ? celda.P : ''}
+        </span>
+      )}
+      {dia && (
+        <span className="text-[10px] font-bold" style={{ color: 'var(--text)' }} title={`Programada para el día ${dia}`}>
+          {dia}
         </span>
       )}
       <button type="button" onClick={() => setAbierto(v => !v)}

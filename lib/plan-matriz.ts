@@ -73,11 +73,15 @@ export interface ConteoItem {
 
 export type Marca = 'P' | 'E'
 
-const ESTADOS_EJECUTADOS = ['programada', 'en_curso', 'completada', 'cerrada']
-
-export function marcasDe(item: Pick<ItemMatriz, 'estado' | 'scheduled_date'>): { P: boolean; E: boolean } {
+/**
+ * P = lo planeado para ese mes: propuesta, programada o ya dictada.
+ * E = que se hizo y quedó registrado: estado completada, o ronda cerrada con
+ * al menos una asistencia. Programar una fecha no es ejecutar: la E solo llega
+ * con el registro.
+ */
+export function marcasDe(item: Pick<ItemMatriz, 'estado'>, asistieron = 0): { P: boolean; E: boolean } {
   if (item.estado === 'cancelada') return { P: false, E: false }
-  const E = !!item.scheduled_date || ESTADOS_EJECUTADOS.includes(item.estado)
+  const E = item.estado === 'completada' || (item.estado === 'cerrada' && asistieron > 0)
   return { P: true, E }
 }
 
@@ -144,7 +148,7 @@ export function construirMatriz(items: ItemMatriz[], conteos: Record<string, Con
   const bloques = new Map<string, Map<number, FilaMatriz>>()
 
   for (const item of items) {
-    const marca = marcasDe(item)
+    const marca = marcasDe(item, conteos[item.id]?.asistieron ?? 0)
     if (!marca.P) continue
     const poblacion = poblacionDe(item.plan_item_targets)
     if (!bloques.has(poblacion)) bloques.set(poblacion, new Map())
