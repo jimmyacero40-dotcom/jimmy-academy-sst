@@ -115,3 +115,17 @@ export function horas(duracion: string | null): number {
   if (!isFinite(n)) return 0
   return /min/i.test(duracion) ? n / 60 : n
 }
+
+/**
+ * Número de semana ISO de una fecha 'YYYY-MM-DD' (lunes a domingo; la semana 1
+ * es la que tiene el primer jueves del año). Devuelve 0 si la fecha no es válida.
+ */
+export function semanaISO(fecha: string | null): number {
+  const p = partes(fecha)
+  if (!p) return 0
+  const d = new Date(Date.UTC(p.anio, p.mes - 1, p.dia))
+  const dia = d.getUTCDay() || 7
+  d.setUTCDate(d.getUTCDate() + 4 - dia)
+  const inicio = new Date(Date.UTC(d.getUTCFullYear(), 0, 1))
+  return Math.ceil(((d.getTime() - inicio.getTime()) / 86400000 + 1) / 7)
+}

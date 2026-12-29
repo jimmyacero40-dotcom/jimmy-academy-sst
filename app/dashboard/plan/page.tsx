@@ -13,6 +13,7 @@ import { CoberturaCtx } from '@/components/plan/ChipItem'
 import VistaMes from '@/components/plan/VistaMes'
 import VistaAno from '@/components/plan/VistaAno'
 import VistaCobertura from '@/components/plan/VistaCobertura'
+import VistaMatriz from '@/components/plan/VistaMatriz'
 import PanelAsignacion, { type ValoresIniciales } from '@/components/plan/PanelAsignacion'
 import PanelCapacitacion from '@/components/plan/PanelCapacitacion'
 import ErrorBoundary from '@/components/ErrorBoundary'
@@ -23,7 +24,7 @@ import { MESES, partes, enPalabras, horas } from '@/lib/plan-fechas'
 import { DIAS_POR_DEFECTO } from '@/lib/ventana'
 import {
   Calendar, Plus, Trash2, X, Loader2, AlertCircle, ChevronLeft,
-  BookOpen, ArrowRight, GraduationCap, LayoutGrid, CalendarDays, BarChart2,
+  BookOpen, ArrowRight, GraduationCap, LayoutGrid, CalendarDays, BarChart2, Table2,
   Check, Clock, AlertTriangle, Undo2, Users,
 } from 'lucide-react'
 
@@ -39,7 +40,7 @@ interface Plan {
 
 interface TrainingProfile { id: string; name: string }
 
-interface Vista { clase: 'mes' | 'ano' | 'cobertura' }
+interface Vista { clase: 'mes' | 'ano' | 'cobertura' | 'matriz' }
 
 type Panel =
   | { modo: 'crear'; tema: Tema | null; inicial: ValoresIniciales }
@@ -326,6 +327,42 @@ export default function PlanPage() {
     setPanel(null)
   }
 
+  /**
+   * Propone una actividad en un mes desde la matriz: queda pendiente, con el
+   * mismo público de su fila. No abre panel: la matriz sigue donde estaba.
+   */
+  const proponerEnMatriz = async (
+    temaId: number, mes: number, publico: { target_type: string; target_id: string | null }[],
+  ) => {
+    if (!editingPlan) return
+    const principal = publico[0]
+    const res = await fetch(`/api/plans/${editingPlan.id}/items`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        training_id: temaId,
+        month: mes,
+        scheduled_date: null,
+        dias_vigencia: DIAS_POR_DEFECTO,
+        estado: 'pendiente',
+        required: true,
+        reinduccion: false,
+        periodicity: 'once',
+        valid_days: null,
+        modalidad: 'presencial',
+        observaciones: null,
+        target_type: principal?.target_type ?? 'all',
+        target_id: principal?.target_id ?? null,
+      }),
+    })
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}))
+      setAviso({ texto: err.error || 'No se pudo proponer la actividad' })
+      return
+    }
+    await recargarItems()
+  }
+
   const crearRapido = async (temaId: number, mes: number, fecha: string | null) => {
     if (!editingPlan) return
     const tema = temas.find(t => t.id === temaId) ?? null
@@ -415,7 +452,7 @@ export default function PlanPage() {
             <div className="flex items-center gap-2">
               {/* Mes | Año */}
               <div className="flex rounded-xl overflow-hidden" style={{ border: '1px solid var(--border)' }}>
-                {([['mes', 'Mes', CalendarDays], ['ano', 'Año', LayoutGrid], ['cobertura', 'Cobertura', BarChart2]] as const).map(([k, nombre, Icono]) => (
+                {([['mes', 'Mes', CalendarDays], ['ano', 'Año', LayoutGrid], ['matriz', 'Matriz', Table2], ['cobertura', 'Cobertura', BarChart2]] as const).map(([k, nombre, Icono]) => (
                   <button key={k} onClick={() => setVista({ clase: k })}
                     className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold transition-all"
                     style={{
@@ -516,6 +553,17 @@ export default function PlanPage() {
                   onMes={setMes}
                   onAbrirItem={item => setPanel({ modo: 'editar', item })}
                   onCrearEnDia={fecha => crearEn(armado, fecha ? partes(fecha)!.mes : mesVisible, fecha)}
+                />
+              ) : vista.clase === 'matriz' && editingPlan ? (
+                <VistaMatriz
+                  items={items}
+                  anio={editingPlan.year}
+                  planId={editingPlan.id}
+                  armado={armado !== null}
+                  seleccionado={panel?.modo === 'editar' ? panel.item.id : null}
+                  onAbrirItem={item => setPanel({ modo: 'editar', item })}
+                  onProponer={(trainingId, mes, targets) => { void proponerEnMatriz(trainingId, mes, targets) }}
+                  onCrearConArmado={mes => { if (armado !== null) void crearRapido(armado, mes, null) }}
                 />
               ) : vista.clase === 'cobertura' ? (
                 <VistaCobertura

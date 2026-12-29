@@ -1,0 +1,206 @@
+'use client'
+
+import { Download } from 'lucide-react'
+import { MESES_CORTOS } from '@/lib/plan-fechas'
+import { construirMatriz, type FilaMatriz, type CeldaMes } from '@/lib/plan-matriz'
+import type { PlanItem } from './tipos'
+
+// ── Vista Matriz ──────────────────────────────────────────────────────────
+// La matriz del plan, como la hoja de Excel: una fila por actividad, y en cada
+// mes una marca. P = propuesta (asignada a ese mes, sin programar).
+// E = ejecutada (ya tiene fecha o sesión). Al programar una actividad, su P
+// pasa sola a E en su mes.
+//
+// Clic en un mes:
+//   · con un tema armado en la Biblioteca → se crea ahí;
+//   · con marca → se abre la actividad;
+//   · vacío → queda propuesta en ese mes, con el mismo público de la fila.
+// ──────────────────────────────────────────────────────────────────────────
+
+interface Props {
+  items: PlanItem[]
+  anio: number
+  planId: string
+  armado: boolean
+  seleccionado: string | null
+  onAbrirItem: (item: PlanItem) => void
+  onProponer: (trainingId: number, mes: number, targets: FilaMatriz['targets']) => void
+  onCrearConArmado: (mes: number) => void
+}
+
+const ANCHO_ACTIVIDAD = 250
+const ANCHO_FRECUENCIA = 96
+const ANCHO_MES = 50
+const ANCHO_OBS = 220
+
+const ESTILO_P = { background: 'rgba(59,130,246,0.14)', color: 'var(--primary)', border: '1px dashed var(--primary)' }
+const ESTILO_E = { background: 'rgba(16,185,129,0.18)', color: '#10B981', border: '1px solid #10B981' }
+
+function Marca({ celda }: { celda: CeldaMes }) {
+  if (!celda.P && !celda.E) return <span style={{ color: 'var(--text-faint)', fontSize: 10 }}>·</span>
+  return (
+    <div className="flex items-center justify-center gap-0.5">
+      {celda.E > 0 && (
+        <span className="text-[10px] font-black rounded px-1" style={ESTILO_E}>
+          E{celda.E > 1 ? celda.E : ''}
+        </span>
+      )}
+      {celda.P > 0 && (
+        <span className="text-[10px] font-black rounded px-1" style={ESTILO_P}>
+          P{celda.P > 1 ? celda.P : ''}
+        </span>
+      )}
+    </div>
+  )
+}
+
+export default function VistaMatriz({
+  items, anio, planId, armado, seleccionado, onAbrirItem, onProponer, onCrearConArmado,
+}: Props) {
+  const bloques = construirMatriz(items)
+  const porId = new Map(items.map(i => [i.id, i]))
+  const tablaAncho = ANCHO_ACTIVIDAD + ANCHO_FRECUENCIA + 12 * ANCHO_MES + ANCHO_OBS
+
+  const alClicarMes = (fila: FilaMatriz, mes: number) => {
+    if (armado) { onCrearConArmado(mes); return }
+    const celda = fila.meses[mes]
+    const primera = celda.ids.map(id => porId.get(id)).find(Boolean)
+    if (primera) { onAbrirItem(primera); return }
+    onProponer(fila.trainingId, mes, fila.targets)
+  }
+
+  return (
+    <div className="flex flex-col gap-2 h-full">
+      <div className="flex flex-wrap items-center gap-2 justify-between">
+        <div className="flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--text-dim)' }}>
+          <span className="font-black text-sm" style={{ color: 'var(--text)', fontFamily: 'var(--font-display)' }}>
+            Matriz {anio}
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="text-[10px] font-black rounded px-1" style={ESTILO_P}>P</span> Propuesta
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="text-[10px] font-black rounded px-1" style={ESTILO_E}>E</span> Ejecutada
+          </span>
+          <span style={{ color: 'var(--text-faint)' }}>
+            {armado ? 'Clic en un mes para crear el tema armado.' : 'Clic en un mes vacío para proponerlo ahí.'}
+          </span>
+        </div>
+        <a href={`/api/plans/${planId}/matriz-excel`} download
+          className="terra-btn-outline flex items-center gap-1" style={{ padding: '6px 12px', fontSize: 11 }}>
+          <Download size={12} /> Descargar Excel
+        </a>
+      </div>
+
+      {bloques.length === 0 ? (
+        <p className="text-xs py-10 text-center" style={{ color: 'var(--text-faint)' }}>
+          Todavía no hay actividades en este plan. Arrastre un tema de la Biblioteca a un mes, o elíjalo y haga clic en el mes.
+        </p>
+      ) : (
+        <div className="flex-1 overflow-auto rounded-xl" style={{ border: '1px solid var(--border)' }}>
+          <table className="text-[11px] border-collapse" style={{ minWidth: tablaAncho }}>
+            <thead>
+              <tr style={{ background: 'var(--bg-card)' }}>
+                <th className="sticky left-0 z-10 text-left px-2 py-1.5 font-bold uppercase tracking-wider text-[9px]"
+                  style={{ width: ANCHO_ACTIVIDAD, minWidth: ANCHO_ACTIVIDAD, color: 'var(--text-faint)', background: 'var(--bg-card)', borderBottom: '1px solid var(--border)' }}>
+                  Actividad / capacitación
+                </th>
+                <th className="px-2 py-1.5 font-bold uppercase tracking-wider text-[9px] text-center"
+                  style={{ width: ANCHO_FRECUENCIA, color: 'var(--text-faint)', borderBottom: '1px solid var(--border)' }}>
+                  Frecuencia
+                </th>
+                {MESES_CORTOS.map((m, i) => (
+                  <th key={m} className="px-0.5 py-1.5 font-bold uppercase text-[9px] text-center"
+                    style={{ width: ANCHO_MES, color: 'var(--text-dim)', background: 'rgba(59,130,246,0.06)', borderBottom: '1px solid var(--border)' }}>
+                    {m}
+                    <span className="sr-only"> ({i + 1})</span>
+                  </th>
+                ))}
+                <th className="px-2 py-1.5 font-bold uppercase tracking-wider text-[9px] text-left"
+                  style={{ width: ANCHO_OBS, color: 'var(--text-faint)', borderBottom: '1px solid var(--border)' }}>
+                  Observaciones
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {bloques.map(bloque => (
+                <BloqueTabla key={bloque.poblacion} bloque={bloque} seleccionado={seleccionado}
+                  porId={porId} onClicMes={alClicarMes} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function BloqueTabla({
+  bloque, seleccionado, porId, onClicMes,
+}: {
+  bloque: ReturnType<typeof construirMatriz>[number]
+  seleccionado: string | null
+  porId: Map<string, PlanItem>
+  onClicMes: (fila: FilaMatriz, mes: number) => void
+}) {
+  return (
+    <>
+      <tr>
+        <td colSpan={2 + 12 + 1} className="sticky left-0 px-2 py-1.5 font-black uppercase tracking-wider text-[10px]"
+          style={{ background: 'var(--bg-surface)', color: 'var(--text)', borderTop: '1px solid var(--border)', borderBottom: '1px solid var(--border)' }}>
+          {bloque.poblacion}
+        </td>
+      </tr>
+      {bloque.filas.map(fila => {
+        const seleccionada = fila.meses && Object.values(fila.meses).some(c => c.ids.includes(seleccionado ?? ''))
+        return (
+          <tr key={fila.clave} style={{ background: seleccionada ? 'rgba(59,130,246,0.06)' : undefined }}>
+            <td className="sticky left-0 px-2 py-1.5 font-semibold" title={fila.actividad}
+              style={{ background: 'var(--bg-surface)', color: 'var(--text)', borderBottom: '1px solid var(--border)', maxWidth: ANCHO_ACTIVIDAD }}>
+              <span className="block truncate" style={{ maxWidth: ANCHO_ACTIVIDAD - 16 }}>{fila.actividad}</span>
+            </td>
+            <td className="px-2 py-1.5 text-center" style={{ color: 'var(--text-dim)', borderBottom: '1px solid var(--border)' }}>
+              {fila.frecuencia}
+            </td>
+            {Array.from({ length: 12 }, (_, i) => i + 1).map(mes => {
+              const celda = fila.meses[mes]
+              const vacia = !celda.P && !celda.E
+              return (
+                <td key={mes} className="p-0.5 text-center" style={{ borderBottom: '1px solid var(--border)' }}>
+                  <button type="button" onClick={() => onClicMes(fila, mes)}
+                    aria-label={vacia
+                      ? `Proponer ${fila.actividad} en ${MESES_CORTOS[mes - 1]}`
+                      : `${fila.actividad}, ${MESES_CORTOS[mes - 1]}: ${celda.E ? 'ejecutada' : ''}${celda.E && celda.P ? ' y ' : ''}${celda.P ? 'propuesta' : ''}`}
+                    className="w-full h-8 rounded-md flex items-center justify-center transition-colors hover:bg-white/5">
+                    <Marca celda={celda} />
+                  </button>
+                </td>
+              )
+            })}
+            <td className="px-2 py-1.5 truncate" title={fila.observaciones || undefined}
+              style={{ color: 'var(--text-dim)', borderBottom: '1px solid var(--border)', maxWidth: ANCHO_OBS }}>
+              {fila.observaciones}
+            </td>
+          </tr>
+        )
+      })}
+      <tr>
+        <td className="sticky left-0 px-2 py-1 text-right text-[10px] font-bold uppercase"
+          style={{ background: 'var(--bg-card)', color: 'var(--text-dim)', borderBottom: '1px solid var(--border)' }}>
+          Total
+        </td>
+        <td style={{ background: 'var(--bg-card)', borderBottom: '1px solid var(--border)' }} />
+        {Array.from({ length: 12 }, (_, i) => i + 1).map(mes => {
+          const t = bloque.totales[mes]
+          return (
+            <td key={mes} className="text-center text-[10px] font-bold"
+              style={{ background: 'var(--bg-card)', color: 'var(--text-dim)', borderBottom: '1px solid var(--border)' }}>
+              {t.E || t.P ? `${t.E}/${t.P}` : ''}
+            </td>
+          )
+        })}
+        <td style={{ background: 'var(--bg-card)', borderBottom: '1px solid var(--border)' }} />
+      </tr>
+    </>
+  )
+}

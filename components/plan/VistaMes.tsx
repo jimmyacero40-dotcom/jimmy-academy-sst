@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import { ChevronLeft, ChevronRight, Plus, CalendarClock } from 'lucide-react'
-import { MESES, DIAS_CORTOS, rejillaMes, partes, type Celda } from '@/lib/plan-fechas'
+import { MESES, DIAS_CORTOS, rejillaMes, partes, semanaISO, type Celda } from '@/lib/plan-fechas'
 import ChipItem from './ChipItem'
 import type { PlanItem } from './tipos'
 
@@ -12,6 +12,9 @@ import type { PlanItem } from './tipos'
 // todavía no tiene día: los datos del plan venían programados por mes, y no
 // se pueden quedar sin verse solo porque les falte la fecha exacta.
 // ──────────────────────────────────────────────────────────────────────────
+
+/** Columna de semana (38 px) más siete días, en todas las filas por igual. */
+const COLUMNAS_CON_SEMANA = '38px repeat(7, minmax(0, 1fr))'
 
 interface Props {
   anio: number
@@ -144,6 +147,8 @@ export default function VistaMes({
   anio, mes, items, seleccionado, armado, onMes, onAbrirItem, onCrearEnDia,
 }: Props) {
   const celdas = rejillaMes(anio, mes)
+  const semanas: Celda[][] = []
+  for (let i = 0; i < celdas.length; i += 7) semanas.push(celdas.slice(i, i + 7))
   const ahora = new Date()
   const esMesDeHoy = ahora.getFullYear() === anio && ahora.getMonth() + 1 === mes
 
@@ -188,7 +193,12 @@ export default function VistaMes({
           <FranjaSinFecha items={sinFecha} seleccionado={seleccionado} mes={mes} armado={armado}
             onAbrirItem={onAbrirItem} onCrearEnDia={onCrearEnDia} />
 
-          <div className="grid grid-cols-7 gap-1 mb-1">
+          {/* Una fila por semana: a la izquierda, su número ISO (S1…S53). */}
+          <div className="grid gap-1 mb-1" style={{ gridTemplateColumns: COLUMNAS_CON_SEMANA }}>
+            <div className="text-[9px] font-bold uppercase tracking-widest text-center py-1"
+              style={{ color: 'var(--text-faint)' }}>
+              Sem
+            </div>
             {DIAS_CORTOS.map(d => (
               <div key={d} className="text-[9px] font-bold uppercase tracking-widest text-center py-1"
                 style={{ color: 'var(--text-faint)' }}>
@@ -197,13 +207,26 @@ export default function VistaMes({
             ))}
           </div>
 
-          <div role="grid" className="grid grid-cols-7 gap-1 pb-3">
-            {celdas.map((c, idx) => (
-              <Celdilla key={c.fecha ?? `r${idx}`} celda={c}
-                items={c.fecha ? (porDia.get(c.fecha) ?? []) : []}
-                seleccionado={seleccionado} armado={armado}
-                onAbrirItem={onAbrirItem} onCrearEnDia={onCrearEnDia} />
-            ))}
+          <div role="grid" className="flex flex-col gap-1 pb-3">
+            {semanas.map((semana, k) => {
+              const primera = semana.find(c => c.fecha)
+              const numero = primera ? semanaISO(primera.fecha) : 0
+              return (
+                <div key={k} role="row" className="grid gap-1" style={{ gridTemplateColumns: COLUMNAS_CON_SEMANA }}>
+                  <div role="rowheader" title={numero ? `Semana ${numero}` : undefined}
+                    className="flex items-center justify-center rounded-[10px] text-[10px] font-bold"
+                    style={{ color: 'var(--text-faint)', background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+                    {numero ? `S${numero}` : ''}
+                  </div>
+                  {semana.map((c, idx) => (
+                    <Celdilla key={c.fecha ?? `r${k}-${idx}`} celda={c}
+                      items={c.fecha ? (porDia.get(c.fecha) ?? []) : []}
+                      seleccionado={seleccionado} armado={armado}
+                      onAbrirItem={onAbrirItem} onCrearEnDia={onCrearEnDia} />
+                  ))}
+                </div>
+              )
+            })}
           </div>
         </div>
       </div>
