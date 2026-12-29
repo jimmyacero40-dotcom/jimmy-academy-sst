@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useSession } from 'next-auth/react'
-import { ArrowLeft, Download, Loader2, Lock, Pencil, Search } from 'lucide-react'
+import { ArrowLeft, Download, FileText, Loader2, Lock, Pencil, Search } from 'lucide-react'
 import { tienePermiso } from '@/lib/permisos'
 import {
   ETIQUETA_NIVEL, ETIQUETA_RESULTADO, calcularResultados, puntajeDe,
@@ -180,6 +180,18 @@ export default function AutoevaluacionDetallePage() {
     } finally {
       setCerrando(false)
     }
+  }
+
+  /** El informe completo en PDF, con la marca de AgroSafe. */
+  const exportarPdf = async () => {
+    if (!detalle) return
+    const { exportarAutoevaluacionPDF } = await import('@/lib/autoevaluacion-pdf')
+    await exportarAutoevaluacionPDF({
+      evaluacion: detalle.evaluacion,
+      criterios: detalle.criterios,
+      respuestas: detalle.respuestas,
+      resultados: detalle.resultados,
+    })
   }
 
   const exportarCsv = () => {
@@ -423,10 +435,16 @@ export default function AutoevaluacionDetallePage() {
           <div className="rounded-2xl p-4 sm:p-5 space-y-3" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <h2 className="text-sm font-black" style={{ color: 'var(--text)' }}>Tabla resumen</h2>
-              <button onClick={exportarCsv} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold"
-                style={{ border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
-                <Download size={12} /> Descargar CSV ({filasTabla.length})
-              </button>
+              <div className="flex items-center gap-2">
+                <button onClick={exportarPdf} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold"
+                  style={{ background: 'var(--primary)', color: '#fff' }}>
+                  <FileText size={12} /> Descargar informe PDF
+                </button>
+                <button onClick={exportarCsv} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold"
+                  style={{ border: '1px solid var(--border)', color: 'var(--text-dim)' }}>
+                  <Download size={12} /> Descargar CSV ({filasTabla.length})
+                </button>
+              </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
               <div className="relative sm:col-span-2">
