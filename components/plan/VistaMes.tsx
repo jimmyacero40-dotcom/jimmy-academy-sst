@@ -8,9 +8,10 @@ import ChipItem from './ChipItem'
 import type { PlanItem } from './tipos'
 
 // ── Vista Mes ─────────────────────────────────────────────────────────────
-// La rejilla de lunes a domingo. Arriba, la franja de lo que tiene mes pero
-// todavía no tiene día: los datos del plan venían programados por mes, y no
-// se pueden quedar sin verse solo porque les falte la fecha exacta.
+// La rejilla de lunes a domingo. Lo que tiene mes pero todavía no día (una
+// propuesta) cae el día 1 del mes, punteado y con una P: se ve aquí y en las
+// demás vistas, y se arrastra al día en que se va a dictar para programarlo.
+// La franja de arriba sirve para soltar una capacitación y quitarle el día.
 // ──────────────────────────────────────────────────────────────────────────
 
 /** Columna de semana (38 px) más siete días, en todas las filas por igual. */
@@ -124,11 +125,10 @@ function FranjaSinFecha({
         <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: 'var(--text-faint)' }}>
           Sin fecha este mes
         </span>
-        <span className="text-[10px]" style={{ color: 'var(--text-faint)' }}>{items.length}</span>
       </div>
       {items.length === 0 ? (
         <p className="text-[10px]" style={{ color: 'var(--text-faint)' }}>
-          Suelta aquí un tema para dejarlo en {MESES[mes - 1]} sin día fijo.
+          Suelte aquí una capacitación para quitarle el día: queda en {MESES[mes - 1]} sin fecha fija.
         </p>
       ) : (
         <div className="flex flex-wrap gap-1">
@@ -153,11 +153,11 @@ export default function VistaMes({
   const esMesDeHoy = ahora.getFullYear() === anio && ahora.getMonth() + 1 === mes
 
   const porDia = new Map<string, PlanItem[]>()
-  const sinFecha: PlanItem[] = []
+  // Sin día fijo: cae el día 1 del mes, para que se vea en la cuadrícula.
+  const primerDia = `${anio}-${String(mes).padStart(2, '0')}-01`
   for (const i of items) {
     const p = partes(i.scheduled_date)
-    if (!p || p.mes !== mes || p.anio !== anio) { sinFecha.push(i); continue }
-    const k = i.scheduled_date as string
+    const k = p && p.mes === mes && p.anio === anio ? (i.scheduled_date as string) : primerDia
     if (!porDia.has(k)) porDia.set(k, [])
     porDia.get(k)!.push(i)
   }
@@ -190,7 +190,7 @@ export default function VistaMes({
 
       <div className="flex-1 overflow-auto">
         <div style={{ minWidth: 560 }}>
-          <FranjaSinFecha items={sinFecha} seleccionado={seleccionado} mes={mes} armado={armado}
+          <FranjaSinFecha items={[]} seleccionado={seleccionado} mes={mes} armado={armado}
             onAbrirItem={onAbrirItem} onCrearEnDia={onCrearEnDia} />
 
           {/* Una fila por semana: a la izquierda, su número ISO (S1…S53). */}

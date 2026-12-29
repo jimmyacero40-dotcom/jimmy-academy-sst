@@ -8,7 +8,7 @@ import {
   type FilaMatriz, type CeldaMes,
 } from '@/lib/plan-matriz'
 import { PERIODICIDAD_NOMBRE } from './tipos'
-import type { PlanItem, Cobertura } from './tipos'
+import type { PlanItem, Cobertura, Tema } from './tipos'
 
 // ── Vista Matriz ──────────────────────────────────────────────────────────
 // La matriz del plan, como la hoja de Excel. En cada mes puede haber dos
@@ -17,13 +17,14 @@ import type { PlanItem, Cobertura } from './tipos'
 //
 // En un mes:
 //   · vacío → clic propone la actividad ahí, sin abrir nada;
-//   · solo P sin fecha ni personas → la P se quita con su ✕, y el calendario
-//     abre la programación (fecha y personas);
+//   · solo P sin fecha → la × la quita; el calendario abre un selector para
+//     ponerle día aquí mismo, o lleva a la ficha para asignar personas;
 //   · con E o ya programada → clic abre la actividad;
 //   · con un tema armado en la Biblioteca → clic crea el tema en ese mes.
 //
-// Frecuencia, recursos y responsable se cambian en la propia fila y valen
-// para todos los meses de esa actividad. Se aplican al instante.
+// Abajo, la Biblioteca entera que todavía no tiene propuestas: un clic en un
+// mes la propone ahí. Frecuencia, recursos y responsable se cambian en la
+// propia fila y valen para todos los meses de esa actividad.
 // ──────────────────────────────────────────────────────────────────────────
 
 interface Campos { periodicity?: string; recursos?: string | null; responsable?: string | null }
@@ -31,6 +32,7 @@ interface Campos { periodicity?: string; recursos?: string | null; responsable?:
 interface Props {
   items: PlanItem[]
   cobertura: Cobertura
+  temas: Tema[]
   anio: number
   planId: string
   armado: boolean
@@ -40,6 +42,7 @@ interface Props {
   onCrearConArmado: (mes: number) => void
   onEditarFila: (itemIds: string[], campos: Campos) => Promise<boolean>
   onQuitarPropuesta: (item: PlanItem) => void
+  onProgramarRapido: (item: PlanItem, fecha: string) => void
 }
 
 const ANCHO_ACTIVIDAD = 240
@@ -55,6 +58,9 @@ const ESTILO_E = { background: 'rgba(16,185,129,0.18)', color: '#10B981', border
 
 const CAMPO = 'text-[11px] py-1 px-1.5 rounded-md w-full'
 const ESTILO_CAMPO = { background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text)' }
+
+/** Sin fecha ni personas, una P se puede quitar. */
+const TODOS = [{ target_type: 'all', target_id: null }]
 
 function Marca({ celda }: { celda: CeldaMes }) {
   if (!celda.P && !celda.E) return <span style={{ color: 'var(--text-faint)', fontSize: 10 }}>·</span>
@@ -84,11 +90,13 @@ function pct(v: number | null): string {
 }
 
 export default function VistaMatriz({
-  items, cobertura, anio, planId, armado, seleccionado,
-  onAbrirItem, onProponer, onCrearConArmado, onEditarFila, onQuitarPropuesta,
+  items, cobertura, temas, anio, planId, armado, seleccionado,
+  onAbrirItem, onProponer, onCrearConArmado, onEditarFila, onQuitarPropuesta, onProgramarRapido,
 }: Props) {
   const bloques = construirMatriz(items, cobertura)
   const porId = new Map(items.map(i => [i.id, i]))
+  const conPropuesta = new Set(items.map(i => i.trainings.id))
+  const sinProponer = temas.filter(t => !conPropuesta.has(t.id))
   const tablaAncho = ANCHO_ACTIVIDAD + ANCHO_FRECUENCIA + ANCHO_RECURSOS + ANCHO_RESPONSABLE + ANCHO_FUENTE
     + 12 * ANCHO_MES + 4 * ANCHO_INDICADOR
 
@@ -116,7 +124,7 @@ export default function VistaMatriz({
           <span style={{ color: 'var(--text-faint)' }}>
             {armado
               ? 'Clic en un mes para crear el tema armado.'
-              : 'Clic en un mes vacío para proponerlo. Quite una P con su ×; el calendario la programa.'}
+              : 'Clic en un mes vacío para proponerlo. La × quita una P; el calendario le pone día.'}
           </span>
         </div>
         <a href={`/api/plans/${planId}/matriz-excel`} download
@@ -125,9 +133,9 @@ export default function VistaMatriz({
         </a>
       </div>
 
-      {bloques.length === 0 ? (
+      {bloques.length === 0 && sinProponer.length === 0 ? (
         <p className="text-xs py-10 text-center" style={{ color: 'var(--text-faint)' }}>
-          Todavía no hay actividades en este plan. Arrastre un tema de la Biblioteca a un mes, o elíjalo y haga clic en el mes.
+          Todavía no hay capacitaciones en la Biblioteca para este plan.
         </p>
       ) : (
         <div className="flex-1 overflow-auto rounded-xl" style={{ border: '1px solid var(--border)' }}>
@@ -158,9 +166,10 @@ export default function VistaMatriz({
                   {bloque.filas.map(fila => (
                     <FilaTabla key={fila.clave} fila={fila}
                       seleccionado={seleccionado} armado={armado}
-                      porId={porId} cobertura={cobertura}
+                      porId={porId} cobertura={cobertura} anio={anio}
                       onClicMes={alClicarMes}
                       onQuitar={onQuitarPropuesta} onAbrir={onAbrirItem}
+                      onProgramar={onProgramarRapido}
                       onEditar={(campos) => onEditarFila(fila.itemIds, campos)} />
                   ))}
                   <tr>
@@ -185,6 +194,24 @@ export default function VistaMatriz({
                   </tr>
                 </Fragment>
               ))}
+
+              {sinProponer.length > 0 && (
+                <Fragment>
+                  <tr>
+                    <td colSpan={5 + 12 + 4} className="sticky left-0 px-2 py-1.5 font-black uppercase tracking-wider text-[10px]"
+                      style={{ background: 'var(--bg-surface)', color: 'var(--text-dim)', borderTop: '1px solid var(--border)', borderBottom: '1px solid var(--border)' }}>
+                      Biblioteca · sin proponer todavía ({sinProponer.length})
+                    </td>
+                  </tr>
+                  {sinProponer.map(t => (
+                    <FilaCatalogo key={t.id} tema={t}
+                      onClicMes={mes => {
+                        if (armado) onCrearConArmado(mes)
+                        else onProponer(t.id, mes, TODOS)
+                      }} />
+                  ))}
+                </Fragment>
+              )}
             </tbody>
           </table>
         </div>
@@ -208,16 +235,18 @@ function Th({ children, ancho, sticky, mes }: { children: ReactNode; ancho: numb
 }
 
 function FilaTabla({
-  fila, seleccionado, armado, porId, cobertura, onClicMes, onQuitar, onAbrir, onEditar,
+  fila, seleccionado, armado, porId, cobertura, anio, onClicMes, onQuitar, onAbrir, onProgramar, onEditar,
 }: {
   fila: FilaMatriz
   seleccionado: string | null
   armado: boolean
   porId: Map<string, PlanItem>
   cobertura: Cobertura
+  anio: number
   onClicMes: (fila: FilaMatriz, mes: number) => void
   onQuitar: (item: PlanItem) => void
   onAbrir: (item: PlanItem) => void
+  onProgramar: (item: PlanItem, fecha: string) => void
   onEditar: (campos: Campos) => Promise<boolean>
 }) {
   const [recursos, setRecursos] = useState(fila.recursos)
@@ -270,10 +299,13 @@ function FilaTabla({
               <PropuestaCelda
                 actividad={fila.actividad}
                 mes={MESES_CORTOS[mes - 1]}
+                anio={anio}
+                numeroMes={mes}
                 celda={celda}
                 puedeQuitar={quitable(propuestas[0], cobertura)}
                 onQuitar={() => onQuitar(propuestas[0])}
-                onAbrir={() => onAbrir(propuestas[0])} />
+                onAbrir={() => onAbrir(propuestas[0])}
+                onProgramar={fecha => onProgramar(propuestas[0], fecha)} />
             ) : (
               <button type="button" onClick={() => onClicMes(fila, mes)}
                 aria-label={vacia
@@ -294,19 +326,29 @@ function FilaTabla({
   )
 }
 
-/** Mes con solo P: la P se quita con su ×, y el calendario abre la programación. */
+/** Mes con solo P: la × la quita; el calendario pone día aquí o lleva a la ficha. */
 function PropuestaCelda({
-  actividad, mes, celda, puedeQuitar, onQuitar, onAbrir,
+  actividad, mes, anio, numeroMes, celda, puedeQuitar, onQuitar, onAbrir, onProgramar,
 }: {
   actividad: string
   mes: string
+  anio: number
+  numeroMes: number
   celda: CeldaMes
   puedeQuitar: boolean
   onQuitar: () => void
   onAbrir: () => void
+  onProgramar: (fecha: string) => void
 }) {
+  const [abierto, setAbierto] = useState(false)
+  const [fecha, setFecha] = useState('')
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const ultimo = new Date(anio, numeroMes, 0).getDate()
+  const minimo = `${anio}-${pad(numeroMes)}-01`
+  const maximo = `${anio}-${pad(numeroMes)}-${pad(ultimo)}`
+
   return (
-    <div className="h-8 flex items-center justify-center gap-0.5">
+    <div className="relative h-8 flex items-center justify-center gap-0.5">
       {puedeQuitar ? (
         <button type="button" onClick={onQuitar}
           title="Quitar la propuesta de este mes"
@@ -320,13 +362,69 @@ function PropuestaCelda({
           P{celda.P > 1 ? celda.P : ''}
         </span>
       )}
-      <button type="button" onClick={onAbrir}
-        title="Programar: fecha y personas"
+      <button type="button" onClick={() => setAbierto(v => !v)}
+        title="Ponerle día a esta propuesta"
         aria-label={`Programar ${actividad} en ${mes}`}
+        aria-expanded={abierto}
         className="h-6 w-6 rounded flex items-center justify-center hover:bg-white/10"
         style={{ color: 'var(--primary)' }}>
         <CalendarDays size={13} />
       </button>
+
+      {abierto && (
+        <div className="absolute z-20 top-9 right-0 w-[200px] p-2 rounded-lg flex flex-col gap-1.5 text-left"
+          style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', boxShadow: '0 8px 24px rgba(0,0,0,0.35)' }}>
+          <span className="text-[10px] font-bold" style={{ color: 'var(--text)' }}>
+            Día de {mes} para «{actividad}»
+          </span>
+          <input type="date" value={fecha} min={minimo} max={maximo}
+            onChange={e => setFecha(e.target.value)}
+            aria-label={`Día de ${mes} para ${actividad}`}
+            className={CAMPO} style={ESTILO_CAMPO} />
+          <div className="flex gap-1">
+            <button type="button" disabled={!fecha}
+              onClick={() => { onProgramar(fecha); setAbierto(false); setFecha('') }}
+              className="flex-1 text-[10px] font-bold py-1 rounded-md disabled:opacity-40"
+              style={{ background: 'var(--primary)', color: '#fff' }}>
+              Programar
+            </button>
+            <button type="button" onClick={() => { setAbierto(false); onAbrir() }}
+              className="flex-1 text-[10px] font-bold py-1 rounded-md"
+              style={{ background: 'var(--bg-card)', color: 'var(--text-dim)', border: '1px solid var(--border)' }}>
+              Asignar personas
+            </button>
+          </div>
+          <button type="button" onClick={() => setAbierto(false)}
+            className="text-[10px] font-bold" style={{ color: 'var(--text-faint)' }}>
+            Cerrar
+          </button>
+        </div>
+      )}
     </div>
+  )
+}
+
+/** Una capacitación de la Biblioteca que todavía no tiene propuestas. */
+function FilaCatalogo({ tema, onClicMes }: { tema: Tema; onClicMes: (mes: number) => void }) {
+  return (
+    <tr>
+      <td className="sticky left-0 px-2 py-1.5" title={tema.title}
+        style={{ background: 'var(--bg-surface)', color: 'var(--text)', borderBottom: '1px solid var(--border)', maxWidth: ANCHO_ACTIVIDAD }}>
+        <span className="block truncate" style={{ maxWidth: ANCHO_ACTIVIDAD - 16 }}>{tema.title}</span>
+      </td>
+      <td colSpan={4} className="px-2 text-[10px]" style={{ color: 'var(--text-faint)', borderBottom: '1px solid var(--border)' }}>
+        Sin propuestas todavía · clic en un mes para proponerla
+      </td>
+      {Array.from({ length: 12 }, (_, i) => i + 1).map(mes => (
+        <td key={mes} className="p-0.5 text-center" style={{ borderBottom: '1px solid var(--border)' }}>
+          <button type="button" onClick={() => onClicMes(mes)}
+            aria-label={`Proponer ${tema.title} en ${MESES_CORTOS[mes - 1]}`}
+            className="w-full h-8 rounded-md flex items-center justify-center transition-colors hover:bg-white/5">
+            <span style={{ color: 'var(--text-faint)', fontSize: 10 }}>·</span>
+          </button>
+        </td>
+      ))}
+      <td colSpan={4} style={{ borderBottom: '1px solid var(--border)' }} />
+    </tr>
   )
 }

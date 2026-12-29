@@ -53,6 +53,8 @@ export default function ChipItem({
   })
   const color = ESTADO_COLOR[item.estado] ?? '#6B7280'
   const delContexto = useContext(CoberturaCtx)
+  // Sin día fijo es una propuesta: se ve punteada y con una P, en todas las vistas.
+  const propuesta = !item.scheduled_date
   const cobertura = dada ?? delContexto[item.id]
 
   // Vencida: el día ya pasó. Se compara en texto para no caer en el desfase
@@ -73,6 +75,7 @@ export default function ChipItem({
       tabIndex={0}
       title={[
         item.trainings.title,
+        propuesta ? 'Propuesta, sin día fijo' : null,
         ESTADO_NOMBRE[item.estado] ?? item.estado,
         cobertura && (cobertura.asignados
           ? `${cobertura.asistieron} de ${cobertura.asignados} asistieron`
@@ -88,10 +91,14 @@ export default function ChipItem({
         opacity: isDragging ? 0.4 : 1,
         padding: compacto ? '2px 4px' : '6px 8px',
         background: seleccionado ? color + '28' : color + '14',
-        border: `1px solid ${seleccionado ? color + '70' : color + '35'}`,
+        border: `${propuesta ? '1px dashed' : '1px solid'} ${seleccionado ? color + '70' : color + '35'}`,
       }}>
       <div className="flex items-center gap-1 min-w-0">
         {item.required && <Star size={compacto ? 7 : 8} fill="#FCD34D" style={{ color: '#FCD34D', flexShrink: 0 }} />}
+        {propuesta && (
+          <span className="font-black flex-shrink-0 rounded px-0.5"
+            style={{ fontSize: compacto ? 8 : 9, color: 'var(--primary)', background: 'rgba(59,130,246,0.14)' }}>P</span>
+        )}
         <span className="font-semibold truncate"
           style={{ color: 'var(--text)', flex: 1, minWidth: 0, fontSize: compacto ? 9 : 11 }}>
           {item.trainings.title}

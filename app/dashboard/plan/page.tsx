@@ -364,6 +364,19 @@ export default function PlanPage() {
     return true
   }
 
+  /**
+   * Pone el día a una propuesta desde la matriz. Con gente ya asignada no se
+   * mueve sola: se abre el panel de reprogramar, igual que al arrastrarla.
+   */
+  const programarDesdeMatriz = (item: PlanItem, fecha: string) => {
+    const mes = partes(fecha)!.mes
+    if ((cobertura[item.id]?.asignados ?? 0) > 0) {
+      setPanel({ modo: 'editar', item, reprogramar: { fecha, mes } })
+      return
+    }
+    void moverItem(item, mes, fecha)
+  }
+
   /** Quita una propuesta (la P) de la matriz, sin abrir ventana. */
   const quitarPropuesta = async (item: PlanItem) => {
     if (!editingPlan) return
@@ -615,8 +628,10 @@ export default function PlanPage() {
                 <VistaMatriz
                   items={items}
                   cobertura={cobertura}
+                  temas={temas}
                   onEditarFila={editarFilaMatriz}
                   onQuitarPropuesta={quitarPropuesta}
+                  onProgramarRapido={programarDesdeMatriz}
                   anio={editingPlan.year}
                   planId={editingPlan.id}
                   armado={armado !== null}
