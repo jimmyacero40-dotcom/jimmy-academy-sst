@@ -5,9 +5,9 @@ import { requierePermiso } from '@/lib/get-company'
 export const dynamic = 'force-dynamic'
 
 /**
- * Quita una propuesta (la P) de la matriz. Solo si todavía no se programó y
- * nadie está asignado: una propuesta que ya tiene gente no se borra con un clic,
- * porque sería cambiarle el plan a personas que ya fueron convocadas.
+ * Quita una propuesta (la P) de la matriz. Sirve para lo que se puso por error
+ * o por probar, tenga o no día. No se borra si ya tiene personas asignadas ni si
+ * se ejecutó: eso se cambia desde la ficha.
  */
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
   const autorizacion = await requierePermiso('plan.editar')
@@ -31,8 +31,8 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
   if (errBusqueda) return NextResponse.json({ error: errBusqueda.message }, { status: 500 })
   if (!item) return NextResponse.json({ error: 'La propuesta no existe en este plan' }, { status: 404 })
 
-  if (item.estado !== 'pendiente' || item.scheduled_date) {
-    return NextResponse.json({ error: 'Ya está programada. Ábrala para cambiarla.' }, { status: 409 })
+  if (['en_curso', 'completada', 'cerrada'].includes(item.estado)) {
+    return NextResponse.json({ error: 'Ya se ejecutó o está en curso: no se quita de la matriz.' }, { status: 409 })
   }
 
   const { count, error: errInscritos } = await supabase

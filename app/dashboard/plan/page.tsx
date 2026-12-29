@@ -358,9 +358,13 @@ export default function PlanPage() {
       setAviso({ texto: err.error || 'No se pudo guardar el cambio' })
       return false
     }
-    const datos = await res.json().catch(() => ({ creados: [] }))
+    const datos = await res.json().catch(() => ({ creados: [], eliminados: [], conservadas: 0 }))
     const creados: PlanItem[] = Array.isArray(datos.creados) ? datos.creados : []
-    if (creados.length) setItems(prev => [...prev, ...creados])
+    const quitados = new Set<string>(Array.isArray(datos.eliminados) ? datos.eliminados : [])
+    setItems(prev => [...prev.filter(i => !quitados.has(i.id)), ...creados])
+    if (datos.conservadas > 0) {
+      setAviso({ texto: `${datos.conservadas} ${datos.conservadas === 1 ? 'quedó' : 'quedaron'} fuera de la frecuencia porque ya tienen personas o se ejecutaron` })
+    }
     return true
   }
 

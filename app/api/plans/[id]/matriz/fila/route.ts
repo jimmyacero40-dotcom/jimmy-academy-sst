@@ -9,6 +9,8 @@ const PERIODICIDADES = ['once', 'monthly', 'quarterly', 'biannual', 'annual']
 const RESPONSABLES = ['lider_sst', 'analista_sst', 'recurso_externo', 'eps', 'arl']
 /** Cada cuántos meses cae una sesión según la frecuencia. Una vez no repite. */
 const PASO_MESES: Record<string, number> = { monthly: 1, quarterly: 3, biannual: 6, annual: 12 }
+/** Estados que ya tienen registro: un cambio de frecuencia no los borra. */
+const ESTADOS_CON_REGISTRO = ['en_curso', 'completada', 'cerrada']
 
 const SELECT_ITEM = `
   id, month, scheduled_date, end_date, dias_vigencia, cerrado_at, periodicity, required, valid_days, estado, reinduccion, observaciones, modalidad, responsable, recursos, created_at,
@@ -74,51 +76,76 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   const { error } = await supabase.from('plan_items').update(cambios).in('id', itemIds)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  // ── Sesiones que faltan según la frecuencia ──
+  // ── La frecuencia dicta los meses ──
+  // Mensual llena todos los meses; trimestral, cada tres; semestral, cada seis;
+  // anual y una vez, solo el primero. Lo que queda fuera de esa rejilla se quita,
+  // salvo lo que ya tiene personas o se ejecutó: eso no se borra por un cambio.
   let creados: unknown[] = []
-  const paso = cambios.periodicity !== undefined ? PASO_MESES[cambios.periodicity as string] : undefined
-  const activos = fila.filter(i => i.estado !== 'cancelada')
-  if (paso && activos.length) {
-    const base = activos.reduce((a, b) => (b.month < a.month ? b : a))
-    const ocupados = new Set(activos.map(i => i.month))
-    const meses: number[] = []
-    for (let m = base.month; m <= 12; m += paso) if (!ocupados.has(m)) meses.push(m)
+  let eliminados: string[] = []
+  let conservadas = 0
+  if (cambios.periodicity !== undefined) {
+    const activos = fila.filter(i => i.estado !== 'cancelada')
+    if (activos.length) {
+      const base = activos.reduce((a, b) => (b.month < a.month ? b : a))
+      const paso = PASO_MESES[cambios.periodicity as string] ?? 12
+      const rejilla: number[] = []
+      for (let m = base.month; m <= 12; m += paso) rejilla.push(m)
 
-    if (meses.length) {
-      const dias = base.dias_vigencia ?? DIAS_POR_DEFECTO
-      const { data: nuevos, error: eNuevos } = await supabase
-        .from('plan_items')
-        .insert(meses.map(month => ({
-          plan_id: params.id,
-          training_id: base.training_id,
-          month,
-          scheduled_date: null,
-          end_date: null,
-          dias_vigencia: dias,
-          periodicity: cambios.periodicity,
-          required: base.required,
-          valid_days: base.valid_days,
-          estado: 'pendiente',
-          modalidad: base.modalidad,
-          reinduccion: base.reinduccion,
-          observaciones: null,
-          responsable: cambios.responsable !== undefined ? cambios.responsable : base.responsable,
-          recursos: cambios.recursos !== undefined ? cambios.recursos : base.recursos,
-        })))
-        .select('id')
-      if (eNuevos) return NextResponse.json({ error: eNuevos.message }, { status: 500 })
+      const fuera = activos.filter(i => !rejilla.includes(i.month))
+      if (fuera.length) {
+        const { data: inscritos } = await supabase
+          .from('enrollments').select('plan_item_id').in('plan_item_id', fuera.map(i => i.id))
+        const conPersonas = new Set((inscritos ?? []).map((e: any) => e.plan_item_id))
+        eliminados = fuera
+          .filter(i => !conPersonas.has(i.id) && !ESTADOS_CON_REGISTRO.includes(i.estado))
+          .map(i => i.id)
+        conservadas = fuera.length - eliminados.length
+        if (eliminados.length) {
+          await supabase.from('plan_item_targets').delete().in('plan_item_id', eliminados)
+          const { error: eDel } = await supabase.from('plan_items').delete().in('id', eliminados)
+          if (eDel) return NextResponse.json({ error: eDel.message }, { status: 500 })
+        }
+      }
 
-      const publico = (base.plan_item_targets ?? [])[0] ?? { target_type: 'all', target_id: null }
-      const { error: eTargets } = await supabase.from('plan_item_targets').insert(
-        (nuevos ?? []).map(n => ({ plan_item_id: n.id, target_type: publico.target_type, target_id: publico.target_id ?? null })),
-      )
-      if (eTargets) return NextResponse.json({ error: eTargets.message }, { status: 500 })
+      // Lo que falta dentro de la rejilla se propone.
+      const quedan = new Set(activos.filter(i => !eliminados.includes(i.id)).map(i => i.month))
+      const meses = rejilla.filter(m => !quedan.has(m))
+      if (meses.length) {
+        const dias = base.dias_vigencia ?? DIAS_POR_DEFECTO
+        const { data: nuevos, error: eNuevos } = await supabase
+          .from('plan_items')
+          .insert(meses.map(month => ({
+            plan_id: params.id,
+            training_id: base.training_id,
+            month,
+            scheduled_date: null,
+            end_date: null,
+            dias_vigencia: dias,
+            periodicity: cambios.periodicity,
+            required: base.required,
+            valid_days: base.valid_days,
+            estado: 'pendiente',
+            modalidad: base.modalidad,
+            reinduccion: base.reinduccion,
+            observaciones: null,
+            responsable: cambios.responsable !== undefined ? cambios.responsable : base.responsable,
+            recursos: cambios.recursos !== undefined ? cambios.recursos : base.recursos,
+          })))
+          .select('id')
+        if (eNuevos) return NextResponse.json({ error: eNuevos.message }, { status: 500 })
 
-      const { data: completos } = await supabase
-        .from('plan_items').select(SELECT_ITEM).in('id', (nuevos ?? []).map(n => n.id)).order('month')
-      creados = completos ?? []
+        const publico = (base.plan_item_targets ?? [])[0] ?? { target_type: 'all', target_id: null }
+        const { error: eTargets } = await supabase.from('plan_item_targets').insert(
+          (nuevos ?? []).map(n => ({ plan_item_id: n.id, target_type: publico.target_type, target_id: publico.target_id ?? null })),
+        )
+        if (eTargets) return NextResponse.json({ error: eTargets.message }, { status: 500 })
+
+        const { data: completos } = await supabase
+          .from('plan_items').select(SELECT_ITEM).in('id', (nuevos ?? []).map(n => n.id)).order('month')
+        creados = completos ?? []
+      }
     }
   }
 
-  return NextResponse.json({ ok: true, actualizados: itemIds.length, creados })
+  return NextResponse.json({ ok: true, actualizados: itemIds.length, creados, eliminados, conservadas })
 }

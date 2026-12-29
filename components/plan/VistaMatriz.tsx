@@ -80,9 +80,9 @@ function Marca({ celda }: { celda: CeldaMes }) {
   )
 }
 
-/** Una P se puede quitar si no se programó, no tiene personas y está pendiente. */
+/** Una P se puede quitar si no tiene personas y no se ejecutó, tenga o no día. */
 function quitable(item: PlanItem, cobertura: Cobertura): boolean {
-  return item.estado === 'pendiente' && !item.scheduled_date && (cobertura[item.id]?.asignados ?? 0) === 0
+  return !['en_curso', 'completada', 'cerrada'].includes(item.estado) && (cobertura[item.id]?.asignados ?? 0) === 0
 }
 
 function pct(v: number | null): string {
