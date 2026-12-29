@@ -1,0 +1,112 @@
+# Respaldo diario de AgroSafe a Cloudflare R2.
+#
+# Cada noche copia:
+#   - la base de datos (volcado pg_dump, PostgreSQL 17), en base/
+#   - los archivos de Supabase Storage, en archivos/ (sin borrar nada en R2)
+# y quita de R2 los volcados de más de 30 días.
+#
+# Mientras no estén configurados los secretos, la tarea termina sin hacer nada.
+# Ver docs/respaldo.md para configurarla y para restaurar.
+
+name: Respaldo diario a Cloudflare R2
+
+on:
+  schedule:
+    # 03:00 en Colombia (UTC-5)
+    - cron: '0 8 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  respaldo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      # Las condiciones de un paso no pueden leer secretos directamente: se pasan por aquí.
+      CONFIGURADO: ${{ secrets.SUPABASE_DB_URL != '' && secrets.SUPABASE_SERVICE_ROLE_KEY != '' && secrets.R2_ACCESS_KEY_ID != '' && secrets.R2_SECRET_ACCESS_KEY != '' && secrets.R2_ACCOUNT_ID != '' && secrets.R2_BUCKET != '' && secrets.SUPABASE_URL != '' }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      # R2 no admite las sumas de verificación nuevas del cliente de AWS: se piden solo cuando hacen falta.
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+    steps:
+      - name: Comprobar configuración
+        run: |
+          if [ "$CONFIGURADO" = "true" ]; then
+            echo "CONFIGURADO=true" >> "$GITHUB_ENV"
+          else
+            echo "::notice::Respaldo sin configurar: falta algún secreto. Ver docs/respaldo.md."
+            echo "CONFIGURADO=false" >> "$GITHUB_ENV"
+          fi
+
+      - name: Obtener el código
+        if: env.CONFIGURADO == 'true'
+        uses: actions/checkout@v4
+
+      - name: Instalar dependencias
+        if: env.CONFIGURADO == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - if: env.CONFIGURADO == 'true'
+        run: npm ci --ignore-scripts
+
+      - name: Volcado de la base de datos
+        if: env.CONFIGURADO == 'true'
+        run: |
+          set -euo pipefail
+          FECHA=$(date -u +%Y-%m-%d)
+          mkdir -p respaldo
+          # Se corre dentro de una imagen con PostgreSQL 17, la misma versión del servidor.
+          # La URL se expande dentro del contenedor para que no quede en la línea de comandos del registro.
+          docker run --rm -e SUPABASE_DB_URL -e FECHA -v "$PWD/respaldo:/salida" postgres:17 \
+            sh -c 'pg_dump "$SUPABASE_DB_URL" --no-owner --no-privileges --format=custom --file "/salida/base-$FECHA.dump"'
+          # Comprobación: el volcado debe poder leerse entero.
+          docker run --rm -e FECHA -v "$PWD/respaldo:/salida" postgres:17 \
+            sh -c 'pg_restore --list "/salida/base-$FECHA.dump" > /dev/null'
+          ls -lh respaldo/
+
+      - name: Descargar archivos de Storage
+        if: env.CONFIGURADO == 'true'
+        run: node scripts/respaldo/bajar-archivos.mjs respaldo/archivos
+
+      - name: Subir a Cloudflare R2
+        if: env.CONFIGURADO == 'true'
+        run: |
+          set -euo pipefail
+          FECHA=$(date -u +%Y-%m-%d)
+          aws s3 cp "respaldo/base-$FECHA.dump" "s3://$R2_BUCKET/base/base-$FECHA.dump" --endpoint-url "$R2_ENDPOINT"
+          # Sin --delete: un archivo que se quita de la plataforma se queda en R2.
+          aws s3 cp respaldo/archivos "s3://$R2_BUCKET/archivos/" --recursive --endpoint-url "$R2_ENDPOINT"
+
+      - name: Quitar volcados de más de 30 días
+        if: env.CONFIGURADO == 'true'
+        run: |
+          set -euo pipefail
+          CORTE=$(date -u -d '30 days ago' +%Y-%m-%d)
+          aws s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix base/ --endpoint-url "$R2_ENDPOINT" \
+            --query 'Contents[].Key' --output text | tr '\t' '\n' > claves.txt
+          while read -r clave; do
+            [ -z "$clave" ] && continue
+            [ "$clave" = "None" ] && continue
+            nombre=$(basename "$clave")
+            fecha=${nombre#base-}
+            fecha=${fecha%.dump}
+            if [[ "$fecha" < "$CORTE" ]]; then
+              echo "Quitando $clave"
+              aws s3 rm "s3://$R2_BUCKET/$clave" --endpoint-url "$R2_ENDPOINT"
+            fi
+          done < claves.txt
+
+      - name: Limpiar copia local
+        if: always()
+        run: rm -rf respaldo claves.txt
