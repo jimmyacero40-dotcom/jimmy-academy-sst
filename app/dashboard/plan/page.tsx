@@ -182,7 +182,7 @@ export default function PlanPage() {
 
   const resumen = useMemo(() => ({
     total: delMes.length,
-    ejecutadas: delMes.filter(i => i.estado === 'completada').length,
+    ejecutadas: delMes.filter(i => i.estado === 'completada' || (cobertura[i.id]?.asistieron ?? 0) > 0).length,
     programadas: delMes.filter(i => i.estado === 'programada').length,
     pendientes: delMes.filter(i => i.estado === 'pendiente').length,
     horas: delMes.reduce((s, i) => s + horas(i.trainings.duration), 0),

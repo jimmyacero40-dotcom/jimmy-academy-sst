@@ -75,13 +75,12 @@ export type Marca = 'P' | 'E'
 
 /**
  * P = lo planeado para ese mes: propuesta, programada o ya dictada.
- * E = que se hizo y quedó registrado: estado completada, o ronda cerrada con
- * al menos una asistencia. Programar una fecha no es ejecutar: la E solo llega
- * con el registro.
+ * E = que se ejecutó: estado completada, o al menos una persona asistió.
+ * Programar una fecha no es ejecutar; en cuanto alguien asiste, sí.
  */
 export function marcasDe(item: Pick<ItemMatriz, 'estado'>, asistieron = 0): { P: boolean; E: boolean } {
   if (item.estado === 'cancelada') return { P: false, E: false }
-  const E = item.estado === 'completada' || (item.estado === 'cerrada' && asistieron > 0)
+  const E = item.estado === 'completada' || asistieron > 0
   return { P: true, E }
 }
 

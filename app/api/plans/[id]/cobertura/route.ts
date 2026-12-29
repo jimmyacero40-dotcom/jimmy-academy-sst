@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { isAdminOrSuper, requierePermiso } from '@/lib/get-company'
+import { asistio } from '@/lib/plan-asistencia'
 
 /**
  * Cuánta gente lleva cada capacitación del plan y cuánta ya asistió.
@@ -23,7 +24,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 
   const { data, error } = await supabase
     .from('enrollments')
-    .select('plan_item_id, asistencia, score')
+    .select('plan_item_id, asistencia, score, status')
     .in('plan_item_id', ids)
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
@@ -36,7 +37,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     const c = cobertura[e.plan_item_id as string]
     if (!c) continue
     c.asignados++
-    if (e.asistencia === 'asistio') c.asistieron++
+    if (asistio(e)) c.asistieron++
     if (e.score !== null && e.score !== undefined) {
       c.evaluados++
       if (Number(e.score) >= 70) c.aprobados++

@@ -3,6 +3,7 @@
 // sola consulta, igual que el endpoint de cobertura.
 
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
+import { asistio } from '@/lib/plan-asistencia'
 import type { ItemMatriz, ConteoItem } from '@/lib/plan-matriz'
 
 export interface DatosPlan {
@@ -29,14 +30,14 @@ export async function cargarDatosPlan(planId: string): Promise<DatosPlan> {
   if (lista.length) {
     const { data: inscritos, error: eIns } = await supabase
       .from('enrollments')
-      .select('plan_item_id, asistencia, score')
+      .select('plan_item_id, asistencia, score, status')
       .in('plan_item_id', lista.map(i => i.id))
     if (eIns) throw new Error(eIns.message)
     for (const e of inscritos ?? []) {
       const c = conteos[e.plan_item_id as string]
       if (!c) continue
       c.asignados++
-      if (e.asistencia === 'asistio') c.asistieron++
+      if (asistio(e)) c.asistieron++
       if (e.score !== null && e.score !== undefined) {
         c.evaluados = (c.evaluados ?? 0) + 1
         if (Number(e.score) >= 70) c.aprobados = (c.aprobados ?? 0) + 1
