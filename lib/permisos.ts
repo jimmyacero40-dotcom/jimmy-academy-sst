@@ -90,6 +90,16 @@ export const CATALOGO_PERMISOS: GrupoPermisos[] = [
     ],
   },
   {
+    grupo: 'Autoevaluación SG-SST',
+    permisos: [
+      ver('autoevaluacion', 'Ver las autoevaluaciones de Estándares Mínimos, sus resultados y el historial'),
+      crear('autoevaluacion', 'Iniciar una autoevaluación anual o un seguimiento'),
+      editar('autoevaluacion', 'Calificar cada criterio, escribir observaciones, planes de acción y subir evidencias'),
+      { id: 'autoevaluacion.cerrar', label: 'Cerrar', descripcion: 'Cerrar la evaluación para que su resultado quede guardado. Después no se modifica' },
+      eliminar('autoevaluacion', 'Eliminar autoevaluaciones que todavía están en borrador'),
+    ],
+  },
+  {
     grupo: 'Inteligencia artificial',
     permisos: [
       { id: 'ia.usar', label: 'Usar la IA SST', descripcion: 'Generar capacitaciones y material con IA' },
@@ -440,6 +450,7 @@ export const PERMISO_DE_RUTA: Record<string, string> = {
   '/dashboard/gestion-sst/radar': 'radar.ver',
   '/dashboard/gestion-sst/contratistas': 'contratistas.ver',
   '/dashboard/gestion-sst/matriz': 'radar.ver',
+  '/dashboard/gestion-sst/autoevaluacion': 'autoevaluacion.ver',
   '/dashboard/gestion-sst/matriz/fincas': 'fincas.ver',
   '/dashboard': 'reportes.ver',
   '/dashboard/gestion-sst/salud': 'sst.salud.ver',

@@ -53,6 +53,7 @@ const ALL_NAV_HREFS = [
   '/dashboard/inspecciones',
   '/dashboard/emergencias/recursos',
   '/dashboard/emergencias/sitios',
+  '/dashboard/gestion-sst/autoevaluacion',
   '/dashboard/gestion-sst/radar',
   '/dashboard/gestion-sst/reportal',
   '/dashboard/gestion-sst/documentos',
@@ -154,6 +155,9 @@ const ADMIN_NAV: NavEntry[] = [
       // mejoras. Es la pantalla donde se ve quién no ha hecho lo suyo, así
       // que la maneja el superadministrador antes de enseñarla.
       { href: '/dashboard/gestion-sst/documentos',    icon: BookOpen,      label: 'Documentos SST' },
+      // Calificación de los 60 criterios de la Resolución 0312, con su plan de acción
+      // y su historial. Sale para quien tenga el permiso de autoevaluación.
+      { href: '/dashboard/gestion-sst/autoevaluacion', icon: ClipboardCheck, label: 'Autoevaluación SG-SST' },
       { href: '/dashboard/gestion-sst/radar',         icon: RadarIcon,     label: 'Radar', superadminOnly: true },
       // La matriz de mejoras, con los mismos campos del Excel: es de donde se
       // alimenta el Radar.
