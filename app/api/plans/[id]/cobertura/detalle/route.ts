@@ -50,7 +50,8 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
       cargo: perfil?.cargo_confirmado || e.users?.cargo || '',
       area: perfil?.area_confirmada || e.users?.area || '',
       finca: perfil?.centro_trabajo ?? '',
-      asistencia: e.asistencia ?? null,
+      // Si nadie marcó la asistencia a mano, completar el curso en SSTudio también es asistir.
+      asistencia: e.asistencia ?? (e.status === 'completed' ? 'asistio' : null),
       status: e.status,
     }
   })

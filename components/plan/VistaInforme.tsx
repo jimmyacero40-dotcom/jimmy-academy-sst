@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Download, Loader2, AlertCircle } from 'lucide-react'
+import { Download, FileText, Loader2, AlertCircle } from 'lucide-react'
 import { MESES } from '@/lib/plan-fechas'
 import type { InformeRango } from '@/lib/plan-informe'
 
@@ -104,10 +104,22 @@ export default function VistaInforme({ planId, anio, mesInicial }: Props) {
           </div>
         </div>
         {desde && hasta && (
-          <a href={`/api/plans/${planId}/informe?desde=${desde}&hasta=${hasta}&formato=xlsx`} download
-            className="terra-btn-outline flex items-center gap-1" style={{ padding: '6px 12px', fontSize: 11 }}>
-            <Download size={12} /> Descargar informe
-          </a>
+          <div className="flex items-center gap-2">
+            <button type="button" disabled={!informe || cargando}
+              onClick={async () => {
+                if (!informe) return
+                const { exportarInformePDF } = await import('@/lib/plan-informe-pdf')
+                await exportarInformePDF(informe, `Plan SST ${anio}`)
+              }}
+              className="flex items-center gap-1 rounded-lg font-bold disabled:opacity-40"
+              style={{ padding: '6px 12px', fontSize: 11, background: 'var(--primary)', color: '#fff' }}>
+              <FileText size={12} /> Descargar PDF
+            </button>
+            <a href={`/api/plans/${planId}/informe?desde=${desde}&hasta=${hasta}&formato=xlsx`} download
+              className="terra-btn-outline flex items-center gap-1" style={{ padding: '6px 12px', fontSize: 11 }}>
+              <Download size={12} /> Excel
+            </a>
+          </div>
         )}
       </div>
 
