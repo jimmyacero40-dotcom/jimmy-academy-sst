@@ -924,6 +924,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </button>
 
             {menuPorPermisos ? (
+              <>
+              {/* En el celular el portero no tenía dónde cerrar sesión: el menú
+                  lateral está oculto y la búsqueda también. Aquí sale la cuenta. */}
+              {conBarraInferior && (
+                <div className="sm:hidden">
+                  <MenuDeCuenta
+                    nombre={workerDisplayName ?? session?.user?.name ?? session?.user?.email?.split('@')[0] ?? 'trabajador'}
+                    correo={session?.user?.email ?? ''}
+                    iniciales={userInitials}
+                    otroTema={otherThemeMeta.name} onTema={() => setTheme(otherTheme)} />
+                </div>
+              )}
               <button
                 onClick={() => setSearchOpen(true)}
                 className="relative hidden sm:flex items-center gap-2 px-3 py-2 rounded-lg transition-all w-64"
@@ -937,6 +949,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   ⌘K
                 </kbd>
               </button>
+              </>
             ) : (
               /* El nombre deja de ser un rótulo y pasa a ser el acceso a la
                  cuenta: es donde la gente ya busca «salir». Solo en el
