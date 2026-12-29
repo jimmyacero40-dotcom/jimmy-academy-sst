@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Download, FileText, Loader2, AlertCircle } from 'lucide-react'
 import { MESES } from '@/lib/plan-fechas'
 import type { InformeRango } from '@/lib/plan-informe'
+import { DEFINICIONES, notaEvaluadosSinAprobar } from '@/lib/plan-informe-nota'
 
 // ── Vista Informe ─────────────────────────────────────────────────────────
 // Lo impartido en un rango de fechas, con cobertura y cohesión. El rango se
@@ -143,6 +144,14 @@ export default function VistaInforme({ planId, anio, mesInicial }: Props) {
                 <div className="text-lg font-black" style={{ color: 'var(--text)', fontFamily: 'var(--font-display)' }}>{i.valor}</div>
               </div>
             ))}
+          </div>
+          <div className="text-[11px] leading-relaxed flex flex-col gap-0.5" style={{ color: 'var(--text-faint)' }}>
+            {DEFINICIONES.map(d => <span key={d}>{d}</span>)}
+            {notaEvaluadosSinAprobar(informe.total.evaluados, informe.total.aprobados) && (
+              <span className="mt-1 font-semibold" style={{ color: 'var(--text)' }}>
+                Por qué no coinciden: {notaEvaluadosSinAprobar(informe.total.evaluados, informe.total.aprobados)}
+              </span>
+            )}
           </div>
 
           <h3 className="text-xs font-black uppercase tracking-wider mt-2" style={{ color: 'var(--text)' }}>Por mes</h3>

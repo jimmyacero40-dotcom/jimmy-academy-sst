@@ -8,6 +8,7 @@
 
 import type { InformeRango, Resumen } from '@/lib/plan-informe'
 import { logoAgrosafe, encabezadoMarca, pieMarca } from '@/lib/pdf-marca'
+import { DEFINICIONES, notaEvaluadosSinAprobar } from '@/lib/plan-informe-nota'
 
 const VERDE_OSCURO: [number, number, number] = [15, 42, 32]
 
@@ -135,9 +136,11 @@ export async function exportarInformePDF(informe: InformeRango, nombrePlan: stri
   doc.text('Cómo se calcula', M, y + 3)
   doc.setFont('helvetica', 'normal')
   doc.setTextColor(60, 60, 60)
+  const sinAprobar = notaEvaluadosSinAprobar(informe.total.evaluados, informe.total.aprobados)
   const notas = [
     'Cobertura = personas que asistieron ÷ personas programadas. Asistió es la marca manual de asistencia o haber completado el curso en SSTudio.',
-    'Cohesión = evaluaciones aprobadas ÷ evaluaciones tomadas. Aprobada es una calificación de 70 o más.',
+    ...DEFINICIONES,
+    ...(sinAprobar ? [`Por qué no coinciden evaluados y aprobados: ${sinAprobar}`] : []),
     'Una formación es impartida cuando su fecha cae dentro del rango; las canceladas y postergadas no cuentan.',
   ]
   doc.text(notas, M, y + 7, { maxWidth: W - 2 * M })
