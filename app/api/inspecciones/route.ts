@@ -87,6 +87,27 @@ async function armar(companyId: string, id: string) {
     const { data: ss } = await supabase.from('sitios').select('id, nombre').in('id', sitioIds)
     for (const s of ss ?? []) nombreSitio.set((s as any).id, (s as any).nombre)
   }
+  // El responsable del plan de acción es el de la Matriz de Mejoras, no la copia
+  // que quedó en la hoja al aprobar el hallazgo. Si se cambia allá, el PDF de
+  // esta inspección —y el de cualquiera— sale con el nuevo, sin tocar los datos.
+  const registros = [...new Set((items ?? []).flatMap((i: any) =>
+    Object.values(i.plan ?? {}).map((p: any) => p?.registro).filter(Boolean)))] as string[]
+  if (registros.length) {
+    const { data: mats } = await supabase.from('matriz_registros')
+      .select('numero, responsable').eq('company_id', companyId).in('numero', registros)
+    const porNumero = new Map<string, string>()
+    for (const m of (mats ?? []) as any[]) porNumero.set(m.numero, m.responsable ?? '')
+    for (const i of (items ?? []) as any[]) {
+      if (!i.plan) continue
+      for (const k of Object.keys(i.plan)) {
+        const p = i.plan[k]
+        if (p?.registro && porNumero.has(p.registro)) {
+          i.plan[k] = { ...p, responsable: porNumero.get(p.registro) }
+        }
+      }
+    }
+  }
+
   // La rúbrica escogida, la misma lista que usa la lista de asistencia. Se
   // trae aquí y no se guarda copiada en la inspección: si él la corrige, el
   // PDF que se baje mañana sale con la buena.
