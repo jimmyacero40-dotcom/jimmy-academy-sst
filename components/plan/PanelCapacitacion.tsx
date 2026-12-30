@@ -240,6 +240,22 @@ export default function PanelCapacitacion({
           : <div className="h-8 flex items-center"><Loader2 size={13} className="animate-spin" style={{ color: 'var(--text-faint)' }} /></div>}
       </div>
 
+      {/* ── Cancelada: se dice cómo volverla a programar, con el botón a la vista ── */}
+      {cancelada && (
+        <div className="p-3 flex-shrink-0 flex flex-wrap items-center gap-3"
+          style={{ background: 'rgba(245,158,11,0.08)', borderBottom: '1px solid rgba(245,158,11,0.3)' }}>
+          <CalendarClock size={14} className="flex-shrink-0" style={{ color: '#F59E0B' }} />
+          <p className="text-[11px] flex-1 min-w-[180px] leading-relaxed" style={{ color: 'var(--text)' }}>
+            Esta capacitación está <b>cancelada</b>. Para volver a programarla, elija una nueva fecha. Los asignados siguen asignados.
+          </p>
+          <button onClick={() => setReprogramando(true)}
+            className="flex items-center gap-1.5 rounded-lg font-bold text-white px-3 py-2 text-xs"
+            style={{ background: 'var(--primary)' }}>
+            <CalendarClock size={13} /> Reprogramar
+          </button>
+        </div>
+      )}
+
       {/* ── Cancelar la capacitación ── */}
       {cancelando && (
         <div className="p-3 flex-shrink-0" style={{ background: 'var(--red-dim)', borderBottom: '1px solid rgba(239,68,68,0.3)' }}>
