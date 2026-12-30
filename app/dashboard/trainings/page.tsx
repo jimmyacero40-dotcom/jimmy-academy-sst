@@ -4,7 +4,7 @@ import { useState, useRef, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
-import { extractPPTXSlides, getCourseData, getCustomQuestions } from '@/lib/pptx-extractor'
+import { extractPPTXSlides, getCourseData, getCustomQuestions, AVISO_PPTX } from '@/lib/pptx-extractor'
 import { subirDiapositivasEnLotes } from '@/lib/subir-diapositivas'
 import { QuestionBuilder } from './QuestionBuilder'
 import {
@@ -600,6 +600,7 @@ Se alcanzaron a guardar ${r.guardadas} de ${slides.length} diapositivas.`)
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
+    if (file && /\.pptx$/i.test(file.name)) { alert(AVISO_PPTX); e.target.value = ''; return }
     if (file) setUploadedFile(file)
     e.target.value = ''
   }
@@ -1600,7 +1601,12 @@ Se alcanzaron a guardar ${r.guardadas} de ${slides.length} diapositivas.`)
                 {showPPTXSection && (
                   <div className="px-4 pb-4 pt-2" style={{ borderTop: '1px solid var(--border)' }}>
                     <input ref={editFileRef} type="file" accept=".pptx,.pdf" className="hidden"
-                      onChange={e => { const f = e.target.files?.[0]; if (f) setEditFile(f); e.target.value = '' }} />
+                      onChange={e => {
+                        const f = e.target.files?.[0]
+                        if (f && /\.pptx$/i.test(f.name)) alert(AVISO_PPTX)
+                        else if (f) setEditFile(f)
+                        e.target.value = ''
+                      }} />
 
                     {editFile ? (
                       <div className="flex items-center gap-3 p-3 rounded-xl"

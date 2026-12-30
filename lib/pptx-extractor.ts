@@ -1,5 +1,16 @@
 import JSZip from 'jszip'
 
+/**
+ * Lo que se le dice a quien sube un PowerPoint como material.
+ *
+ * El PowerPoint no se puede pasar a láminas completas en el navegador: de cada
+ * diapositiva solo se rescata una imagen, y el texto, las formas y el fondo se
+ * pierden. Por eso se pide el PDF, que sí trae cada lámina entera.
+ */
+export const AVISO_PPTX =
+  'Un PowerPoint no se puede convertir en diapositivas completas: la plataforma solo rescata una imagen de cada lámina y el texto y los dibujos se pierden.\n\n'
+  + 'Expórtelo a PDF (en PowerPoint: Archivo › Exportar › Crear documento PDF/XPS) y suba ese PDF.'
+
 const DB_NAME = 'sst-slides-db'
 const STORE_NAME = 'slides'
 
