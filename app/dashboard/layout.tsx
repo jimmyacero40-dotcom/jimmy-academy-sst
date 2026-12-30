@@ -13,7 +13,7 @@ import {
   Home, Activity, FileCheck2,
   HardHat, FileText, ArrowLeftRight, AlertTriangle, MessageSquare, Package,
   Bell, Shield, Leaf, LogIn, DoorOpen, UserX, MapPin, Wrench, Radar as RadarIcon, Table2,
-  ClipboardCheck, HeartPulse
+  ClipboardCheck, HeartPulse, Eye
 } from 'lucide-react'
 import { CommandPalette } from '@/components/CommandPalette'
 import { BarraInferior, type EnlaceTrabajador } from '@/components/nav/BarraInferior'
@@ -209,6 +209,8 @@ const ADMIN_NAV: NavEntry[] = [
     label: 'Inspecciones',
     items: [
       { href: '/dashboard/inspecciones', icon: ClipboardCheck, label: 'Inspecciones', superadminOnly: true },
+      // El requisito 4.2.2 de los estándares: la observación del trabajador en campo.
+      { href: '/dashboard/observacion-comportamiento', icon: Eye, label: 'Observación de comportamiento', superadminOnly: true },
     ],
   },
   {

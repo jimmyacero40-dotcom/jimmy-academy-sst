@@ -456,6 +456,7 @@ export const PERMISO_DE_RUTA: Record<string, string> = {
   '/dashboard/gestion-sst/salud': 'sst.salud.ver',
   '/dashboard/gestion-sst/entregas': 'sst.entregas.ver',
   '/dashboard/inspecciones': 'inspecciones.ver',
+  '/dashboard/observacion-comportamiento': 'inspecciones.ver',
   '/dashboard/emergencias/recursos': 'emergencias.ver',
   '/dashboard/emergencias/sitios': 'emergencias.ver',
 }
