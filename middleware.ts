@@ -137,6 +137,8 @@ export default withAuth(
       '/dashboard/mis-entregas',
       // Sus exámenes, recomendaciones médicas y citas.
       '/dashboard/mi-salud',
+      // Sus observaciones de comportamiento: su inspección y lo que debe mejorar.
+      '/dashboard/enfoque-seguro',
       // Las políticas y el reglamento del SG-SST, para consulta permanente.
       '/dashboard/documentos-sst',
     ]

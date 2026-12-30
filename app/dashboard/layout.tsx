@@ -64,6 +64,7 @@ const ALL_NAV_HREFS = [
   '/dashboard/reportal',
   '/dashboard/gestion-sst/salud',
   '/dashboard/mi-salud',
+  '/dashboard/enfoque-seguro',
   '/dashboard/documentos-sst',
   '/dashboard/inicio',
   '/dashboard',
@@ -278,6 +279,8 @@ const WORKER_NAV = [
   { href: '/dashboard/mis-entregas', icon: HardHat,      label: 'Mis Entregas' },
   // Lo que el médico le recomendó y sus citas. Lo firma aquí mismo.
   { href: '/dashboard/mi-salud', icon: HeartPulse, label: 'Mi Salud' },
+  // Su observación de comportamiento: qué hizo bien y qué debe mejorar.
+  { href: '/dashboard/enfoque-seguro', icon: Eye, label: 'Enfoque seguro' },
 ]
 
 // Hrefs per module — used to auto-expand on load

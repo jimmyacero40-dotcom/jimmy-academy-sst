@@ -80,10 +80,12 @@ export function totalDe(puntajes: (number | null | undefined)[]): number | null 
   return puntajes.reduce<number>((s, p) => s + (p as number), 0)
 }
 
-/** El código del formato en el Excel y en la matriz de inspecciones. */
-export const CODIGO_OBC = 'FR32'
-/** Donde se registra la observación. */
+/** El código tal como lo escribe la matriz de inspecciones (AVC-FR32). */
+export const CODIGO_OBC = 'AVC-FR32'
+/** Donde se registra la observación (superadmin). */
 export const RUTA_OBC = '/dashboard/observacion-comportamiento'
+/** Lo que ve el trabajador de sus observaciones: su propio módulo. */
+export const RUTA_ENFOQUE_SEGURO = '/dashboard/enfoque-seguro'
 
 /** Los datos de una hoja, ya revisados. Los que están vacíos salen en blanco en el PDF. */
 export interface ObservacionOBC {
