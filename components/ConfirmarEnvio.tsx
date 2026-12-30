@@ -28,7 +28,7 @@ export default function ConfirmarEnvio({
   const resto = (nombres ?? []).length - muestra.length
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.6)' }}>
+    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.6)' }}>
       <div className="w-full max-w-sm rounded-2xl shadow-2xl p-5 space-y-4"
         style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
         <div className="flex items-start gap-3">
