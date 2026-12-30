@@ -47,6 +47,15 @@ export default function InspeccionesPage() {
   const [error, setError] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
 
+  // Viene de cerrar una inspección: se confirma aquí que quedó cerrada.
+  useEffect(() => {
+    const cerrada = sessionStorage.getItem('inspeccion-cerrada')
+    if (cerrada) {
+      setAviso(`La inspección ${cerrada} quedó cerrada. Ya es soporte del SG-SST.`)
+      sessionStorage.removeItem('inspeccion-cerrada')
+    }
+  }, [])
+
   const [abriendo, setAbriendo] = useState(false)
   const [guardando, setGuardando] = useState(false)
   const [form, setForm] = useState({

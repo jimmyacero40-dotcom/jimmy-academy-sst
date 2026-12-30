@@ -2,16 +2,18 @@
 
 /**
  * Enfoque seguro: la observación de comportamiento del propio trabajador. Le
- * muestra cómo le fue en su tarea, qué hizo bien y qué aspectos debe mejorar.
- * Es para mejorar: no tiene carácter sancionatorio.
+ * muestra cómo le fue en su tarea, qué hizo bien y qué aspectos debe mejorar, y
+ * le pide firmar para confirmar que la conoce. Es para mejorar: no tiene carácter
+ * sancionatorio. La hoja en PDF no se descarga aquí: es un documento de SST.
  */
 
-import { useEffect, useState } from 'react'
-import { Eye, FileText, Loader2, CheckCircle2, AlertTriangle, ClipboardCheck, MessageSquareText } from 'lucide-react'
+import { useEffect, useState, useCallback } from 'react'
+import { Eye, Loader2, CheckCircle2, AlertTriangle, ClipboardCheck, MessageSquareText, PenLine } from 'lucide-react'
+import SignaturePad from '@/components/SignaturePad'
 import { CATEGORIAS, INTERVENCIONES, PUNTAJE_MAXIMO, nivelDe, type ObservacionOBC } from '@/lib/obc'
-import { exportarOBCPDF } from '@/lib/obc-pdf'
 
-type Observacion = ObservacionOBC & { id: string; created_at: string }
+type Observacion = ObservacionOBC & { id: string; created_at: string; firmada_at: string | null; firmada_nombre: string | null }
+type Datos = { observaciones: Observacion[]; firma_registrada: string | null }
 
 const COLOR_NIVEL = {
   adecuado: '#10B981',
@@ -26,6 +28,10 @@ function fechaLarga(iso: string): string {
   const [a, m, d] = iso.slice(0, 10).split('-').map(Number)
   if (!a || !m || !d) return iso
   return new Date(a, m - 1, d).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' })
+}
+
+function fechaHora(iso: string): string {
+  return new Date(iso).toLocaleString('es-CO', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
 function Pastilla({ texto, color }: { texto: string; color: string }) {
@@ -45,26 +51,81 @@ function Encabezado({ titulo, icono }: { titulo: string; icono: React.ReactNode 
   )
 }
 
-export default function EnfoqueSeguroPage() {
-  const [datos, setDatos] = useState<Observacion[] | null>(null)
-  const [aviso, setAviso] = useState<string | null>(null)
-  const [descargando, setDescargando] = useState<string | null>(null)
+/** La firma del trabajador: primero confirma que leyó, después firma. */
+function BloqueFirma({ obs, firmaRegistrada, onFirmada }: {
+  obs: Observacion; firmaRegistrada: string | null; onFirmada: () => void
+}) {
+  const [confirmo, setConfirmo] = useState(false)
+  const [dibujando, setDibujando] = useState(false)
+  const [enviando, setEnviando] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
+  async function firmar(firma: string | null, usarRegistrada: boolean) {
+    setError(null); setEnviando(true)
+    const r = await fetch('/api/enfoque-seguro/firmar', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: obs.id, confirmo: true, firma, usarRegistrada }),
+    })
+    const d = await r.json().catch(() => ({}))
+    setEnviando(false)
+    if (!r.ok) { setError(d.error ?? 'No se pudo firmar. Intente de nuevo.'); return }
+    onFirmada()
+  }
+
+  return (
+    <div className="rounded-xl p-4 flex flex-col gap-3" style={{ background: 'var(--bg)', border: '1px solid rgba(245,158,11,0.55)' }}>
+      <div className="flex items-center gap-2">
+        <PenLine size={14} style={{ color: '#F59E0B' }} />
+        <span className="text-sm font-bold" style={{ color: 'var(--text)' }}>Firme para confirmar que la conoce</span>
+      </div>
+      <label className="flex items-start gap-2 text-xs cursor-pointer" style={{ color: 'var(--text)' }}>
+        <input type="checkbox" checked={confirmo} onChange={e => setConfirmo(e.target.checked)} className="mt-0.5" />
+        <span>Leí lo observado y lo que debo mejorar.</span>
+      </label>
+
+      {confirmo && (enviando ? (
+        <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-dim)' }}>
+          <Loader2 size={14} className="animate-spin" /> Guardando su firma…
+        </div>
+      ) : firmaRegistrada && !dibujando ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-xs" style={{ color: 'var(--text-dim)' }}>Firme con la firma que tiene registrada en su perfil:</p>
+          <img src={firmaRegistrada} alt="Su firma registrada" className="h-14 rounded-lg bg-white p-2 self-start" />
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => firmar(null, true)} className="terra-btn px-4 py-2 text-sm">Firmar con mi firma registrada</button>
+            <button type="button" onClick={() => setDibujando(true)} className="px-4 py-2 rounded-lg text-sm font-semibold"
+              style={{ border: '1px solid var(--border)', color: 'var(--text-dim)' }}>Dibujar otra firma</button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <p className="text-xs" style={{ color: 'var(--text-dim)' }}>
+            {firmaRegistrada ? 'Dibuje la firma y pulse guardar.' : 'Todavía no tiene una firma registrada: dibuje su firma y pulse guardar.'}
+          </p>
+          <SignaturePad onSave={f => firmar(f, false)} />
+        </div>
+      ))}
+
+      {error && <p className="text-xs flex items-center gap-1" style={{ color: '#EF4444' }}><AlertTriangle size={13} /> {error}</p>}
+    </div>
+  )
+}
+
+export default function EnfoqueSeguroPage() {
+  const [datos, setDatos] = useState<Datos | null>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
+
+  const cargar = useCallback(() => {
     fetch('/api/enfoque-seguro', { cache: 'no-store' })
       .then(async r => {
         const d = await r.json().catch(() => ({}))
-        if (!r.ok) { setAviso(d.error ?? 'No se pudo cargar'); setDatos([]); return }
-        setDatos(d.observaciones ?? [])
+        if (!r.ok) { setAviso(d.error ?? 'No se pudo cargar'); setDatos({ observaciones: [], firma_registrada: null }); return }
+        setDatos({ observaciones: d.observaciones ?? [], firma_registrada: d.firma_registrada ?? null })
       })
-      .catch(() => { setAviso('No se pudo cargar'); setDatos([]) })
+      .catch(() => { setAviso('No se pudo cargar'); setDatos({ observaciones: [], firma_registrada: null }) })
   }, [])
 
-  async function descargar(o: Observacion) {
-    setDescargando(o.id)
-    setAviso(null)
-    try { await exportarOBCPDF(o) } catch { setAviso('No se pudo generar la hoja. Intente de nuevo.') } finally { setDescargando(null) }
-  }
+  useEffect(() => { cargar() }, [cargar])
 
   return (
     <div className="p-6 max-w-4xl">
@@ -90,7 +151,7 @@ export default function EnfoqueSeguroPage() {
         <div className="flex items-center gap-2 text-sm" style={{ color: 'var(--text-dim)' }}>
           <Loader2 size={14} className="animate-spin" /> Cargando sus observaciones…
         </div>
-      ) : datos.length === 0 ? (
+      ) : datos.observaciones.length === 0 ? (
         <div className="rounded-2xl p-8 flex flex-col items-center text-center gap-2" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
           <div className="w-12 h-12 rounded-xl flex items-center justify-center mb-1" style={{ background: 'var(--bg)' }}>
             <ClipboardCheck size={22} style={{ color: 'var(--text-faint)' }} />
@@ -102,7 +163,7 @@ export default function EnfoqueSeguroPage() {
         </div>
       ) : (
         <div className="flex flex-col gap-5">
-          {datos.map(o => {
+          {datos.observaciones.map(o => {
             const nivel = o.total !== null ? nivelDe(o.total) : null
             const color = nivel ? COLOR_NIVEL[nivel.id] : 'var(--text-dim)'
             const mejorar = CATEGORIAS
@@ -126,24 +187,16 @@ export default function EnfoqueSeguroPage() {
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-4">
-                    {nivel && o.total !== null && (
-                      <div className="text-right">
-                        <p className="text-3xl font-black leading-none" style={{ color }}>
-                          {o.total}<span className="text-sm font-bold" style={{ color: 'var(--text-dim)' }}> / {PUNTAJE_MAXIMO}</span>
-                        </p>
-                        <div className="mt-2 flex justify-end">
-                          <Pastilla texto={nivel.nombre} color={color} />
-                        </div>
+                  {nivel && o.total !== null && (
+                    <div className="text-right">
+                      <p className="text-3xl font-black leading-none" style={{ color }}>
+                        {o.total}<span className="text-sm font-bold" style={{ color: 'var(--text-dim)' }}> / {PUNTAJE_MAXIMO}</span>
+                      </p>
+                      <div className="mt-2 flex justify-end">
+                        <Pastilla texto={nivel.nombre} color={color} />
                       </div>
-                    )}
-                    <button type="button" onClick={() => descargar(o)} disabled={descargando === o.id}
-                      className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold disabled:opacity-50"
-                      style={{ background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text)' }}>
-                      {descargando === o.id ? <Loader2 size={13} className="animate-spin" /> : <FileText size={13} />}
-                      Bajar hoja PDF
-                    </button>
-                  </div>
+                    </div>
+                  )}
                 </header>
 
                 <div className="p-5 flex flex-col gap-5">
@@ -225,6 +278,18 @@ export default function EnfoqueSeguroPage() {
                       )}
                     </div>
                   )}
+
+                  {/* Su firma: queda registrada con fecha, para demostrar que la conoció */}
+                  <div>
+                    <Encabezado titulo="Su firma" icono={<PenLine size={13} />} />
+                    {o.firmada_at ? (
+                      <p className="text-xs flex items-center gap-1" style={{ color: '#10B981' }}>
+                        <CheckCircle2 size={13} /> Firmada por {o.firmada_nombre ?? 'usted'} el {fechaHora(o.firmada_at)}
+                      </p>
+                    ) : (
+                      <BloqueFirma obs={o} firmaRegistrada={datos.firma_registrada} onFirmada={cargar} />
+                    )}
+                  </div>
                 </div>
               </article>
             )

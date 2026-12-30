@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin as supabase } from '@/lib/supabase-admin'
 import { requierePermiso } from '@/lib/get-company'
+import { puedeUsuario } from '@/lib/permisos'
 import { consecutivoSiguiente } from '@/lib/inspecciones'
 import {
   CATEGORIAS, TIPOS_ACTIVIDAD, INTERVENCIONES, nivelDe, totalDe, revisarObservacion, type Puntaje,
@@ -14,17 +15,20 @@ import { esFirmaValida } from '@/lib/salud'
  * observar (trabajadores), con si tienen firma registrada en su perfil.
  * POST: registra una hoja nueva. El consecutivo lo pone la plataforma. Una hoja
  * registrada no se edita: es un registro de lo que se vio ese día.
+ *
+ * La firma del observado no la pone SST: la pone el trabajador desde su Enfoque
+ * seguro (/api/enfoque-seguro/firmar). Hasta entonces la hoja queda pendiente.
  */
 
 const CODIGO = 'FR32'
 
 export async function GET() {
-  const { authorized, companyId } = await requierePermiso('inspecciones.ver')
+  const { authorized, companyId, user } = await requierePermiso('inspecciones.ver')
   if (!authorized || !companyId) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
   const [{ data: observaciones, error }, { data: personas }] = await Promise.all([
     supabase.from('obc_observaciones')
-      .select('id, consecutivo, fecha, hora, observado_nombre, observado_cargo, observador_nombre, total, nivel, firma_observador, firma_observado, descripcion_actividad')
+      .select('id, consecutivo, fecha, hora, observado_nombre, observado_cargo, observador_nombre, total, nivel, firma_observador, firmada_at, descripcion_actividad')
       .eq('company_id', companyId)
       .order('fecha', { ascending: false }).order('created_at', { ascending: false }).limit(500),
     supabase.from('users').select('id, name, cargo, area')
@@ -39,11 +43,13 @@ export async function GET() {
   const conFirma = new Set((firmas ?? []).map((f: any) => f.user_id))
 
   return NextResponse.json({
-    observaciones: (observaciones ?? []).map((o: any) => ({
+    observaciones: (observaciones ?? []).map(({ firmada_at, ...o }: any) => ({
       ...o,
       firma_observador: !!o.firma_observador,
-      firma_observado: !!o.firma_observado,
+      // Firmada es lo que firmó el trabajador, no solo que haya una imagen.
+      firma_observado: !!firmada_at,
     })),
+    puedeBorrar: puedeUsuario(user, 'inspecciones.eliminar'),
     trabajadores: (personas ?? []).map((p: any) => ({
       id: p.id, nombre: p.name ?? '', cargo: p.cargo ?? '', area: p.area ?? '', tiene_firma: conFirma.has(p.id),
     })),
@@ -84,24 +90,7 @@ export async function POST(req: NextRequest) {
     observado = data
     if (!observado) return NextResponse.json({ error: 'Ese trabajador no existe en la empresa' }, { status: 400 })
   }
-
-  // Firma del observado: la registrada en su perfil, o la que se dibujó en el momento.
-  let firmaObservado: string | null = null
-  let origenObservado: 'registrada' | 'dibujada' | null = null
-  if (b.firma_observado_registrada === true) {
-    if (!observado) return NextResponse.json({ error: 'Escoja al trabajador para usar su firma registrada' }, { status: 400 })
-    const { data: reg } = await supabase.from('signatures').select('signature_data')
-      .eq('user_id', observado.id).order('created_at', { ascending: false }).limit(1).maybeSingle()
-    if (!esFirmaValida(reg?.signature_data)) {
-      return NextResponse.json({ error: 'Esa persona no tiene firma registrada. Dibuje su firma' }, { status: 400 })
-    }
-    firmaObservado = reg!.signature_data
-    origenObservado = 'registrada'
-  } else if (b.firma_observado) {
-    if (!esFirmaValida(b.firma_observado)) return NextResponse.json({ error: 'La firma del observado no es válida' }, { status: 400 })
-    firmaObservado = b.firma_observado
-    origenObservado = 'dibujada'
-  }
+  if (!observado) return NextResponse.json({ error: 'Escoja al trabajador observado' }, { status: 400 })
 
   // Firma del observador: la suya registrada, o la dibujada ahora.
   let firmaObservador: string | null = null
@@ -149,8 +138,9 @@ export async function POST(req: NextRequest) {
     mensaje_clave: texto(b.mensaje_clave),
     respuesta_compromiso: texto(b.respuesta_compromiso),
     firma_observador: firmaObservador,
-    firma_observado: firmaObservado,
-    firma_observado_origen: origenObservado,
+    // El observado firma después, desde su Enfoque seguro.
+    firma_observado: null,
+    firma_observado_origen: null,
     created_by: user.id,
   }).select('id, consecutivo').single()
 

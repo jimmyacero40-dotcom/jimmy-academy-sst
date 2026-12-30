@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSession } from 'next-auth/react'
-import { Eye, FileText, Loader2, Plus, Check, AlertCircle, ArrowLeft } from 'lucide-react'
+import { Eye, FileText, Loader2, Plus, Check, AlertCircle, ArrowLeft, Trash2 } from 'lucide-react'
 import SignaturePad from '@/components/SignaturePad'
 import {
   CATEGORIAS, TIPOS_ACTIVIDAD, INTERVENCIONES, PUNTAJE_MAXIMO, nivelDe, totalDe,
@@ -16,7 +16,8 @@ import { exportarOBCPDF } from '@/lib/obc-pdf'
  * Es el requisito 4.2.2 de los estándares mínimos: verificar que los trabajadores
  * apliquen las medidas de prevención y control. La hoja se llena en campo, con la
  * persona delante: se califica cada categoría con 0, 1 o 2, se anota lo visto y
- * se firma. El consecutivo lo pone la plataforma y la hoja se baja en PDF.
+ * se firma como observador. El trabajador firma después desde su Enfoque seguro.
+ * El consecutivo lo pone la plataforma y la hoja se baja en PDF.
  */
 
 type Trabajador = { id: string; nombre: string; cargo: string; area: string; tiene_firma: boolean }
@@ -42,6 +43,7 @@ export default function ObservacionComportamientoPage() {
   const [trabajadores, setTrabajadores] = useState<Trabajador[]>([])
   const [cargando, setCargando] = useState(true)
   const [aviso, setAviso] = useState<string | null>(null)
+  const [puedeBorrar, setPuedeBorrar] = useState(false)
   const [descargando, setDescargando] = useState<string | null>(null)
   const [guardado, setGuardado] = useState<{ id: string; consecutivo: string } | null>(null)
   const [guardando, setGuardando] = useState(false)
@@ -63,8 +65,6 @@ export default function ObservacionComportamientoPage() {
   const [intervenciones, setIntervenciones] = useState<string[]>([])
   const [mensaje, setMensaje] = useState('')
   const [respuesta, setRespuesta] = useState('')
-  const [modoObservado, setModoObservado] = useState<Modo>('ninguna')
-  const [firmaObservadoDibujada, setFirmaObservadoDibujada] = useState<string | null>(null)
   const [modoObservador, setModoObservador] = useState<Modo>('ninguna')
   const [firmaObservadorDibujada, setFirmaObservadorDibujada] = useState<string | null>(null)
 
@@ -80,6 +80,7 @@ export default function ObservacionComportamientoPage() {
     else {
       setFilas(d.observaciones ?? [])
       setTrabajadores(d.trabajadores ?? [])
+      setPuedeBorrar(!!d.puedeBorrar)
     }
     setCargando(false)
   }, [])
@@ -100,7 +101,6 @@ export default function ObservacionComportamientoPage() {
     setHora(''); setArea(''); setLugar(''); setObservadorCargo('')
     setPuntajes(CATEGORIAS.map(() => null)); setObservaciones(CATEGORIAS.map(() => ''))
     setIntervenciones([]); setMensaje(''); setRespuesta('')
-    setModoObservado('ninguna'); setFirmaObservadoDibujada(null)
     setModoObservador('ninguna'); setFirmaObservadorDibujada(null)
     setGuardado(null); setAviso(null)
     setVista('nueva')
@@ -118,8 +118,6 @@ export default function ObservacionComportamientoPage() {
       fecha, hora, area_proceso: area, lugar_exacto: lugar,
       observador_nombre: observador, observador_cargo: observadorCargo,
       puntajes, observaciones, intervenciones, mensaje_clave: mensaje, respuesta_compromiso: respuesta,
-      firma_observado_registrada: modoObservado === 'registrada',
-      firma_observado: modoObservado === 'dibujada' ? firmaObservadoDibujada : null,
       firma_observador_registrada: modoObservador === 'registrada',
       firma_observador: modoObservador === 'dibujada' ? firmaObservadorDibujada : null,
     }
@@ -129,6 +127,19 @@ export default function ObservacionComportamientoPage() {
     setGuardando(false)
     if (!r.ok) { setAviso(d.error ?? 'No se pudo guardar la observación'); return }
     setGuardado({ id: d.id, consecutivo: d.consecutivo })
+    cargar()
+  }
+
+  async function borrar(f: Fila) {
+    if (!window.confirm(
+      `¿Borrar la observación ${f.consecutivo}?\n\n`
+      + 'Se va con todo lo que se registró en ella. No tiene vuelta atrás.'
+    )) return
+    setAviso(null)
+    const r = await fetch(`/api/obc/${f.id}`, { method: 'DELETE' })
+    const d = await r.json().catch(() => ({}))
+    if (!r.ok) { setAviso(d.error ?? 'No se pudo borrar'); return }
+    setAviso(`${d.consecutivo} se borró.`)
     cargar()
   }
 
@@ -169,7 +180,7 @@ export default function ObservacionComportamientoPage() {
             style={{ background: 'rgba(16,185,129,0.12)', border: '1px solid #10B981' }}>
             <Check size={16} style={{ color: '#10B981' }} />
             <span className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
-              Quedó registrada con el consecutivo {guardado.consecutivo}.
+              Quedó registrada con el consecutivo {guardado.consecutivo}. Falta la firma del trabajador: la firma desde su Enfoque seguro.
             </span>
             <button type="button" onClick={() => descargarPDF(guardado.id)} disabled={descargando === guardado.id}
               className="flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold text-white"
@@ -332,12 +343,12 @@ export default function ObservacionComportamientoPage() {
               registradaLista={firmaObservadorDisponible}
               dibujada={firmaObservadorDibujada} setDibujada={setFirmaObservadorDibujada}
             />
-            <FirmaBloque
-              titulo="7. Firma del observado" modo={modoObservado} setModo={setModoObservado}
-              registradaLista={!!observadoSel?.tiene_firma}
-              dibujada={firmaObservadoDibujada} setDibujada={setFirmaObservadoDibujada}
-              nota={observadoSel ? (observadoSel.tiene_firma ? '' : 'Esta persona no tiene firma registrada en su perfil: puede dibujarla aquí.') : 'Escoja primero al trabajador observado.'}
-            />
+            <div className="flex flex-col gap-2">
+              <Etiqueta>7. Firma del observado</Etiqueta>
+              <p className="text-xs" style={{ color: 'var(--text)' }}>
+                La firma la pone el trabajador desde su Enfoque seguro, después de leer lo observado. Mientras no firme, la hoja queda pendiente.
+              </p>
+            </div>
           </div>
         </Bloque>
 
@@ -420,7 +431,7 @@ export default function ObservacionComportamientoPage() {
                     </span>
                   </td>
                   <td className="px-3 py-2" style={{ color: 'var(--text-faint)' }}>
-                    {f.firma_observador ? 'Observador ✓' : 'Observador —'} · {f.firma_observado ? 'Observado ✓' : 'Observado —'}
+                    {f.firma_observador ? 'Observador ✓' : 'Observador —'} · {f.firma_observado ? 'Observado firmó ✓' : 'Observado pendiente'}
                   </td>
                   <td className="px-3 py-2">
                     <button type="button" onClick={() => descargarPDF(f.id)} disabled={descargando === f.id}
@@ -428,6 +439,13 @@ export default function ObservacionComportamientoPage() {
                       style={{ border: '1px solid var(--border)', color: 'var(--text)' }}>
                       {descargando === f.id ? <Loader2 size={11} className="animate-spin" /> : <FileText size={11} />} PDF
                     </button>
+                    {puedeBorrar && (
+                      <button type="button" onClick={() => borrar(f)} title="Borrar la observación"
+                        className="ml-1 w-7 h-7 rounded-md inline-flex items-center justify-center"
+                        style={{ background: 'var(--bg)', color: '#F87171', border: '1px solid var(--border)' }}>
+                        <Trash2 size={12} />
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

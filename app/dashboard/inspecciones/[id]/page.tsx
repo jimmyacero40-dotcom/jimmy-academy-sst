@@ -283,7 +283,9 @@ export default function DiligenciarPage() {
         return
       }
       setIns(d.inspeccion)
-      setAviso('Inspección cerrada. Ya es soporte del SG-SST.')
+      // Al cerrar se vuelve a la lista: ahí se ve que quedó cerrada, con su aviso.
+      sessionStorage.setItem('inspeccion-cerrada', String(d.inspeccion?.consecutivo ?? ins?.consecutivo ?? ''))
+      router.push('/dashboard/inspecciones')
     } finally { setGuardando(false) }
   }
 
