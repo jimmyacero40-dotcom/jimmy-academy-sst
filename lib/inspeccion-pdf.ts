@@ -214,6 +214,19 @@ async function medidas(dato: string | null): Promise<{ w: number; h: number } | 
   } catch { return null }
 }
 
+/**
+ * El nombre del archivo que se baja: el de la inspección y su fecha, como en
+ * «Inspección integral de almacén 30-12-2026.pdf». No lleva el código del formato.
+ */
+function nombreDelArchivo(
+  formato: { nombre?: string | null; codigo?: string | null },
+  fecha: string | null | undefined,
+): string {
+  const dia = fecha ? fecha.slice(0, 10).split('-').reverse().join('-') : ''
+  const base = [formato.nombre || formato.codigo || 'Inspección', dia].filter(Boolean).join(' ')
+  return `${base}.pdf`.replace(/[\\/:*?"<>|]/g, '-')
+}
+
 const ddmmaaaa = (iso: string | null | undefined) => {
   if (!iso) return ''
   const [a, m, d] = String(iso).slice(0, 10).split('-')
@@ -1879,8 +1892,7 @@ export async function exportarInspeccion(
   // El formulario dibuja sus propias hojas y se guarda igual que los demás.
   if (CH) {
     hojaDeFormulario()
-    const comoSeLlama = `${formato.codigo ?? 'Inspección'} ${inspeccion.consecutivo ?? ''}.pdf`
-    doc.save(comoSeLlama.replace(/[\\/:*?"<>|]/g, '-'))
+    doc.save(nombreDelArchivo(formato, inspeccion.fecha))
     return
   }
 
@@ -2029,6 +2041,5 @@ export async function exportarInspeccion(
   // firmas debajo: así no hay que apretarla contra la de los criterios.
   if (CF?.tablaFinal) tablaDelFinal(CF.tablaFinal, CF.firmas)
 
-  const nombre = `${formato.codigo ?? 'Inspección'} ${inspeccion.consecutivo ?? ''}.pdf`
-  doc.save(nombre.replace(/[\\/:*?"<>|]/g, '-'))
+  doc.save(nombreDelArchivo(formato, inspeccion.fecha))
 }
