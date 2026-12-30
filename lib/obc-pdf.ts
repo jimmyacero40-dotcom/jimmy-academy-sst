@@ -282,9 +282,11 @@ export async function dibujarOBC(doc: any, o: ObservacionOBC, logo: string | nul
         if (obs) escribir(doc, obs, cajaDe(fila, 13, p), estiloDe(fila, 13, { h: 'left', va: 'top' }), S)
       }
 
-      const nivel = nivelDe(o.total)
-      escribir(doc, `${o.total} de ${PUNTAJE_MAXIMO}\n${nivel.nombre}`, cajaDe(53, 2, p),
-        estiloDe(53, 2, { negrita: true, h: 'center', va: 'middle', tam: 11 }), S)
+      if (o.total !== null) {
+        const nivel = nivelDe(o.total)
+        escribir(doc, `${o.total} de ${PUNTAJE_MAXIMO}\n${nivel.nombre}`, cajaDe(53, 2, p),
+          estiloDe(53, 2, { negrita: true, h: 'center', va: 'middle', tam: 11 }), S)
+      }
     }
 
     if (p.desde === 55) {

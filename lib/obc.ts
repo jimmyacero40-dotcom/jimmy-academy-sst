@@ -80,7 +80,12 @@ export function totalDe(puntajes: (number | null | undefined)[]): number | null 
   return puntajes.reduce<number>((s, p) => s + (p as number), 0)
 }
 
-/** Los datos que llegan de la pantalla o de la base, ya revisados. */
+/** El código del formato en el Excel y en la matriz de inspecciones. */
+export const CODIGO_OBC = 'FR32'
+/** Donde se registra la observación. */
+export const RUTA_OBC = '/dashboard/observacion-comportamiento'
+
+/** Los datos de una hoja, ya revisados. Los que están vacíos salen en blanco en el PDF. */
 export interface ObservacionOBC {
   consecutivo: string
   fecha: string
@@ -94,15 +99,27 @@ export interface ObservacionOBC {
   lugar_exacto: string | null
   observador_nombre: string
   observador_cargo: string | null
-  puntajes: Puntaje[]
+  puntajes: (Puntaje | null)[]
   observaciones: string[]
-  total: number
-  nivel: string
+  total: number | null
+  nivel: string | null
   intervenciones: Intervencion[]
   mensaje_clave: string | null
   respuesta_compromiso: string | null
   firma_observador: string | null
   firma_observado: string | null
+}
+
+/** La hoja en blanco, para verla o imprimirla. */
+export function hojaEnBlanco(): ObservacionOBC {
+  return {
+    consecutivo: '', fecha: '', hora: null, tipo_actividad: null, otra_actividad: null,
+    descripcion_actividad: '', observado_nombre: '', observado_cargo: null, area_proceso: null,
+    lugar_exacto: null, observador_nombre: '', observador_cargo: null,
+    puntajes: CATEGORIAS.map(() => null), observaciones: CATEGORIAS.map(() => ''),
+    total: null, nivel: null, intervenciones: [], mensaje_clave: null, respuesta_compromiso: null,
+    firma_observador: null, firma_observado: null,
+  }
 }
 
 /** Revisa lo que manda la pantalla. Devuelve el primer problema, o null si está bien. */

@@ -10,6 +10,8 @@ import { PERIODICIDADES } from '@/lib/recursos'
 import MatrizInspecciones from './MatrizInspecciones'
 import { exportarInspeccion } from '@/lib/inspeccion-pdf'
 import type { Formato, Inspeccion } from '@/lib/inspecciones'
+import { CODIGO_OBC, RUTA_OBC, hojaEnBlanco } from '@/lib/obc'
+import { exportarOBCPDF } from '@/lib/obc-pdf'
 
 type FormatoCorto = {
   id: string; codigo: string; version: string; nombre: string; tipo_recurso: string
@@ -56,6 +58,8 @@ export default function InspeccionesPage() {
   const [empresa, setEmpresa] = useState<{ name: string; logo_url: string | null }>(
     { name: 'AgroVenture Capital', logo_url: null })
   const [bajando, setBajando] = useState('')
+  /** Las observaciones de comportamiento (FR32), que viven en su propio módulo. */
+  const [observaciones, setObservaciones] = useState<{ fecha: string }[]>([])
 
   const cargar = useCallback(async () => {
     setCargando(true)
@@ -76,6 +80,9 @@ export default function InspeccionesPage() {
       const r3 = await fetch('/api/emergencias/recursos', { cache: 'no-store' })
       const d3 = await r3.json()
       if (r3.ok) { setSitios(d3.sitios ?? []); setFincas(d3.fincas ?? []) }
+
+      const r4 = await fetch('/api/obc', { cache: 'no-store' })
+      if (r4.ok) setObservaciones((await r4.json()).observaciones ?? [])
     } finally { setCargando(false) }
   }, [])
 
@@ -99,6 +106,10 @@ export default function InspeccionesPage() {
    * imprimirlo y llenarlo a mano en campo. Sale con sus renglones vacíos y
    * marcada como borrador, para que nadie la confunda con una hecha.
    */
+  const bajarOBCEnBlanco = async () => {
+    try { await exportarOBCPDF(hojaEnBlanco()) } catch { setError('No se pudo generar la hoja en blanco') }
+  }
+
   const bajarEnBlanco = async (id: string) => {
     setBajando(id)
     try {
@@ -230,7 +241,7 @@ export default function InspeccionesPage() {
               <FileText size={15} /> Formatos
               <span className="text-[11px] font-mono px-1.5 py-0.5 rounded-md"
                 style={{ background: 'var(--bg)', color: 'var(--text-faint)' }}>
-                {formatos.length}
+                {formatos.length + 1}
               </span>
             </button>
           )}
@@ -244,7 +255,7 @@ export default function InspeccionesPage() {
         </div>
       </div>
 
-      <MatrizInspecciones formatos={formatos} inspecciones={filas} puedeEditar={puedeEditar} />
+      <MatrizInspecciones formatos={formatos} inspecciones={filas} observaciones={observaciones} puedeEditar={puedeEditar} />
 
       {error && (
         <div className="mb-3 rounded-xl p-3 text-sm"
@@ -332,10 +343,29 @@ export default function InspeccionesPage() {
               Formatos disponibles
             </h3>
             <p className="text-xs mt-1 mb-4" style={{ color: 'var(--text-dim)' }}>
-              Los quince formatos del sistema. La flecha baja la hoja en blanco,
+              Los formatos del sistema. La flecha baja la hoja en blanco,
               para verla o imprimirla.
             </p>
             <div className="flex gap-2 flex-wrap">
+              <div className="rounded-xl px-3 py-2 flex items-center gap-2"
+                style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}>
+                <FileText size={14} style={{ color: 'var(--primary)' }} />
+                <div>
+                  <p className="text-xs font-bold font-mono" style={{ color: 'var(--text)' }}>
+                    {CODIGO_OBC} <span className="font-sans font-normal" style={{ color: 'var(--text-faint)' }}>v1</span>
+                  </p>
+                  <p className="text-[11px]" style={{ color: 'var(--text-dim)' }}>Observación basada en el comportamiento (OBC)</p>
+                </div>
+                <button onClick={bajarOBCEnBlanco}
+                  title="Bajar la hoja en blanco, para verla o imprimirla."
+                  className="ml-1 w-7 h-7 rounded-lg grid place-items-center shrink-0"
+                  style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+                  <Download size={13} style={{ color: 'var(--text-dim)' }} />
+                </button>
+                <Link href={RUTA_OBC} className="text-[11px] font-bold underline shrink-0" style={{ color: 'var(--primary)' }}>
+                  Registrar
+                </Link>
+              </div>
               {formatos.map(f => (
                 <div key={f.id} className="rounded-xl px-3 py-2 flex items-center gap-2"
                   style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}>

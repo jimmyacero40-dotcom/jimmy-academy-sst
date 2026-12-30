@@ -1,7 +1,9 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
+import Link from 'next/link'
 import { CalendarClock, ChevronDown, ChevronUp, Loader2, Save } from 'lucide-react'
+import { CODIGO_OBC, RUTA_OBC } from '@/lib/obc'
 import {
   ANIOS_MATRIZ, FRECUENCIAS, MESES, MESES_CORTOS, codigoDeFormato, inicioDe, mesesDeFrecuencia,
   pendientesDelMes, anioEnCurso, type FilaMatriz, type FrecuenciaId,
@@ -25,9 +27,11 @@ const pad = (n: number) => String(n).padStart(2, '0')
  * lo que le toca a la empresa este mes y si ya se hizo. Abajo, el año completo.
  * Lo que se cambia aquí es lo que después ven el inventario y las tarjetas.
  */
-export default function MatrizInspecciones({ formatos, inspecciones, puedeEditar }: {
+export default function MatrizInspecciones({ formatos, inspecciones, observaciones, puedeEditar }: {
   formatos: FormatoCorto[]
   inspecciones: InspeccionCorta[]
+  /** Las observaciones de comportamiento (FR32): no pasan por el motor de inspecciones. */
+  observaciones: { fecha: string }[]
   puedeEditar: boolean
 }) {
   const hoy = hoyEnBogota()
@@ -115,6 +119,12 @@ export default function MatrizInspecciones({ formatos, inspecciones, puedeEditar
   const estadoDelMes = (f: FilaMatriz): { texto: string; color: string; fondo: string } => {
     const codigo = codigoDeFormato(f.formato)
     if (!codigo) return { texto: 'Sin formato', color: '#94A3B8', fondo: 'rgba(148,163,184,0.15)' }
+    if (codigo === CODIGO_OBC) {
+      const prefijoObc = `${hoy.anio}-${pad(hoy.mes)}`
+      const hechas = observaciones.filter(o => o.fecha.slice(0, 7) === prefijoObc).length
+      if (hechas) return { texto: `Hecha (${hechas})`, color: '#34D399', fondo: 'rgba(16,185,129,0.18)' }
+      return { texto: 'Pendiente', color: '#F87171', fondo: 'rgba(239,68,68,0.15)' }
+    }
     const formato = formatos.find(x => x.codigo === codigo)
     if (!formato) return { texto: 'Formato por cargar', color: '#94A3B8', fondo: 'rgba(148,163,184,0.15)' }
     const prefijo = `${hoy.anio}-${pad(hoy.mes)}`
@@ -150,8 +160,11 @@ export default function MatrizInspecciones({ formatos, inspecciones, puedeEditar
           <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-1.5">
             {delMes.map(f => {
               const e = estadoDelMes(f)
+              const esObc = codigoDeFormato(f.formato) === CODIGO_OBC
+              const Contenedor: any = esObc ? Link : 'div'
               return (
-                <div key={f.n} className="flex items-center gap-2 rounded-lg px-3 py-2"
+                <Contenedor key={f.n} {...(esObc ? { href: RUTA_OBC, title: 'Abrir la observación de comportamiento' } : {})}
+                  className="flex items-center gap-2 rounded-lg px-3 py-2"
                   style={{ background: 'var(--bg)', border: '1px solid var(--border-subtle)' }}>
                   <span className="text-[10px] font-mono w-5 shrink-0" style={{ color: 'var(--text-faint)' }}>{f.n}</span>
                   <span className="flex-1 min-w-0 text-xs font-semibold truncate" style={{ color: 'var(--text)' }} title={f.inspeccion}>
@@ -162,7 +175,7 @@ export default function MatrizInspecciones({ formatos, inspecciones, puedeEditar
                     style={{ background: e.fondo, color: e.color }}>
                     {e.texto}
                   </span>
-                </div>
+                </Contenedor>
               )
             })}
           </div>
