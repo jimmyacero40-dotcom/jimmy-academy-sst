@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react'
 import Link from 'next/link'
 import {
   ClipboardCheck, Plus, Loader2, Trash2, AlertTriangle, Check,
-  FileText, ChevronRight, Download,
+  FileText, ChevronRight, ChevronDown, Download, Folder, FolderOpen,
 } from 'lucide-react'
 import { PERIODICIDADES } from '@/lib/recursos'
 import MatrizInspecciones from './MatrizInspecciones'
@@ -23,6 +23,16 @@ type Fila = {
   periodicidad: string; estado: 'borrador' | 'cerrada'
   elementos: number; nc: number
 }
+const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio',
+  'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
+
+/** «2026-12» → «Diciembre 2026». Sin fecha, las deja al final. */
+const nombreMes = (clave: string) => {
+  if (!clave) return 'Sin fecha'
+  const [anio, mes] = clave.split('-')
+  return `${MESES[Number(mes) - 1] ?? mes} ${anio}`
+}
+
 type SitioCorto = { id: string; nombre: string; finca_id: string | null; activo: boolean }
 type Finca = { id: string; nombre: string }
 
@@ -44,6 +54,8 @@ export default function InspeccionesPage() {
   const [puedeEditar, setPuedeEditar] = useState(false)
   const [puedeBorrar, setPuedeBorrar] = useState(false)
   const [cargando, setCargando] = useState(true)
+  // Los meses que el usuario plegó. Por defecto todos van abiertos.
+  const [carpetasCerradas, setCarpetasCerradas] = useState<Set<string>>(new Set())
   const [error, setError] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
 
@@ -58,6 +70,18 @@ export default function InspeccionesPage() {
 
   const [abriendo, setAbriendo] = useState(false)
   const [guardando, setGuardando] = useState(false)
+  // Las inspecciones agrupadas por mes, de la más reciente a la más antigua.
+  const carpetas = useMemo(() => {
+    const mapa = new Map<string, Fila[]>()
+    for (const f of filas) {
+      const clave = (f.fecha ?? '').slice(0, 7)
+      mapa.set(clave, [...(mapa.get(clave) ?? []), f])
+    }
+    return [...mapa.entries()]
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([clave, lista]) => ({ clave, nombre: nombreMes(clave), lista }))
+  }, [filas])
+
   const [form, setForm] = useState({
     formato_id: '', sitio_id: '', fecha: new Date().toISOString().slice(0, 10),
     hora: '', responsable_lugar: '', periodicidad: '', lugar: '',
@@ -290,8 +314,32 @@ export default function InspeccionesPage() {
           </p>
         </div>
       ) : (
-        <div className="space-y-2">
-          {filas.map(f => (
+        <div className="space-y-5">
+          {carpetas.map(c => {
+            const abierta = !carpetasCerradas.has(c.clave)
+            return (
+            <section key={c.clave || 'sin-fecha'}>
+              <button type="button" aria-expanded={abierta}
+                onClick={() => setCarpetasCerradas(prev => {
+                  const sig = new Set(prev)
+                  if (sig.has(c.clave)) sig.delete(c.clave); else sig.add(c.clave)
+                  return sig
+                })}
+                className="w-full flex items-center gap-2.5 mb-2 px-1 text-left">
+                {abierta
+                  ? <FolderOpen size={16} style={{ color: 'var(--primary)' }} />
+                  : <Folder size={16} style={{ color: 'var(--text-faint)' }} />}
+                <span className="font-black text-sm" style={{ color: 'var(--text)' }}>{c.nombre}</span>
+                <span className="text-[11px] font-bold font-mono px-1.5 py-0.5 rounded-md"
+                  style={{ background: 'var(--bg)', color: 'var(--text-faint)' }}>
+                  {c.lista.length}
+                </span>
+                <span className="flex-1 h-px" style={{ background: 'var(--border)' }} />
+                <ChevronDown size={15} className={`shrink-0 transition-transform ${abierta ? '' : '-rotate-90'}`}
+                  style={{ color: 'var(--text-faint)' }} />
+              </button>
+              {abierta && <div className="space-y-2">
+          {c.lista.map(f => (
             <Link key={f.id} href={`/dashboard/inspecciones/${f.id}`}
               className="block rounded-xl p-3"
               style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
@@ -338,6 +386,10 @@ export default function InspeccionesPage() {
               </div>
             </Link>
           ))}
+              </div>}
+            </section>
+            )
+          })}
         </div>
       )}
 
