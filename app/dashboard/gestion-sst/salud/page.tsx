@@ -137,7 +137,7 @@ function textoDeAccion(id: string, otra: string): string {
 async function bajarFR45(examenId: string): Promise<string | null> {
   const r = await fetch(`/api/salud/fr45?examen_id=${examenId}`)
   if (!r.ok) { const d = await r.json().catch(() => ({})); return d?.error ?? 'No se pudo generar el formato' }
-  const nombre = r.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'AVC-FR45.docx'
+  const nombre = r.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'Rec Medicas.pdf'
   const url = URL.createObjectURL(await r.blob())
   const a = document.createElement('a')
   a.href = url; a.download = nombre; a.click()

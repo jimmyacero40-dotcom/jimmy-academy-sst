@@ -88,9 +88,12 @@ export async function GET(req: NextRequest) {
     emision: hoyBogota(),
   })
 
-  const cedula = String(persona.cedula ?? 'sin-cedula').replace(/\D/g, '')
   // Se entrega de una vez: el PDF no se guarda en ningún lado.
-  const nombre = `AVC-FR45_${cedula}_${String(examen.fecha_realizado).slice(0, 10)}.pdf`
+  // El nombre del archivo es "Rec Medicas <nombre del colaborador>": sin caracteres que
+  // Windows no admite, y solo latín (la cabecera HTTP no admite otros).
+  const colaborador = String(persona.name ?? '')
+    .replace(/[\\/:*?"<>|]/g, '-').replace(/[^\x20-\x7E\u00A0-\u00FF]/g, '').replace(/\s+/g, ' ').trim()
+  const nombre = `Rec Medicas ${colaborador || 'sin nombre'}.pdf`
   return new NextResponse(new Uint8Array(buffer), {
     headers: {
       'Content-Type': 'application/pdf',
