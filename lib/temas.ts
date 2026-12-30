@@ -60,6 +60,8 @@ export const TEMAS: Tema[] = [
     pista: 'Hábitos propios para prevenir, reporte, corresponsabilidad' },
   { id: 'seguridad-agropecuaria', nombre: 'Seguridad agropecuaria', color: '#65A30D',
     pista: 'Cosecha, labores de campo, manejo de animales y herramientas agrícolas' },
+  { id: 'talento-humano', nombre: 'Talento humano', color: '#E879F9',
+    pista: 'Selección y contratación de personal, desempeño, desarrollo de competencias, gestión humana' },
   { id: 'complementario', nombre: 'Complementario', color: '#64748B',
     pista: 'Todo lo demás: lo que no encaja en los anteriores' },
 ]
@@ -113,6 +115,9 @@ const PISTAS: Array<{ tema: string; palabras: string[] }> = [
     'emergencia', 'primeros auxilios', 'incendio', 'extintor', 'evacuacion', 'evacuación',
     'simulacro', 'brigada', 'rescate', 'rcp', 'desastre'] },
   { tema: 'gestion-contratistas', palabras: ['contratista'] },
+  { tema: 'talento-humano', palabras: [
+    'talento humano', 'gestion humana', 'gestión humana', 'seleccion de personal', 'selección de personal',
+    'reclutamiento', 'evaluacion de desempeño', 'evaluación de desempeño'] },
   { tema: 'legal-normativo', palabras: [
     'copasst', 'convivencia', 'reglamento', 'normativ', 'legislacion', 'legislación', 'decreto',
     'resolucion', 'resolución', 'ley ', 'derechos y deberes', 'responsabilidad', 'sg-sst',
